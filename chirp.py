@@ -31,6 +31,11 @@ import time
 import wave
 from pathlib import Path
 
+try:  # loaded as the `chirp` package by Hermes
+    from . import chirp_dsp
+except ImportError:  # loaded as a top-level module by the control panel
+    import chirp_dsp
+
 logger = logging.getLogger("chirp")
 
 PLUGIN_DIR = Path(__file__).resolve().parent
@@ -156,6 +161,10 @@ class Chirp:
         self._marker_on = False
         self._settings_at = -10.0
         self._settings_cache: dict = {}
+        self._effective_at = -10.0
+        self._effective_cache: dict = {}
+        self._alert_at: dict[str, float] = {}
+        self._stall_timer: threading.Timer | None = None
         self._trace_path = self._resolve_trace_path()
         self._player = Player()
 
@@ -174,8 +183,92 @@ class Chirp:
             self._settings_cache = {}
         return self._settings_cache
 
+    def _effective(self) -> dict:
+        """settings.json with the active (or time-activated) profile laid over it."""
+        now = time.monotonic()
+        if now - self._effective_at < 2.0 and self._effective_cache:
+            return self._effective_cache
+        self._effective_at = now
+        raw = self._settings()
+        merged = dict(raw)
+        profiles = raw.get("profiles") or {}
+        name = str(raw.get("active_profile") or "default")
+        auto = self._auto_profile(raw)
+        if auto:
+            name = auto
+        if name != "default" and isinstance(profiles.get(name), dict):
+            merged.update(profiles[name])
+        if merged != self._effective_cache:
+            self._cache.clear()
+        self._effective_cache = merged
+        return merged
+
+    @staticmethod
+    def _minutes(text: str) -> int | None:
+        try:
+            hour, minute = str(text).split(":")
+            return int(hour) * 60 + int(minute)
+        except Exception:
+            return None
+
+    def _auto_profile(self, raw: dict) -> str | None:
+        rules = raw.get("auto_profiles") or []
+        if not rules:
+            return None
+        local = time.localtime()
+        minutes = local.tm_hour * 60 + local.tm_min
+        for rule in rules:
+            start = self._minutes(rule.get("from", ""))
+            end = self._minutes(rule.get("to", ""))
+            profile = str(rule.get("profile") or "")
+            if start is None or end is None or not profile:
+                continue
+            if start <= end:
+                if start <= minutes < end:
+                    return profile
+            elif minutes >= start or minutes < end:
+                return profile
+        return None
+
+    def _quiet_now(self, raw: dict | None = None) -> bool:
+        quiet = (raw or self._effective()).get("quiet_hours") or {}
+        start = self._minutes(quiet.get("from", ""))
+        end = self._minutes(quiet.get("to", ""))
+        if start is None or end is None:
+            return False
+        local = time.localtime()
+        minutes = local.tm_hour * 60 + local.tm_min
+        if start <= end:
+            return start <= minutes < end
+        return minutes >= start or minutes < end
+
+    def _morph_for(self, sound: str) -> tuple:
+        eff = self._effective()
+        base = dict(eff.get("morph") or {})
+        base.update((eff.get("per_sound_morph") or {}).get(sound) or {})
+        return (
+            float(base.get("pitch", 0.0) or 0.0),
+            float(base.get("tape", 1.0) or 1.0),
+            bool(base.get("reverse", False)),
+            int(base.get("crush", 16) or 16),
+            float(base.get("echo", 0.0) or 0.0),
+            float(base.get("wobble", 0.0) or 0.0),
+            float(base.get("humanise", 0.0) or 0.0),
+        )
+
+    def _stem_path(self, sound: str) -> Path:
+        eff = self._effective()
+        pack = self._pack_dir()
+        assigned = (eff.get("assign") or {}).get(sound)
+        if assigned:
+            for candidate in (pack / str(assigned), pack / "custom" / str(assigned)):
+                if candidate.is_file():
+                    return candidate
+        path = pack / f"{sound}.wav"
+        return path if path.is_file() else pack / "tool_generic.wav"
+
     def _cfg(self, key: str, default):
-        overlay = self._settings()
+        overlay = self._effective()
         if key in overlay and overlay[key] is not None:
             return overlay[key]
         try:
@@ -185,7 +278,7 @@ class Chirp:
         return default if value is None else value
 
     def _sound_cfg(self, sound: str) -> dict:
-        per = self._settings().get("per_sound") or {}
+        per = self._effective().get("per_sound") or {}
         raw = per.get(sound) or {}
         return {
             "enabled": bool(raw.get("enabled", True)),
@@ -228,19 +321,27 @@ class Chirp:
     def _volume(self) -> float:
         return max(0.0, min(1.0, _coerce_float(self._cfg("volume", 0.6), 0.6)))
 
-    def _buffer(self, stem: str, volume: float, trim_ms: int = 0) -> bytes | None:
+    def _buffer(self, sound: str, volume: float, trim_ms: int = 0,
+                morph: tuple | None = None, extra_pitch: float = 0.0) -> bytes | None:
         volume = round(max(0.0, min(1.0, volume)), 2)
-        key = (stem, int(volume * 100), int(trim_ms))
+        morph = morph or (0.0, 1.0, False, 16, 0.0, 0.0, 0.0)
+        key = (sound, int(volume * 100), int(trim_ms), morph, round(extra_pitch, 2))
         with self._lock:
             if key in self._cache:
                 return self._cache[key]
-        path = self._pack_dir() / f"{stem}.wav"
-        if not path.is_file():
-            path = self._pack_dir() / "tool_generic.wav"
+        path = self._stem_path(sound)
         buf: bytes | None = None
         if path.is_file() and volume > 0:
             try:
-                buf = _read_scaled_wav(path, volume, trim_ms)
+                frames, rate = _read_trimmed(path, trim_ms)
+                pitch, tape, reverse, crush, echo, wobble, _humanise = morph
+                pitch += extra_pitch
+                if (abs(pitch) > 0.01 or abs(tape - 1.0) > 0.001 or reverse
+                        or crush < 16 or echo > 0.001 or wobble > 0.001):
+                    frames = chirp_dsp.morph(frames, rate, pitch=pitch, tape=tape,
+                                             reverse=reverse, crush=crush,
+                                             echo=echo, wobble=wobble)
+                buf = _scale_frames(frames, volume)
             except Exception as exc:
                 logger.debug("chirp: could not load %s: %s", path, exc)
         with self._lock:
@@ -286,12 +387,14 @@ class Chirp:
             return PLUGIN_DIR / "chirp-trace.log"
 
     def play(self, sound: str, *, platform: str | None = None, force: bool = False,
-             event: str = "manual", detail: str = "") -> bool:
+             event: str = "manual", detail: str = "", ignore_quiet: bool = False) -> bool:
         """Queue *sound* for playback.  Returns True when it was accepted."""
         try:
             sc = self._sound_cfg(sound)
             if not force:
                 if not self._enabled() or not self._allow(platform) or not sc["enabled"]:
+                    return False
+                if not ignore_quiet and self._quiet_now():
                     return False
                 now = time.monotonic()
                 gap = max(0, int(_coerce_float(self._cfg("min_gap_ms", 90), 90))) / 1000.0
@@ -301,7 +404,13 @@ class Chirp:
                     return False
                 self._last_any = now
                 self._last_sound[sound] = now
-            buf = self._buffer(sound, self._volume() * sc["volume"], sc["trim_ms"])
+            morph = self._morph_for(sound)
+            humanise = morph[6]
+            extra_pitch = chirp_dsp.random_offset(humanise) if humanise > 0 else 0.0
+            surface_gain = _coerce_float(
+                (self._effective().get("surface_volume") or {}).get((platform or "cli").strip().lower(), 1.0), 1.0)
+            volume = self._volume() * sc["volume"] * max(0.0, min(2.0, surface_gain))
+            buf = self._buffer(sound, volume, sc["trim_ms"], morph, extra_pitch)
             if not buf:
                 return False
             self._player.submit(sound, buf)
@@ -320,6 +429,53 @@ class Chirp:
             "ui": "ui_sounds",
         }.get(group)
         return True if key is None else _coerce_bool(self._cfg(key, True), True)
+
+    def alert(self, kind: str, message: str, severity: str = "warning", detail: str = "") -> bool:
+        """Record one alert (JSONL next to the plugin) and play its sound. Rate-limited per kind."""
+        cfg = self._effective().get("alerts") or {}
+        if not cfg.get("enabled", True):
+            return False
+        if not (cfg.get("kinds") or {}).get(kind, True):
+            return False
+        repeat = max(0, int(_coerce_float(cfg.get("repeat_min", 10), 10))) * 60
+        now = time.monotonic()
+        if now - self._alert_at.get(kind, 0.0) < repeat:
+            return False
+        self._alert_at[kind] = now
+        entry = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "kind": kind,
+                 "severity": severity, "message": message, "detail": detail}
+        try:
+            with open(PLUGIN_DIR / "alerts.jsonl", "a", encoding="utf-8") as handle:
+                handle.write(json.dumps(entry) + "\n")
+        except Exception:
+            pass
+        sound = {"model_dropout": "error", "context": "approval", "stall": "approval",
+                 "intervention": "approval", "turn_failed": "error"}.get(kind, "approval")
+        self.play(sound, platform="cli", event=f"alert:{kind}", detail=message, ignore_quiet=True)
+        return True
+
+    def _alert_cfg(self) -> dict:
+        return self._effective().get("alerts") or {}
+
+    def _start_stall_timer(self) -> None:
+        cfg = self._alert_cfg()
+        self._cancel_stall_timer()
+        minutes = int(_coerce_float(cfg.get("stall_min", 0), 0))
+        if minutes <= 0 or not cfg.get("enabled", True):
+            return
+
+        def _fire() -> None:
+            self.alert("stall", f"turn running longer than {minutes} min", "warning")
+
+        timer = threading.Timer(minutes * 60, _fire)
+        timer.daemon = True
+        timer.start()
+        self._stall_timer = timer
+
+    def _cancel_stall_timer(self) -> None:
+        if self._stall_timer is not None:
+            self._stall_timer.cancel()
+            self._stall_timer = None
 
     def traced(self, hook_name: str, callback):
         """Wrap a hook callback with a trace line (fires even when the surface filter blocks play)."""
@@ -364,16 +520,21 @@ class Chirp:
             return
         if self.group_enabled("turn") and not is_first_turn:
             self.play("prompt", platform=platform, event="prompt")
+        self._start_stall_timer()
 
     def hook_post_llm(self, model=None, platform=None, session_id=None, **_kwargs) -> None:
+        self._cancel_stall_timer()
         if session_id and platform:
             self._sessions[str(session_id)] = str(platform)
         if self.group_enabled("turn"):
             self.play("done", platform=platform, event="turn_done")
 
     def hook_session_end(self, failed=False, interrupted=False, platform=None, session_id=None, **_kwargs) -> None:
+        self._cancel_stall_timer()
         if session_id and platform:
             self._sessions[str(session_id)] = str(platform)
+        if failed:
+            self.alert("turn_failed", "turn ended with an error", "error")
         if not self.group_enabled("turn"):
             return
         if failed:
@@ -399,10 +560,26 @@ class Chirp:
                     break
         self.play(sound or "tool_generic", platform=platform, event="tool_start", detail=name)
 
-    def hook_api_error(self, platform=None, retryable=None, reason=None, **_kwargs) -> None:
+    def hook_api_error(self, platform=None, retryable=None, reason=None, model=None, **_kwargs) -> None:
+        self.alert("model_dropout", f"API error: {reason or 'unknown'}", "warning",
+                   detail=f"model={model or '?'} retryable={retryable}")
         if self.group_enabled("turn"):
             self.play("error", platform=platform, event="api_error",
                       detail=str(reason or ("retryable" if retryable else "")))
+
+    def hook_post_api(self, usage=None, context_length=None, model=None, platform=None, **_kwargs) -> None:
+        """Context-pressure alert: warn once the prompt fills the configured share of the window."""
+        try:
+            if not usage or not context_length:
+                return
+            used = int(usage.get("input_tokens") or usage.get("prompt_tokens") or 0)
+            pct = 100.0 * used / max(1, int(context_length))
+            threshold = float(self._alert_cfg().get("context_pct", 80) or 0)
+            if threshold and pct >= threshold:
+                self.alert("context", f"context at {pct:.0f}% of the window", "warning",
+                           detail=f"{used}/{context_length} tokens")
+        except Exception:
+            pass
 
     def hook_pre_command(self, command=None, surface=None, platform=None, **_kwargs) -> None:
         name = str(command or "").lower()
@@ -414,6 +591,7 @@ class Chirp:
             self.play(sound, platform=platform, surface=surface, event="command", detail=name)
 
     def hook_approval(self, platform=None, surface=None, description=None, **_kwargs) -> None:
+        self.alert("intervention", "approval requested", "warning", detail=str(description or ""))
         if self.group_enabled("ui"):
             self.play("approval", platform=platform, surface=surface, event="approval")
 
@@ -448,25 +626,29 @@ class Chirp:
         return sorted(path.stem for path in self._pack_dir().glob("*.wav"))
 
 
-def _read_scaled_wav(path: Path, volume: float, trim_ms: int = 0) -> bytes | None:
+def _read_trimmed(path: Path, trim_ms: int = 0) -> tuple[bytes, int]:
+    """Read a WAV body (mono 16-bit preferred), optionally trimmed, plus its sample rate."""
     with wave.open(str(path), "rb") as reader:
-        if reader.getnchannels() != 1 or reader.getsampwidth() != 2:
-            # Not a mono 16-bit WAV: hand it over untouched, playback still works.
-            return reader.readframes(reader.getnframes())
         rate = reader.getframerate() or 44100
         frames = reader.readframes(reader.getnframes())
-        if trim_ms > 0:
-            keep = int(rate * trim_ms / 1000.0) * 2  # 2 bytes per mono 16-bit sample
-            frames = frames[:keep - (keep % 2)]
+        if reader.getnchannels() != 1 or reader.getsampwidth() != 2:
+            # Not a mono 16-bit WAV: hand it over untouched, playback still works.
+            return frames, rate
+    if trim_ms > 0:
+        keep = int(rate * trim_ms / 1000.0) * 2  # 2 bytes per mono 16-bit sample
+        frames = frames[:keep - (keep % 2)]
+    return frames, rate
+
+
+def _scale_frames(frames: bytes, volume: float) -> bytes | None:
     if volume >= 0.995 or not frames:
         return frames
     samples = array.array("h")
-    samples.frombytes(frames)
+    samples.frombytes(frames[: len(frames) - (len(frames) % 2)])
     if sys.byteorder == "big":
         samples.byteswap()
-    scale = volume
     for index, value in enumerate(samples):
-        samples[index] = int(value * scale)
+        samples[index] = int(value * volume)
     if sys.byteorder == "big":
         samples.byteswap()
     return samples.tobytes()

@@ -1,12 +1,14 @@
-"""chirp control panel — every knob for the Hermes sound layer in one window.
+"""chirp control panel — profiles, morpher, library, options.
 
-Pure Tkinter: no dependencies beyond the standard library.  The panel writes settings.json next to
-the plugin, which the plugin re-reads within a second, so every change is live.
+Pure Tkinter; imports the plugin's engine so previews sound exactly like the real thing.
+Every change is written to settings.json beside the plugin and applied within a second.
 """
 
 from __future__ import annotations
 
+import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -15,13 +17,14 @@ import wave
 from pathlib import Path
 
 import tkinter as tk
-from tkinter import ttk
+from tkinter import filedialog, messagebox, ttk
 
 HERE = Path(__file__).resolve().parent
 PLUGIN_DIR = HERE.parent
 sys.path.insert(0, str(PLUGIN_DIR))
 
 import chirp as engine_mod  # noqa: E402
+import chirp_dsp  # noqa: E402
 import chirp_settings as cs  # noqa: E402
 
 BG = "#0a0f12"
@@ -31,7 +34,6 @@ ACCENT = "#2fd4c8"
 DIM = "#6f8f95"
 TEXT = "#d7e6e8"
 WARN = "#ffb057"
-
 LOG = PLUGIN_DIR / "panel.log"
 
 
@@ -44,31 +46,29 @@ def _log(message: str) -> None:
 
 
 class Ctx:
-    """Minimal ctx for the engine: settings.json already carries every value the panel edits."""
-
     def get_config(self, key, default=None):
         return default
+
+
+def _label(parent, text, fg=DIM, bg=PANEL, font=None):
+    return tk.Label(parent, text=text, bg=bg, fg=fg, font=font or ("Consolas", 9))
 
 
 class Panel:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
-        self.settings_path = self._find_settings()
-        self.settings = cs.load(self.settings_path)
+        self.path = Path(os.environ.get("CHIRP_SETTINGS") or (PLUGIN_DIR / "settings.json"))
+        self.settings = cs.load(self.path)
         self.engine = engine_mod.Chirp(Ctx())
         self.pack_dir = self.engine._pack_dir()
         self.durations = {name: self._duration(name) for name, _ in cs.SOUNDS}
-        self.vars: dict[str, dict] = {}
-        self._saving = False
+        self.row_vars: dict[str, dict] = {}
+        self.morph_vars: dict[str, tk.DoubleVar] = {}
+        self.override_vars: dict[str, tk.DoubleVar] = {}
+        self._muted = False
         self._build()
 
-    # ---------------------------------------------------------------- plumbing
-
-    def _find_settings(self) -> Path:
-        override = os.environ.get("CHIRP_SETTINGS")
-        if override:
-            return Path(override)
-        return PLUGIN_DIR / "settings.json"
+    # ------------------------------------------------------------------ helpers
 
     def _duration(self, name: str) -> int:
         try:
@@ -78,126 +78,130 @@ class Panel:
             return 300
 
     def _save(self, *_args) -> None:
-        if self._saving:
+        if self._muted:
             return
-        self._saving = True
         try:
-            self._collect()
-            cs.save(self.settings_path, self.settings)
-            self.status.configure(text=f"saved {time.strftime('%H:%M:%S')} · {self.settings_path.name}",
-                                  fg=ACCENT)
-            self.engine._settings_at = -10.0  # engine re-reads immediately for the next preview
+            cs.save(self.path, self.settings)
+            self.engine._settings_at = -10.0
+            self.engine._effective_at = -10.0
+            self.status.configure(text=f"saved {time.strftime('%H:%M:%S')}", fg=ACCENT)
         except Exception as exc:
             _log(f"save failed: {exc}\n{traceback.format_exc()}")
             self.status.configure(text=f"save failed: {exc}", fg=WARN)
-        finally:
-            self._saving = False
-
-    def _collect(self) -> None:
-        s = self.settings
-        s["enabled"] = bool(self.v_enabled.get())
-        s["volume"] = round(float(self.v_volume.get()) / 100.0, 2)
-        s["min_gap_ms"] = int(self.v_gap.get())
-        surfaces = [part.strip() for part in self.v_surfaces.get().split(",") if part.strip()]
-        s["surfaces"] = surfaces or ["cli"]
-        s["pack"] = self.v_pack.get()
-        per = {}
-        for name, row in self.vars.items():
-            trim_pct = float(row["trim"].get())
-            dur = self.durations.get(name, 300)
-            trim_ms = 0 if trim_pct >= 99.5 else int(dur * trim_pct / 100.0)
-            per[name] = {
-                "enabled": bool(row["on"].get()),
-                "volume": round(float(row["level"].get()) / 100.0, 2),
-                "trim_ms": trim_ms,
-                "gap_ms": int(row["gap"].get()),
-            }
-        s["per_sound"] = per
 
     def _preview(self, name: str) -> None:
-        self._collect()
-        cs.save(self.settings_path, self.settings)
-        self.engine._settings_at = -10.0
+        self._save()
         self.engine.play(name, force=True, event="panel_preview")
 
-    def _reset(self) -> None:
-        self.settings = cs.load(self.settings_path)
-        for key in ("enabled", "volume", "min_gap_ms", "surfaces", "pack"):
-            self.settings[key] = cs.DEFAULTS[key]
-        self.settings["per_sound"] = {}
-        cs.save(self.settings_path, self.settings)
-        self._reload_vars()
+    def _sound_var(self, name: str, key: str):
+        return self.row_vars[name][key]
 
-    # -------------------------------------------------------------------- ui
+    # ------------------------------------------------------------------- layout
 
     def _build(self) -> None:
         self.root.title("chirp — Hermes sounds")
         self.root.configure(bg=BG)
-        self.root.geometry("860x680")
-        self.root.minsize(780, 560)
+        self.root.geometry("1180x780")
+        self.root.minsize(1040, 660)
+        self.root.option_add("*Font", ("Consolas", 10))
 
         style = ttk.Style(self.root)
         style.theme_use("clam")
         style.configure("TScale", background=PANEL, troughcolor="#1b2b31")
-        self.root.option_add("*Font", ("Consolas", 10))
+        style.configure("TNotebook", background=BG, borderwidth=0)
+        style.configure("TNotebook.Tab", background=PANEL, foreground=DIM, padding=(14, 6))
+        style.map("TNotebook.Tab", background=[("selected", ROW)], foreground=[("selected", ACCENT)])
 
         header = tk.Frame(self.root, bg=BG)
-        header.pack(fill="x", padx=14, pady=(12, 4))
-        tk.Label(header, text="CHIRP", bg=BG, fg=ACCENT,
-                 font=("Consolas", 20, "bold")).pack(side="left")
-        tk.Label(header, text="  sound layer for Hermes", bg=BG, fg=DIM,
-                 font=("Consolas", 10)).pack(side="left", pady=(8, 0))
+        header.pack(fill="x", padx=14, pady=(10, 2))
+        tk.Label(header, text="CHIRP", bg=BG, fg=ACCENT, font=("Consolas", 20, "bold")).pack(side="left")
+        tk.Label(header, text="  sound layer for Hermes", bg=BG, fg=DIM).pack(side="left", pady=(8, 0))
         self.status = tk.Label(header, text="", bg=BG, fg=DIM, font=("Consolas", 9))
         self.status.pack(side="right")
 
-        master = tk.Frame(self.root, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
-        master.pack(fill="x", padx=14, pady=6)
+        bar = tk.Frame(self.root, bg=BG)
+        bar.pack(fill="x", padx=14, pady=(2, 6))
+        tk.Label(bar, text="PROFILE", bg=BG, fg=DIM).pack(side="left")
+        self.v_profile = tk.StringVar(value=str(self.settings.get("active_profile", "default")))
+        self.cmb_profile = ttk.Combobox(bar, textvariable=self.v_profile, width=18, state="readonly")
+        self.cmb_profile.pack(side="left", padx=6)
+        self.cmb_profile.bind("<<ComboboxSelected>>", lambda _e: self._load_selected_profile())
+        tk.Button(bar, text="SAVE AS…", command=self._save_as, bg=PANEL, fg=ACCENT, relief="flat",
+                  padx=10).pack(side="left", padx=4)
+        tk.Button(bar, text="DELETE", command=self._delete_profile, bg=PANEL, fg=WARN, relief="flat",
+                  padx=10).pack(side="left", padx=4)
+        self.lbl_auto = tk.Label(bar, text="", bg=BG, fg=DIM, font=("Consolas", 8))
+        self.lbl_auto.pack(side="right")
+
+        self.tabs = ttk.Notebook(self.root)
+        self.tabs.pack(fill="both", expand=True, padx=14, pady=(0, 8))
+        self._build_sounds()
+        self._build_morph()
+        self._build_profiles()
+        self._build_library()
+        self._build_options()
+        self._build_alerts()
+        self._refresh_profiles()
+
+    # --------------------------------------------------------------- tab: sounds
+
+    def _build_sounds(self) -> None:
+        tab = tk.Frame(self.tabs, bg=BG)
+        self.tabs.add(tab, text="SOUNDS")
+
+        master = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
+        master.pack(fill="x", pady=(8, 4))
 
         self.v_enabled = tk.BooleanVar(value=bool(self.settings.get("enabled", True)))
-        tk.Checkbutton(master, text="ENABLED", variable=self.v_enabled, command=self._save,
-                       bg=PANEL, fg=TEXT, selectcolor=ROW, activebackground=PANEL,
+        tk.Checkbutton(master, text="ENABLED", variable=self.v_enabled,
+                       command=lambda: self._set("enabled", bool(self.v_enabled.get())),
+                       bg=PANEL, fg=TEXT, selectcolor="#1d3a3a", activebackground=PANEL,
                        activeforeground=ACCENT, font=("Consolas", 10, "bold"),
-                       highlightthickness=0, bd=0).grid(row=0, column=0, padx=10, pady=8, sticky="w")
+                       highlightthickness=0, bd=0).grid(row=0, column=0, padx=10, pady=6, sticky="w")
 
-        tk.Label(master, text="VOLUME", bg=PANEL, fg=DIM).grid(row=0, column=1, padx=(14, 4))
+        _label(master, "ALL VOLUME").grid(row=0, column=1, padx=(12, 4))
         self.v_volume = tk.DoubleVar(value=float(self.settings.get("volume", 0.6)) * 100)
-        ttk.Scale(master, from_=0, to=100, variable=self.v_volume, length=180,
-                  command=lambda _v: self._save()).grid(row=0, column=2, padx=4, pady=8)
-        self.lbl_volume = tk.Label(master, text="", bg=PANEL, fg=ACCENT, width=4)
+        ttk.Scale(master, from_=0, to=100, variable=self.v_volume, length=200,
+                  command=lambda _v: self._slider_volume()).grid(row=0, column=2, padx=4)
+        self.lbl_volume = _label(master, "", ACCENT)
         self.lbl_volume.grid(row=0, column=3, padx=(2, 12))
-        self.v_volume.trace_add("write", lambda *_: self.lbl_volume.configure(
-            text=f"{int(float(self.v_volume.get()))}%"))
 
-        tk.Label(master, text="MIN GAP", bg=PANEL, fg=DIM).grid(row=0, column=4, padx=(10, 4))
+        _label(master, "MIN GAP").grid(row=0, column=4, padx=(12, 4))
         self.v_gap = tk.IntVar(value=int(self.settings.get("min_gap_ms", 90)))
         tk.Spinbox(master, from_=0, to=2000, increment=10, width=6, textvariable=self.v_gap,
-                   command=self._save, bg=ROW, fg=TEXT, insertbackground=TEXT,
-                   buttonbackground=ROW, relief="flat").grid(row=0, column=5, padx=4)
+                   command=lambda: self._set("min_gap_ms", int(self.v_gap.get())),
+                   bg=ROW, fg=TEXT, insertbackground=TEXT, buttonbackground=ROW,
+                   relief="flat").grid(row=0, column=5, sticky="w", padx=(0, 10))
 
-        tk.Label(master, text="SURFACES", bg=PANEL, fg=DIM).grid(row=1, column=0, padx=10, pady=(0, 8), sticky="w")
+        _label(master, "ALL LEVEL").grid(row=1, column=0, padx=10, pady=(0, 6), sticky="w")
+        self.v_all_level = tk.DoubleVar(value=100.0)
+        ttk.Scale(master, from_=0, to=100, variable=self.v_all_level, length=200).grid(
+            row=1, column=1, columnspan=2, sticky="w", padx=(4, 4), pady=(0, 6))
+        tk.Button(master, text="APPLY", command=self._apply_all_level, bg=ROW, fg=ACCENT,
+                  relief="flat", padx=8).grid(row=1, column=3, sticky="w", pady=(0, 6))
+
+        _label(master, "SURFACES").grid(row=1, column=4, sticky="w", pady=(0, 6))
         self.v_surfaces = tk.StringVar(value=",".join(self.settings.get("surfaces", ["cli", "tui"])))
         tk.Entry(master, textvariable=self.v_surfaces, bg=ROW, fg=TEXT, insertbackground=TEXT,
-                 relief="flat", width=24).grid(row=1, column=1, columnspan=3, sticky="w", pady=(0, 8))
-        self.v_surfaces.trace_add("write", lambda *_: self._save())
+                 relief="flat", width=18).grid(row=1, column=5, sticky="w", pady=(0, 6))
+        self.v_surfaces.trace_add("write", lambda *_: self._set(
+            "surfaces", [p.strip() for p in self.v_surfaces.get().split(",") if p.strip()] or ["cli"]))
 
-        tk.Label(master, text="PACK", bg=PANEL, fg=DIM).grid(row=1, column=4, padx=(10, 4), pady=(0, 8), sticky="w")
+        _label(master, "PACK").grid(row=1, column=6, padx=(12, 2), sticky="w", pady=(0, 6))
         packs = sorted(p.name for p in engine_mod.SOUNDS_DIR.iterdir() if p.is_dir()) or ["default"]
         self.v_pack = tk.StringVar(value=str(self.settings.get("pack", "default")))
-        tk.OptionMenu(master, self.v_pack, *packs, command=lambda _v: self._save()).configure(
+        tk.OptionMenu(master, self.v_pack, *packs, command=lambda _v: self._set("pack", self.v_pack.get())).configure(
             bg=ROW, fg=TEXT, activebackground=PANEL, activeforeground=ACCENT, relief="flat",
-            highlightthickness=0)
-        master.grid_columnconfigure(3, weight=1)
+            highlightthickness=0, width=12)
 
-        # table header
-        head = tk.Frame(self.root, bg=BG)
-        head.pack(fill="x", padx=14, pady=(8, 0))
-        for text, width in (("SOUND", 18), ("", 4), ("LEVEL", 22), ("LENGTH", 22), ("GAP", 7), ("", 4)):
+        head = tk.Frame(tab, bg=BG)
+        head.pack(fill="x", pady=(6, 0))
+        for text, width in (("SOUND", 17), ("ON", 4), ("LEVEL", 22), ("LENGTH", 22), ("GAP", 7), ("", 4)):
             tk.Label(head, text=text, bg=BG, fg=DIM, width=width, anchor="w",
                      font=("Consolas", 9)).pack(side="left", padx=2)
 
-        # scrollable rows
-        outer = tk.Frame(self.root, bg=BG)
-        outer.pack(fill="both", expand=True, padx=14, pady=4)
+        outer = tk.Frame(tab, bg=BG)
+        outer.pack(fill="both", expand=True)
         canvas = tk.Canvas(outer, bg=BG, highlightthickness=0)
         bar = ttk.Scrollbar(outer, orient="vertical", command=canvas.yview)
         self.rows_frame = tk.Frame(canvas, bg=BG)
@@ -208,42 +212,53 @@ class Panel:
         bar.pack(side="right", fill="y")
         canvas.bind_all("<MouseWheel>", lambda e: canvas.yview_scroll(int(-e.delta / 120), "units"))
 
-        self._reload_vars()
+        self._render_rows()
+        self._refresh_volume_labels()
 
-        footer = tk.Frame(self.root, bg=BG)
-        footer.pack(fill="x", padx=14, pady=10)
-        tk.Button(footer, text="TEST ALL", command=self._test_all, bg=PANEL, fg=ACCENT,
-                  relief="flat", activebackground=ROW, activeforeground=ACCENT,
-                  font=("Consolas", 10, "bold"), padx=12).pack(side="left")
-        tk.Button(footer, text="RESET", command=self._reset, bg=PANEL, fg=WARN,
-                  relief="flat", activebackground=ROW, activeforeground=WARN,
-                  font=("Consolas", 10), padx=10).pack(side="left", padx=8)
-        tk.Label(footer, text=str(self.settings_path), bg=BG, fg=DIM,
-                 font=("Consolas", 8)).pack(side="right")
+        foot = tk.Frame(tab, bg=BG)
+        foot.pack(fill="x", pady=6)
+        tk.Button(foot, text="TEST ALL", command=self._test_all, bg=PANEL, fg=ACCENT,
+                  relief="flat", padx=12, font=("Consolas", 10, "bold")).pack(side="left")
+        tk.Button(foot, text="RESET", command=self._reset, bg=PANEL, fg=WARN, relief="flat",
+                  padx=10).pack(side="left", padx=8)
+        tk.Label(foot, text=str(self.path), bg=BG, fg=DIM, font=("Consolas", 8)).pack(side="right")
 
-        self.root.protocol("WM_DELETE_WINDOW", self.root.destroy)
+    def _slider_volume(self) -> None:
+        value = round(float(self.v_volume.get()) / 100.0, 2)
+        self.settings["volume"] = value
+        self.lbl_volume.configure(text=f"{int(value * 100)}%")
+        self._save()
 
-    def _reload_vars(self) -> None:
+    def _refresh_volume_labels(self) -> None:
+        self.lbl_volume.configure(text=f"{int(float(self.v_volume.get()))}%")
+
+    def _apply_all_level(self) -> None:
+        value = round(float(self.v_all_level.get()) / 100.0, 2)
+        for name, row in self.row_vars.items():
+            row["level"].set(value * 100)
+            self.settings.setdefault("per_sound", {}).setdefault(name, {})["volume"] = value
+        self._save()
+        self.status.configure(text=f"all levels set to {int(value * 100)}%", fg=ACCENT)
+
+    def _render_rows(self) -> None:
         for child in self.rows_frame.winfo_children():
             child.destroy()
-        self.vars = {}
-        per = self.settings.get("per_sound") or {}
-        for index, (name, hint) in enumerate(cs.SOUNDS):
+        self.row_vars = {}
+        for index, (name, _hint) in enumerate(cs.SOUNDS):
             cfg = cs.sound_cfg(self.settings, name)
             bg = ROW if index % 2 == 0 else PANEL
             row = tk.Frame(self.rows_frame, bg=bg)
             row.pack(fill="x", pady=1)
-
-            tk.Label(row, text=name, bg=bg, fg=TEXT, width=18, anchor="w",
+            tk.Label(row, text=name, bg=bg, fg=TEXT, width=17, anchor="w",
                      font=("Consolas", 10, "bold")).pack(side="left", padx=(8, 2))
             on = tk.BooleanVar(value=cfg["enabled"])
-            tk.Checkbutton(row, variable=on, command=self._save, bg=bg, fg=TEXT,
-                           selectcolor=bg, activebackground=bg, highlightthickness=0,
-                           bd=0).pack(side="left", padx=2)
+            tk.Checkbutton(row, variable=on, bg=bg, selectcolor="#1d3a3a", activebackground=bg,
+                           highlightthickness=0, bd=0,
+                           command=lambda n=name: self._toggle_sound(n)).pack(side="left", padx=2)
 
             level = tk.DoubleVar(value=cfg["volume"] * 100)
             ttk.Scale(row, from_=0, to=100, variable=level, length=150,
-                      command=lambda _v: self._save()).pack(side="left", padx=6)
+                      command=lambda _v, n=name: self._level_changed(n)).pack(side="left", padx=6)
             level_label = tk.Label(row, text=f"{int(cfg['volume'] * 100)}%", bg=bg, fg=DIM, width=4)
             level_label.pack(side="left")
             level.trace_add("write", lambda *_a, v=level, lbl=level_label: lbl.configure(
@@ -252,7 +267,7 @@ class Panel:
             dur = self.durations.get(name, 300)
             trim = tk.DoubleVar(value=100.0 if cfg["trim_ms"] <= 0 else 100.0 * cfg["trim_ms"] / max(dur, 1))
             ttk.Scale(row, from_=5, to=100, variable=trim, length=150,
-                      command=lambda _v: self._save()).pack(side="left", padx=6)
+                      command=lambda _v, n=name: self._trim_changed(n)).pack(side="left", padx=6)
             trim_label = tk.Label(row, text="", bg=bg, fg=DIM, width=7)
             trim_label.pack(side="left")
 
@@ -264,14 +279,34 @@ class Panel:
 
             gap = tk.IntVar(value=cfg["gap_ms"])
             tk.Spinbox(row, from_=0, to=5000, increment=10, width=5, textvariable=gap,
-                       command=self._save, bg=bg, fg=TEXT, insertbackground=TEXT,
-                       buttonbackground=bg, relief="flat").pack(side="left", padx=6)
-
+                       command=lambda n=name: self._gap_changed(n), bg=bg, fg=TEXT,
+                       insertbackground=TEXT, buttonbackground=bg, relief="flat").pack(side="left", padx=6)
             tk.Button(row, text="▶", command=lambda n=name: self._preview(n), bg=bg, fg=ACCENT,
                       relief="flat", activebackground=bg, activeforeground=ACCENT,
                       font=("Consolas", 11, "bold")).pack(side="left", padx=4)
+            self.row_vars[name] = {"on": on, "level": level, "trim": trim, "gap": gap}
 
-            self.vars[name] = {"on": on, "level": level, "trim": trim, "gap": gap}
+    def _toggle_sound(self, name: str) -> None:
+        self.settings.setdefault("per_sound", {}).setdefault(name, {})["enabled"] = bool(
+            self.row_vars[name]["on"].get())
+        self._save()
+
+    def _level_changed(self, name: str) -> None:
+        value = round(float(self.row_vars[name]["level"].get()) / 100.0, 2)
+        self.settings.setdefault("per_sound", {}).setdefault(name, {})["volume"] = value
+        self._save()
+
+    def _trim_changed(self, name: str) -> None:
+        pct = float(self.row_vars[name]["trim"].get())
+        dur = self.durations.get(name, 300)
+        self.settings.setdefault("per_sound", {}).setdefault(name, {})["trim_ms"] = (
+            0 if pct >= 99.5 else int(dur * pct / 100))
+        self._save()
+
+    def _gap_changed(self, name: str) -> None:
+        self.settings.setdefault("per_sound", {}).setdefault(name, {})["gap_ms"] = int(
+            self.row_vars[name]["gap"].get())
+        self._save()
 
     def _test_all(self) -> None:
         names = [name for name, _ in cs.SOUNDS]
@@ -281,8 +316,600 @@ class Panel:
                 return
             self._preview(names[i])
             self.root.after(self.durations.get(names[i], 300) + 900, lambda: step(i + 1))
-
         step(0)
+
+    def _reset(self) -> None:
+        if not messagebox.askyesno("chirp", "Reset every sound setting to defaults?"):
+            return
+        import copy
+        keep_profiles = self.settings.get("profiles") or {}
+        self.settings = cs.load(self.path)
+        self.settings.update(copy.deepcopy({k: v for k, v in cs.DEFAULTS.items() if k != "profiles"}))
+        self.settings["profiles"] = keep_profiles
+        self._apply_to_ui()
+        self._save()
+
+    def _set(self, key: str, value) -> None:
+        self.settings[key] = value
+        self._save()
+
+    # ---------------------------------------------------------------- tab: morph
+
+    def _build_morph(self) -> None:
+        tab = tk.Frame(self.tabs, bg=BG)
+        self.tabs.add(tab, text="MORPH")
+        morph = self.settings.get("morph") or {}
+        self.v_reverse = tk.BooleanVar(value=bool(morph.get("reverse")))
+        self.v_override_reverse = tk.BooleanVar(value=False)
+
+        left = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
+        left.pack(side="left", fill="both", expand=True, padx=(0, 6), pady=8)
+        tk.Label(left, text="GLOBAL MORPH", bg=PANEL, fg=ACCENT,
+                 font=("Consolas", 11, "bold")).grid(row=0, column=0, columnspan=3, sticky="w", padx=10, pady=6)
+        self._morph_block(left, self.morph_vars, morph, self._global_morph_changed, row0=1)
+        tk.Checkbutton(left, text="REVERSE", variable=self.v_reverse, bg=PANEL, fg=TEXT,
+                       selectcolor=ROW, activebackground=PANEL,
+                       command=self._global_morph_changed).grid(row=8, column=0, padx=10, pady=4, sticky="w")
+        tk.Button(left, text="RANDOMIZE", command=self._randomize_morph, bg=ROW, fg=ACCENT,
+                  relief="flat", padx=10).grid(row=9, column=0, padx=10, pady=8, sticky="w")
+        tk.Button(left, text="RESET MORPH", command=self._reset_morph, bg=ROW, fg=WARN,
+                  relief="flat", padx=10).grid(row=9, column=1, padx=4, pady=8, sticky="w")
+
+        right = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
+        right.pack(side="left", fill="both", expand=True, pady=8)
+        tk.Label(right, text="PER-SOUND OVERRIDE", bg=PANEL, fg=ACCENT,
+                 font=("Consolas", 11, "bold")).grid(row=0, column=0, columnspan=3, sticky="w", padx=10, pady=6)
+        self.v_override_sound = tk.StringVar(value=cs.SOUNDS[0][0])
+        ttk.Combobox(right, textvariable=self.v_override_sound, values=[n for n, _ in cs.SOUNDS],
+                     state="readonly", width=16).grid(row=1, column=0, padx=10, sticky="w")
+        tk.Button(right, text="LOAD", command=self._load_override, bg=ROW, fg=TEXT,
+                  relief="flat", padx=8).grid(row=1, column=1, padx=4, sticky="w")
+        self._morph_block(right, self.override_vars, {}, self._override_changed, row0=2)
+        tk.Checkbutton(right, text="REVERSE", variable=self.v_override_reverse, bg=PANEL, fg=TEXT,
+                       selectcolor=ROW, activebackground=PANEL,
+                       command=self._override_changed).grid(row=9, column=0, padx=10, pady=4, sticky="w")
+        tk.Button(right, text="CLEAR OVERRIDE", command=self._clear_override, bg=ROW, fg=WARN,
+                  relief="flat", padx=10).grid(row=10, column=0, padx=10, pady=8, sticky="w")
+        tk.Button(right, text="BAKE TO CUSTOM…", command=self._bake, bg=ROW, fg=ACCENT,
+                  relief="flat", padx=10).grid(row=10, column=1, padx=4, pady=8, sticky="w")
+
+        self._load_override()
+
+    def _morph_block(self, parent, store: dict, values: dict, callback, row0: int = 1) -> None:
+        for i, (key, label, lo, hi, unit) in enumerate(cs.MORPH_SLIDERS):
+            _label(parent, label, bg=parent["bg"]).grid(row=row0 + i, column=0, sticky="w", padx=10, pady=2)
+            var = store.get(key) or tk.DoubleVar(value=float(values.get(key, cs.DEFAULTS["morph"][key])))
+            store[key] = var
+            ttk.Scale(parent, from_=lo, to=hi, variable=var, length=190,
+                      command=lambda _v: callback()).grid(row=row0 + i, column=1, padx=6, pady=2)
+            lbl = tk.Label(parent, text="", bg=parent["bg"], fg=DIM, width=8)
+            lbl.grid(row=row0 + i, column=2, padx=(0, 10))
+
+            def refresh(v=var, l=lbl, u=unit, k=key):
+                val = float(v.get())
+                l.configure(text=(f"{val:.0f} {u}" if u in ("st", "bit", "ct") else f"{val:.2f} {u}"))
+            var.trace_add("write", lambda *_a, f=refresh: f())
+            refresh()
+
+    def _morph_values(self, store: dict, reverse_var) -> dict:
+        return {
+            "pitch": round(float(store["pitch"].get()), 2),
+            "tape": round(float(store["tape"].get()), 2),
+            "crush": int(float(store["crush"].get())),
+            "echo": round(float(store["echo"].get()), 2),
+            "wobble": round(float(store["wobble"].get()), 2),
+            "humanise": round(float(store["humanise"].get()), 1),
+            "reverse": bool(reverse_var.get()),
+        }
+
+    def _global_morph_changed(self) -> None:
+        self.settings["morph"] = self._morph_values(self.morph_vars, self.v_reverse)
+        self._save()
+
+    def _override_changed(self) -> None:
+        name = self.v_override_sound.get()
+        self.settings.setdefault("per_sound_morph", {})[name] = self._morph_values(
+            self.override_vars, self.v_override_reverse)
+        self._save()
+
+    def _load_override(self) -> None:
+        name = self.v_override_sound.get()
+        current = (self.settings.get("per_sound_morph") or {}).get(name) or {}
+        base = dict(cs.DEFAULTS["morph"])
+        base.update(self.settings.get("morph") or {})
+        base.update(current)
+        for key, var in self.override_vars.items():
+            var.set(float(base.get(key, cs.DEFAULTS["morph"][key])))
+        self.v_override_reverse.set(bool(base.get("reverse", False)))
+
+    def _clear_override(self) -> None:
+        name = self.v_override_sound.get()
+        (self.settings.get("per_sound_morph") or {}).pop(name, None)
+        self._load_override()
+        self._save()
+
+    def _randomize_morph(self) -> None:
+        import random
+        picks = {
+            "pitch": random.choice([-12, -7, -5, -2, 0, 2, 5, 7, 12]),
+            "tape": round(random.choice([0.5, 0.75, 1.0, 1.25, 1.5, 2.0]), 2),
+            "crush": random.choice([4, 6, 8, 10, 12, 16]),
+            "echo": round(random.choice([0.0, 0.2, 0.35, 0.5, 0.7]), 2),
+            "wobble": round(random.choice([0.0, 0.2, 0.4, 0.7]), 2),
+            "humanise": random.choice([0, 10, 25, 50]),
+        }
+        for key, value in picks.items():
+            self.morph_vars[key].set(value)
+        self.v_reverse.set(random.random() < 0.25)
+        self._global_morph_changed()
+        self.status.configure(text="morph randomized", fg=ACCENT)
+
+    def _reset_morph(self) -> None:
+        for key, value in cs.DEFAULTS["morph"].items():
+            if key != "reverse":
+                self.morph_vars[key].set(float(value))
+        self.v_reverse.set(False)
+        self._global_morph_changed()
+
+    def _bake(self) -> None:
+        name = self.v_override_sound.get()
+        values = self._morph_values(self.override_vars, self.v_override_reverse)
+        src = self.engine._stem_path(name)
+        try:
+            frames, rate = engine_mod._read_trimmed(src, 0)
+            out = chirp_dsp.morph(frames, rate, pitch=values["pitch"], tape=values["tape"],
+                                  reverse=values["reverse"], crush=values["crush"],
+                                  echo=values["echo"], wobble=values["wobble"])
+            custom = self.pack_dir / "custom"
+            custom.mkdir(parents=True, exist_ok=True)
+            target = custom / f"{name}_morph.wav"
+            with wave.open(str(target), "wb") as writer:
+                writer.setnchannels(1)
+                writer.setsampwidth(2)
+                writer.setframerate(rate)
+                writer.writeframes(out)
+            self.settings.setdefault("assign", {})[name] = f"custom/{target.name}"
+            self._save()
+            self._refresh_library()
+            self.status.configure(text=f"baked {target.name}", fg=ACCENT)
+        except Exception as exc:
+            messagebox.showerror("chirp", f"bake failed: {exc}")
+
+    # ------------------------------------------------------------- tab: profiles
+
+    def _build_profiles(self) -> None:
+        tab = tk.Frame(self.tabs, bg=BG)
+        self.tabs.add(tab, text="PROFILES")
+
+        left = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
+        left.pack(side="left", fill="both", expand=True, padx=(0, 6), pady=8)
+        tk.Label(left, text="SAVED PROFILES", bg=PANEL, fg=ACCENT,
+                 font=("Consolas", 11, "bold")).pack(anchor="w", padx=10, pady=6)
+        self.lst_profiles = tk.Listbox(left, bg=ROW, fg=TEXT, selectbackground="#1d4a4a",
+                                       relief="flat", height=12, highlightthickness=0)
+        self.lst_profiles.pack(fill="both", expand=True, padx=10, pady=(0, 6))
+
+        right = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
+        right.pack(side="left", fill="both", expand=True, pady=8)
+        tk.Label(right, text="AUTO PROFILES (by clock)", bg=PANEL, fg=ACCENT,
+                 font=("Consolas", 11, "bold")).pack(anchor="w", padx=10, pady=6)
+        self.auto_frame = tk.Frame(right, bg=PANEL)
+        self.auto_frame.pack(fill="x", padx=10)
+        tk.Button(right, text="ADD RULE", command=self._add_auto_rule, bg=ROW, fg=ACCENT,
+                  relief="flat", padx=10).pack(anchor="w", padx=10, pady=6)
+        tk.Label(right, text="Windows wrap past midnight; first match wins.",
+                 bg=PANEL, fg=DIM, font=("Consolas", 8)).pack(anchor="w", padx=10)
+        tk.Button(right, text="EXPORT…", command=self._export, bg=ROW, fg=TEXT,
+                  relief="flat", padx=10).pack(anchor="w", padx=10, pady=(14, 4))
+        tk.Button(right, text="IMPORT…", command=self._import, bg=ROW, fg=TEXT,
+                  relief="flat", padx=10).pack(anchor="w", padx=10)
+
+    def _refresh_profiles(self) -> None:
+        self.lst_profiles.delete(0, "end")
+        for name in sorted((self.settings.get("profiles") or {})):
+            self.lst_profiles.insert("end", name)
+        names = ["default"] + sorted((self.settings.get("profiles") or {}))
+        self.cmb_profile.configure(values=names)
+        self.cmb_profile.set(str(self.settings.get("active_profile", "default")))
+        for child in self.auto_frame.winfo_children():
+            child.destroy()
+        for index, rule in enumerate(self.settings.get("auto_profiles") or []):
+            row = tk.Frame(self.auto_frame, bg=PANEL)
+            row.pack(fill="x", pady=1)
+            for key, width in (("from", 6), ("to", 6), ("profile", 16)):
+                var = tk.StringVar(value=str(rule.get(key, "")))
+                tk.Entry(row, textvariable=var, width=width, bg=ROW, fg=TEXT, insertbackground=TEXT,
+                         relief="flat").pack(side="left", padx=2)
+                var.trace_add("write", lambda *_a, r=rule, k=key, v=var: self._auto_rule_changed(r, k, v))
+            tk.Button(row, text="×", command=lambda r=rule: self._remove_auto_rule(r), bg=PANEL,
+                      fg=WARN, relief="flat", padx=6).pack(side="left")
+        auto = cs.auto_profile_for(self.settings)
+        self.lbl_auto.configure(text=f"auto: {auto}" if auto else "auto: —")
+
+    def _auto_rule_changed(self, rule: dict, key: str, var: tk.StringVar) -> None:
+        rule[key] = var.get().strip()
+        self._save()
+
+    def _add_auto_rule(self) -> None:
+        self.settings.setdefault("auto_profiles", []).append({"from": "22:00", "to": "07:00", "profile": "night"})
+        self._save()
+        self._refresh_profiles()
+
+    def _remove_auto_rule(self, rule: dict) -> None:
+        rules = self.settings.get("auto_profiles") or []
+        if rule in rules:
+            rules.remove(rule)
+        self._save()
+        self._refresh_profiles()
+
+    def _save_as(self) -> None:
+        name = _ask("Save profile as", "name")
+        if not name:
+            return
+        cs.save_profile(self.settings, name)
+        self._save()
+        self._refresh_profiles()
+
+    def _load_selected_profile(self) -> None:
+        name = self.v_profile.get()
+        if name == "default":
+            self.settings["active_profile"] = "default"
+        else:
+            cs.load_profile(self.settings, name)
+        self._save()
+        self._apply_to_ui()
+
+    def _delete_profile(self) -> None:
+        name = self.v_profile.get()
+        if name in ("default", ""):
+            return
+        if not messagebox.askyesno("chirp", f"Delete profile '{name}'?"):
+            return
+        cs.delete_profile(self.settings, name)
+        self._save()
+        self._refresh_profiles()
+
+    def _export(self) -> None:
+        target = filedialog.asksaveasfilename(defaultextension=".json", filetypes=[("JSON", "*.json")])
+        if target:
+            Path(target).write_text(json.dumps(self.settings, indent=2), encoding="utf-8")
+            self.status.configure(text=f"exported {Path(target).name}", fg=ACCENT)
+
+    def _import(self) -> None:
+        source = filedialog.askopenfilename(filetypes=[("JSON", "*.json")])
+        if not source:
+            return
+        try:
+            data = json.loads(Path(source).read_text(encoding="utf-8"))
+            if isinstance(data, dict):
+                self.settings = cs._merge(self.settings, data)  # noqa: SLF001 - same package
+                self._save()
+                self._apply_to_ui()
+                self.status.configure(text="imported", fg=ACCENT)
+        except Exception as exc:
+            messagebox.showerror("chirp", f"import failed: {exc}")
+
+    # -------------------------------------------------------------- tab: library
+
+    def _build_library(self) -> None:
+        tab = tk.Frame(self.tabs, bg=BG)
+        self.tabs.add(tab, text="LIBRARY")
+
+        left = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
+        left.pack(side="left", fill="both", expand=True, padx=(0, 6), pady=8)
+        tk.Label(left, text="CUSTOM SOUNDS", bg=PANEL, fg=ACCENT,
+                 font=("Consolas", 11, "bold")).pack(anchor="w", padx=10, pady=6)
+        self.lst_files = tk.Listbox(left, bg=ROW, fg=TEXT, selectbackground="#1d4a4a",
+                                    relief="flat", height=12, highlightthickness=0)
+        self.lst_files.pack(fill="both", expand=True, padx=10)
+        row = tk.Frame(left, bg=PANEL)
+        row.pack(fill="x", padx=10, pady=8)
+        tk.Button(row, text="ADD WAV…", command=self._add_wav, bg=ROW, fg=ACCENT,
+                  relief="flat", padx=10).pack(side="left")
+        tk.Button(row, text="AUDITION", command=self._audition_file, bg=ROW, fg=TEXT,
+                  relief="flat", padx=10).pack(side="left", padx=6)
+        tk.Button(row, text="DELETE", command=self._delete_file, bg=ROW, fg=WARN,
+                  relief="flat", padx=10).pack(side="left")
+
+        right = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
+        right.pack(side="left", fill="both", expand=True, pady=8)
+        tk.Label(right, text="ASSIGN TO EVENT", bg=PANEL, fg=ACCENT,
+                 font=("Consolas", 11, "bold")).grid(row=0, column=0, columnspan=2, sticky="w", padx=10, pady=6)
+        self.v_assign_sound = tk.StringVar(value=cs.SOUNDS[0][0])
+        ttk.Combobox(right, textvariable=self.v_assign_sound, values=[n for n, _ in cs.SOUNDS],
+                     state="readonly", width=16).grid(row=1, column=0, padx=10, sticky="w")
+        self.v_assign_file = tk.StringVar(value="(default)")
+        self.cmb_assign_file = ttk.Combobox(right, textvariable=self.v_assign_file, width=24, state="readonly")
+        self.cmb_assign_file.grid(row=1, column=1, padx=6, sticky="w")
+        self.cmb_assign_file.bind("<<ComboboxSelected>>", lambda _e: self._assign())
+        tk.Button(right, text="CLEAR", command=self._clear_assign, bg=ROW, fg=WARN,
+                  relief="flat", padx=10).grid(row=2, column=0, padx=10, pady=8, sticky="w")
+
+    def _custom_files(self) -> list[str]:
+        folder = self.pack_dir / "custom"
+        return sorted(p.name for p in folder.glob("*.wav")) if folder.is_dir() else []
+
+    def _refresh_library(self) -> None:
+        self.lst_files.delete(0, "end")
+        for name in self._custom_files():
+            self.lst_files.insert("end", name)
+        current = self.settings.get("assign") or {}
+        values = ["(default)"] + self._custom_files() + sorted(
+            p.name for p in self.pack_dir.glob("*.wav"))
+        self.cmb_assign_file.configure(values=values)
+        self.v_assign_file.set(current.get(self.v_assign_sound.get()) or "(default)")
+
+    def _add_wav(self) -> None:
+        source = filedialog.askopenfilename(filetypes=[("WAV", "*.wav")])
+        if not source:
+            return
+        try:
+            custom = self.pack_dir / "custom"
+            custom.mkdir(parents=True, exist_ok=True)
+            target = custom / Path(source).name
+            shutil.copy2(source, target)
+            self._refresh_library()
+            self.status.configure(text=f"added {target.name}", fg=ACCENT)
+        except Exception as exc:
+            messagebox.showerror("chirp", f"add failed: {exc}")
+
+    def _audition_file(self) -> None:
+        selection = self.lst_files.curselection()
+        if not selection:
+            return
+        name = self.lst_files.get(selection[0])
+        assign = self.settings.setdefault("assign", {})
+        assign["__audition__"] = f"custom/{name}"
+        self._save()
+        self.engine.play("__audition__", force=True, event="panel_audition")
+        assign.pop("__audition__", None)  # the buffer is built synchronously; keep the map clean
+
+    def _delete_file(self) -> None:
+        selection = self.lst_files.curselection()
+        if not selection:
+            return
+        name = self.lst_files.get(selection[0])
+        if not messagebox.askyesno("chirp", f"Delete custom sound '{name}'?"):
+            return
+        try:
+            (self.pack_dir / "custom" / name).unlink()
+        except OSError:
+            pass
+        assign = self.settings.get("assign") or {}
+        for key, value in list(assign.items()):
+            if value in (name, f"custom/{name}"):
+                assign.pop(key, None)
+        self._save()
+        self._refresh_library()
+
+    def _assign(self) -> None:
+        sound = self.v_assign_sound.get()
+        choice = self.v_assign_file.get()
+        assign = self.settings.setdefault("assign", {})
+        if choice == "(default)":
+            assign.pop(sound, None)
+        else:
+            assign[sound] = choice if choice in self._custom_files() else f"custom/{choice}"
+        self._save()
+        self.status.configure(text=f"{sound} → {choice}", fg=ACCENT)
+        self._preview(sound)
+
+    def _clear_assign(self) -> None:
+        (self.settings.get("assign") or {}).pop(self.v_assign_sound.get(), None)
+        self._save()
+        self._refresh_library()
+
+    # -------------------------------------------------------------- tab: options
+
+    def _build_options(self) -> None:
+        tab = tk.Frame(self.tabs, bg=BG)
+        self.tabs.add(tab, text="OPTIONS")
+        box = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
+        box.pack(fill="x", padx=0, pady=8, anchor="n")
+
+        tk.Label(box, text="QUIET HOURS", bg=PANEL, fg=ACCENT,
+                 font=("Consolas", 11, "bold")).grid(row=0, column=0, sticky="w", padx=10, pady=6)
+        quiet = self.settings.get("quiet_hours") or {}
+        self.v_qfrom = tk.StringVar(value=str(quiet.get("from", "")))
+        self.v_qto = tk.StringVar(value=str(quiet.get("to", "")))
+        tk.Entry(box, textvariable=self.v_qfrom, width=7, bg=ROW, fg=TEXT, insertbackground=TEXT,
+                 relief="flat").grid(row=0, column=1, padx=4)
+        tk.Label(box, text="to", bg=PANEL, fg=DIM).grid(row=0, column=2)
+        tk.Entry(box, textvariable=self.v_qto, width=7, bg=ROW, fg=TEXT, insertbackground=TEXT,
+                 relief="flat").grid(row=0, column=3, padx=4)
+        tk.Button(box, text="APPLY", command=self._apply_quiet, bg=ROW, fg=ACCENT,
+                  relief="flat", padx=8).grid(row=0, column=4, padx=8)
+        tk.Label(box, text="HH:MM — empty disables", bg=PANEL, fg=DIM,
+                 font=("Consolas", 8)).grid(row=0, column=5, sticky="w", padx=6)
+
+        tk.Label(box, text="SURFACE VOLUME", bg=PANEL, fg=ACCENT,
+                 font=("Consolas", 11, "bold")).grid(row=1, column=0, sticky="w", padx=10, pady=6)
+        self.v_surfvol = tk.StringVar(value=", ".join(
+            f"{k}={v}" for k, v in (self.settings.get("surface_volume") or {}).items()) or "cli=1.0, tui=1.0")
+        tk.Entry(box, textvariable=self.v_surfvol, width=40, bg=ROW, fg=TEXT,
+                 insertbackground=TEXT, relief="flat").grid(row=1, column=1, columnspan=3, sticky="w", padx=4)
+        tk.Button(box, text="APPLY", command=self._apply_surface_volume, bg=ROW, fg=ACCENT,
+                  relief="flat", padx=8).grid(row=1, column=4, padx=8)
+
+        tk.Label(box, text="TOOLS", bg=PANEL, fg=ACCENT,
+                 font=("Consolas", 11, "bold")).grid(row=2, column=0, sticky="w", padx=10, pady=6)
+        tk.Button(box, text="TEST ALL", command=self._test_all, bg=ROW, fg=TEXT,
+                  relief="flat", padx=10).grid(row=2, column=1, sticky="w", padx=4)
+        tk.Button(box, text="OPEN FOLDER", command=self._open_folder, bg=ROW, fg=TEXT,
+                  relief="flat", padx=10).grid(row=2, column=2, sticky="w", padx=4)
+        tk.Button(box, text="RELOAD", command=self._apply_to_ui, bg=ROW, fg=TEXT,
+                  relief="flat", padx=10).grid(row=2, column=3, sticky="w", padx=4)
+
+        tk.Label(box, text="PACKS", bg=PANEL, fg=ACCENT,
+                 font=("Consolas", 11, "bold")).grid(row=3, column=0, sticky="w", padx=10, pady=6)
+        tk.Button(box, text="NEW PACK (copy default)", command=self._new_pack, bg=ROW, fg=TEXT,
+                  relief="flat", padx=10).grid(row=3, column=1, columnspan=2, sticky="w", padx=4)
+
+    def _apply_quiet(self) -> None:
+        self.settings["quiet_hours"] = {"from": self.v_qfrom.get().strip(), "to": self.v_qto.get().strip()}
+        self._save()
+
+    def _apply_surface_volume(self) -> None:
+        values = {}
+        for part in self.v_surfvol.get().split(","):
+            if "=" in part:
+                key, _, value = part.partition("=")
+                try:
+                    values[key.strip().lower()] = float(value)
+                except ValueError:
+                    pass
+        self.settings["surface_volume"] = values
+        self._save()
+
+    def _open_folder(self) -> None:
+        subprocess.Popen(["explorer", str(self.path.parent)])
+
+    def _new_pack(self) -> None:
+        name = _ask("New pack name", "pack")
+        if not name:
+            return
+        target = engine_mod.SOUNDS_DIR / name
+        if target.exists():
+            messagebox.showerror("chirp", "pack already exists")
+            return
+        shutil.copytree(engine_mod.SOUNDS_DIR / "default", target)
+        self.settings["pack"] = name
+        self.v_pack.set(name)
+        self._save()
+        self.status.configure(text=f"created pack {name}", fg=ACCENT)
+
+    # ------------------------------------------------------------------ refresh
+
+    # --------------------------------------------------------------- tab: alerts
+
+    def _build_alerts(self) -> None:
+        tab = tk.Frame(self.tabs, bg=BG)
+        self.tabs.add(tab, text="ALERTS")
+
+        left = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
+        left.pack(side="left", fill="both", expand=True, padx=(0, 6), pady=8)
+        tk.Label(left, text="RECENT ALERTS", bg=PANEL, fg=ACCENT,
+                 font=("Consolas", 11, "bold")).pack(anchor="w", padx=10, pady=6)
+        self.lst_alerts = tk.Listbox(left, bg=ROW, fg=TEXT, selectbackground="#1d4a4a",
+                                     relief="flat", highlightthickness=0)
+        self.lst_alerts.pack(fill="both", expand=True, padx=10)
+        row = tk.Frame(left, bg=PANEL)
+        row.pack(fill="x", padx=10, pady=8)
+        tk.Button(row, text="CLEAR", command=self._clear_alerts, bg=ROW, fg=WARN,
+                  relief="flat", padx=10).pack(side="left")
+        tk.Button(row, text="TEST ALERT", command=self._test_alert, bg=ROW, fg=ACCENT,
+                  relief="flat", padx=10).pack(side="left", padx=6)
+
+        right = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
+        right.pack(side="left", fill="both", expand=True, pady=8)
+        tk.Label(right, text="WHAT TO ALERT ON", bg=PANEL, fg=ACCENT,
+                 font=("Consolas", 11, "bold")).pack(anchor="w", padx=10, pady=6)
+        alerts = self.settings.get("alerts") or {}
+        kinds = alerts.get("kinds") or {}
+        self.alert_vars: dict[str, tk.BooleanVar] = {}
+        for kind, label in (("model_dropout", "model dropouts / API errors"),
+                            ("context", "context window filling up"),
+                            ("stall", "turns that stall"),
+                            ("intervention", "approvals / interventions needed"),
+                            ("turn_failed", "failed turns")):
+            var = tk.BooleanVar(value=bool(kinds.get(kind, True)))
+            tk.Checkbutton(right, text=label, variable=var, bg=PANEL, fg=TEXT,
+                           selectcolor="#1d3a3a", activebackground=PANEL,
+                           command=self._save_alerts).pack(anchor="w", padx=10, pady=1)
+            self.alert_vars[kind] = var
+
+        th = tk.Frame(right, bg=PANEL)
+        th.pack(fill="x", padx=10, pady=(10, 2))
+        self.v_ctx_pct = tk.IntVar(value=int(alerts.get("context_pct", 80)))
+        self.v_stall_min = tk.IntVar(value=int(alerts.get("stall_min", 5)))
+        self.v_repeat_min = tk.IntVar(value=int(alerts.get("repeat_min", 10)))
+        for label, var, lo, hi in (("CONTEXT %", self.v_ctx_pct, 0, 100),
+                                   ("STALL MIN", self.v_stall_min, 0, 120),
+                                   ("REPEAT MIN", self.v_repeat_min, 0, 240)):
+            tk.Label(th, text=label, bg=PANEL, fg=DIM).pack(side="left", padx=(0, 2))
+            tk.Spinbox(th, from_=lo, to=hi, width=5, textvariable=var, bg=ROW, fg=TEXT,
+                       insertbackground=TEXT, buttonbackground=ROW, relief="flat").pack(side="left", padx=(0, 10))
+        tk.Button(right, text="APPLY", command=self._save_alerts, bg=ROW, fg=ACCENT,
+                  relief="flat", padx=10).pack(anchor="w", padx=10, pady=6)
+        tk.Label(right, text="Balloons are raised by the tray icon; sounds use error/approval.",
+                 bg=PANEL, fg=DIM, font=("Consolas", 8)).pack(anchor="w", padx=10)
+
+        self._refresh_alerts()
+
+    def _save_alerts(self) -> None:
+        alerts = self.settings.setdefault("alerts", {})
+        alerts["kinds"] = {kind: bool(var.get()) for kind, var in self.alert_vars.items()}
+        alerts["context_pct"] = int(self.v_ctx_pct.get())
+        alerts["stall_min"] = int(self.v_stall_min.get())
+        alerts["repeat_min"] = int(self.v_repeat_min.get())
+        self._save()
+
+    def _alerts_path(self) -> Path:
+        return PLUGIN_DIR / "alerts.jsonl"
+
+    def _refresh_alerts(self) -> None:
+        try:
+            lines = self._alerts_path().read_text(encoding="utf-8").splitlines()[-200:]
+        except Exception:
+            lines = []
+        self.lst_alerts.delete(0, "end")
+        for line in reversed(lines):
+            try:
+                entry = json.loads(line)
+            except Exception:
+                continue
+            stamp = str(entry.get("ts", ""))[11:19]
+            self.lst_alerts.insert("end", f"{stamp}  [{entry.get('severity','info'):7s}] "
+                                          f"{entry.get('kind','?'):13s} {entry.get('message','')}")
+        try:
+            self.root.after(2500, self._refresh_alerts)
+        except Exception:
+            pass
+
+    def _clear_alerts(self) -> None:
+        try:
+            self._alerts_path().write_text("", encoding="utf-8")
+        except Exception:
+            pass
+        self._refresh_alerts()
+
+    def _test_alert(self) -> None:
+        entry = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "kind": "test",
+                 "severity": "warning", "message": "test alert from the control panel", "detail": ""}
+        try:
+            with open(self._alerts_path(), "a", encoding="utf-8") as handle:
+                handle.write(json.dumps(entry) + "\n")
+            self.engine.play("approval", force=True, event="test_alert")
+        except Exception:
+            pass
+        self._refresh_alerts()
+
+    def _apply_to_ui(self) -> None:
+        self._muted = True
+        try:
+            self.settings = cs.load(self.path)
+            self.pack_dir = self.engine._pack_dir()
+            self.durations = {name: self._duration(name) for name, _ in cs.SOUNDS}
+            self.v_enabled.set(bool(self.settings.get("enabled", True)))
+            self.v_volume.set(float(self.settings.get("volume", 0.6)) * 100)
+            self.v_gap.set(int(self.settings.get("min_gap_ms", 90)))
+            self.v_surfaces.set(",".join(self.settings.get("surfaces", ["cli", "tui"])))
+            self.v_pack.set(str(self.settings.get("pack", "default")))
+            morph = self.settings.get("morph") or {}
+            for key, var in self.morph_vars.items():
+                var.set(float(morph.get(key, cs.DEFAULTS["morph"][key])))
+            self.v_reverse.set(bool(morph.get("reverse", False)))
+            self._render_rows()
+            self._refresh_profiles()
+            self._refresh_library()
+            self._refresh_volume_labels()
+        finally:
+            self._muted = False
+
+
+def _ask(title: str, initial: str) -> str | None:
+    from tkinter import simpledialog
+    return simpledialog.askstring("chirp", title, initialvalue=initial)
 
 
 def main() -> None:

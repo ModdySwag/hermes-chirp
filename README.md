@@ -85,6 +85,18 @@ Settings file: `<plugin>\settings.json` (overlaid on `plugins.entries.chirp.sett
 
 `trim_ms: 0` means full length; `volume` on a sound is a multiplier of the master.
 
+## Profiles, morpher, library, alerts
+
+**Profiles** snapshot everything (levels, morph, assignments, quiet hours, surface volumes) under a name. The header dropdown loads one; SAVE AS… creates one; DELETE removes it. **Auto profiles** switch by the clock: add a rule like `22:00 → 07:00 = night`, and that profile applies without touching anything (windows wrap past midnight, first match wins). Export/Import move a whole setup as JSON.
+
+**Morpher** — six effects, applied when the sound is loaded (so playback stays instant): PITCH (±12 semitones), TAPE (0.5×–2× speed/pitch), CRUSH (16→3 bits), ECHO, WOBBLE, HUMANISE (random pitch in cents so repeats never sound identical), plus REVERSE. RANDOMIZE rolls a new character; RESET MORPH clears it. Per-sound overrides sit on the right of the MORPH tab — pick a sound, dial it in, CLEAR OVERRIDE to fall back to global. BAKE TO CUSTOM… writes the morphed result into the pack and assigns it to that event.
+
+**Library** — ADD WAV… copies a file into the pack's `custom/` folder, AUDITION plays it, DELETE removes it. ASSIGN TO EVENT swaps any event's sound for a custom or pack file; CLEAR restores the default.
+
+**Alerts** — the ALERTS tab lists everything worth intervening on: model dropouts / API errors, the context window filling past a threshold (settable %), turns that stall past N minutes, approvals and human-input requests, and failed turns. Each kind can be toggled; alerts are rate-limited per kind (REPEAT MIN) and written to `alerts.jsonl`, and the tray raises a balloon for warnings/errors. Alert sounds use `error`/`approval` and deliberately ignore quiet hours.
+
+**Options** — quiet hours (mute window; empty disables), per-surface volume (`cli=1.0, tui=0.8`), open-folder, reload, and NEW PACK (copies the default pack so you can edit it).
+
 ## Configuration
 
 Settings live under `plugins.entries.chirp.settings` (edit them with `hermes plugins config chirp`, or `/chirp` for the common ones):

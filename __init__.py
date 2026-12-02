@@ -28,6 +28,7 @@ def register(ctx) -> None:
         ("on_session_end", engine.hook_session_end),
         ("pre_tool_call", engine.hook_pre_tool),
         ("api_request_error", engine.hook_api_error),
+        ("post_api_request", engine.hook_post_api),
         ("pre_command", engine.hook_pre_command),
         ("pre_approval_request", engine.hook_approval),
         ("subagent_start", engine.hook_subagent),

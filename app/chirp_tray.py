@@ -6,10 +6,12 @@ Runs on pythonw (no console). Single instance, guarded by a loopback socket.
 
 from __future__ import annotations
 
+import json
 import os
 import socket
 import subprocess
 import sys
+import threading
 import time
 import traceback
 from pathlib import Path
@@ -124,7 +126,45 @@ class Tray:
         icon.stop()
 
     def run(self) -> None:
+        threading.Thread(target=self._watch_alerts, name="chirp-alerts", daemon=True).start()
         self.icon.run()
+
+    def _watch_alerts(self) -> None:
+        path = PLUGIN_DIR / "alerts.jsonl"
+        try:
+            offset = path.stat().st_size if path.exists() else 0
+        except OSError:
+            offset = 0
+        while True:
+            time.sleep(5)
+            try:
+                if not path.exists():
+                    continue
+                size = path.stat().st_size
+                if size < offset:
+                    offset = size
+                if size == offset:
+                    continue
+                with open(path, "rb") as handle:
+                    handle.seek(offset)
+                    data = handle.read()
+                    offset = handle.tell()
+                cfg = (cs.load(self.path).get("alerts") or {})
+                if not cfg.get("enabled", True) or not cfg.get("balloon", True):
+                    continue
+                for line in data.decode("utf-8", "replace").splitlines():
+                    try:
+                        entry = json.loads(line)
+                    except Exception:
+                        continue
+                    if entry.get("severity") not in ("warning", "error"):
+                        continue
+                    if not (cfg.get("kinds") or {}).get(entry.get("kind", ""), True):
+                        continue
+                    self.icon.notify(str(entry.get("message") or "alert"),
+                                     f"chirp — {entry.get('kind', 'alert')}")
+            except Exception as exc:
+                _log(f"alert watcher: {exc}")
 
 
 def main() -> None:
