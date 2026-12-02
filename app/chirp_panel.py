@@ -503,6 +503,16 @@ class Panel:
                   padx=10).pack(side="left", padx=4)
         tk.Button(bar, text="DELETE", command=self._delete_profile, bg=PANEL, fg=WARN, relief="flat",
                   padx=10).pack(side="left", padx=4)
+        mb = tk.Menubutton(bar, text="PRESETS ▾", bg=PANEL, fg=ACCENT, relief="flat", padx=8,
+                           activebackground=ROW, activeforeground=ACCENT)
+        presets_menu = tk.Menu(mb, tearoff=0)
+        for preset in cs.PROFILE_PRESETS:
+            presets_menu.add_command(label=preset, command=lambda n=preset: self._apply_preset(n))
+        presets_menu.add_separator()
+        presets_menu.add_command(label="Install day plan (morning / day / evening / night)",
+                                 command=self._install_day_plan)
+        mb.configure(menu=presets_menu)
+        mb.pack(side="left", padx=4)
         self.lbl_auto = tk.Label(bar, text="", bg=BG, fg=DIM, font=("Consolas", 8))
         self.lbl_auto.pack(side="right")
 
@@ -1037,6 +1047,14 @@ class Panel:
         self._save()
         self._refresh_profiles()
         self.status.configure(text=f"installed profile: {name}", fg=ACCENT)
+
+    def _apply_preset(self, name: str) -> None:
+        """One click from the header menu: install the preset and make it the active profile."""
+        self.settings.setdefault("profiles", {})[name] = cs.build_profile(name)
+        cs.load_profile(self.settings, name)
+        self._save()
+        self._apply_to_ui()
+        self.status.configure(text=f"preset applied: {name}", fg=ACCENT)
 
     def _install_day_plan(self) -> None:
         profiles = self.settings.setdefault("profiles", {})
