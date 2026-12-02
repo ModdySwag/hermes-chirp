@@ -1,0 +1,71 @@
+name: chirp
+version: 0.1.0
+description: "Sound effects for Hermes: a chime on boot, a tick when a prompt is sent, per-tool clicks, a completion sting, an error buzz and a warp chirp when the model changes. Ships with an earshot-rendered pack; any folder of WAVs can be dropped in."
+author: Moddy
+license: MIT
+kind: standalone
+requires_hermes: ">=0.23.0"
+platforms:
+  - windows
+provides_hooks:
+  - on_session_start
+  - pre_llm_call
+  - post_llm_call
+  - on_session_end
+  - pre_tool_call
+  - api_request_error
+  - pre_command
+  - pre_approval_request
+  - subagent_start
+  - post_compaction
+config_schema:
+  enabled:
+    type: bool
+    default: true
+    label: Enabled
+    description: "Play sounds at all. HERMES_CHIRP=0 is a hard kill switch."
+  volume:
+    type: float
+    default: 0.6
+    label: Volume
+    description: "0.0 - 1.0. Applied to the samples in memory before playback."
+  surfaces:
+    type: list
+    default: [cli, tui]
+    label: Surfaces
+    description: "Platform names that get sound: cli, tui, desktop, telegram, discord... Use all for every surface."
+  pack:
+    type: str
+    default: default
+    label: Sound pack
+    description: "Folder under the plugin's sounds/ dir, or under $HERMES_HOME/chirp-packs/."
+  session_sounds:
+    type: bool
+    default: true
+    label: Session sounds
+    description: "Boot chime when a session starts."
+  turn_sounds:
+    type: bool
+    default: true
+    label: Turn sounds
+    description: "Prompt sent, reply finished, turn failed, turn stopped."
+  tool_sounds:
+    type: bool
+    default: true
+    label: Tool sounds
+    description: "A click at the start of each tool call."
+  model_sounds:
+    type: bool
+    default: true
+    label: Model sounds
+    description: "Warp chirp on /model and when the running model changes."
+  ui_sounds:
+    type: bool
+    default: true
+    label: UI sounds
+    description: "Approvals, subagents, compaction and /new."
+  min_gap_ms:
+    type: int
+    default: 90
+    label: Minimum gap (ms)
+    description: "Global floor between two sounds; stops tool loops from machine-gunning."

@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+sounds/_raw/
+boot.log
+TRACE
+chirp-trace.log
