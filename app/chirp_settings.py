@@ -75,6 +75,51 @@ MORPH_SLIDERS = [
     ("humanise", "HUMANISE", 0.0, 100.0, "ct"),
 ]
 
+#: Ready-made profiles, installed into the profile list with one click.
+PROFILE_PRESETS: dict[str, dict] = {
+    "focus": {"volume": 0.45, "tool_sounds": True,
+              "morph": {"pitch": 0, "tape": 1.0, "crush": 16, "echo": 0.0, "wobble": 0.0, "humanise": 0},
+              "per_sound": {"tool_term": {"volume": 0.6}, "tool_write": {"volume": 0.6},
+                            "tool_read": {"volume": 0.45}}},
+    "morning": {"volume": 0.65, "morph": {"pitch": 2, "tape": 1.0, "crush": 16,
+                                          "echo": 0.0, "wobble": 0.0, "humanise": 20}},
+    "day": {"volume": 0.6, "morph": {"pitch": 0, "tape": 1.0, "crush": 16,
+                                     "echo": 0.0, "wobble": 0.0, "humanise": 10}},
+    "evening": {"volume": 0.4, "morph": {"pitch": -1, "tape": 1.0, "crush": 16,
+                                         "echo": 0.3, "wobble": 0.15, "humanise": 0}},
+    "night": {"volume": 0.25, "tool_sounds": False,
+              "morph": {"pitch": -2, "tape": 1.0, "crush": 16, "echo": 0.25, "wobble": 0.15, "humanise": 0}},
+    "late-night": {"volume": 0.15, "tool_sounds": False, "turn_sounds": False,
+                   "morph": {"pitch": -3, "tape": 0.95, "crush": 16, "echo": 0.4, "wobble": 0.2, "humanise": 0}},
+    "gaming": {"volume": 0.5, "morph": {"pitch": 0, "tape": 1.0, "crush": 16,
+                                        "echo": 0.3, "wobble": 0.25, "humanise": 0}},
+    "cinema": {"volume": 0.3, "tool_sounds": False,
+               "morph": {"pitch": -1, "tape": 1.0, "crush": 16, "echo": 0.5, "wobble": 0.2, "humanise": 0}},
+    "retro": {"volume": 0.6, "morph": {"pitch": 0, "tape": 1.0, "crush": 8, "echo": 0.1, "wobble": 0.1, "humanise": 0}},
+    "lofi": {"volume": 0.5, "morph": {"pitch": 0, "tape": 0.92, "crush": 6, "echo": 0.15,
+                                      "wobble": 0.2, "humanise": 15}},
+    "robot": {"volume": 0.55, "morph": {"pitch": 0, "tape": 1.0, "crush": 5, "echo": 0.0, "wobble": 0.4, "humanise": 0}},
+    "chipmunk": {"volume": 0.5, "morph": {"pitch": 8, "tape": 1.2, "crush": 16, "echo": 0.0,
+                                          "wobble": 0.0, "humanise": 15}},
+    "deep": {"volume": 0.45, "morph": {"pitch": -7, "tape": 0.85, "crush": 16, "echo": 0.3,
+                                       "wobble": 0.1, "humanise": 0}},
+    "presentation": {"volume": 0.35, "tool_sounds": False,
+                     "morph": {"pitch": 0, "tape": 1.0, "crush": 16, "echo": 0.2, "wobble": 0.0, "humanise": 0}},
+    "quiet-tools": {"volume": 0.55, "tool_sounds": False, "turn_sounds": True},
+    "everything": {"volume": 0.7, "session_sounds": True, "turn_sounds": True,
+                   "tool_sounds": True, "ui_sounds": True},
+    "max-fun": {"volume": 0.8, "morph": {"pitch": 0, "tape": 1.0, "crush": 10, "echo": 0.25,
+                                         "wobble": 0.2, "humanise": 35}},
+}
+
+#: The clock plan installed by "INSTALL DAY PLAN": (profile name, profile preset, from, to)
+DAY_PLAN = (
+    ("morning", "morning", "06:00", "12:00"),
+    ("day", "day", "12:00", "18:00"),
+    ("evening", "evening", "18:00", "23:00"),
+    ("night", "night", "23:00", "06:00"),
+)
+
 
 def default_settings_path() -> Path:
     home = os.environ.get("HERMES_HOME") or str(
@@ -145,6 +190,22 @@ def morph_cfg(settings: dict, name: str | None = None) -> dict:
 
 def snapshot(settings: dict) -> dict:
     return {key: settings.get(key, DEFAULTS.get(key)) for key in PROFILE_KEYS}
+
+
+def build_profile(preset_name: str) -> dict:
+    """A full profile snapshot from a ready-made preset (defaults + the preset's overrides)."""
+    import copy
+
+    base = copy.deepcopy(DEFAULTS)
+    preset = PROFILE_PRESETS.get(preset_name) or {}
+    for key, value in preset.items():
+        if key == "morph" and isinstance(value, dict):
+            base["morph"] = {**base.get("morph", {}), **value}
+        elif key == "per_sound" and isinstance(value, dict):
+            base["per_sound"] = {**(base.get("per_sound") or {}), **value}
+        else:
+            base[key] = value
+    return snapshot(base)
 
 
 def save_profile(settings: dict, name: str) -> dict:

@@ -958,6 +958,18 @@ class Panel:
         self.lst_profiles.pack(fill="both", expand=True, padx=10, pady=(0, 6))
         self._bind_drop(self.lst_profiles, self._drop_on_profiles)
 
+        preset_row = tk.Frame(left, bg=PANEL)
+        preset_row.pack(fill="x", padx=10, pady=(0, 4))
+        tk.Label(preset_row, text="PRESET", bg=PANEL, fg=DIM).pack(side="left")
+        self.v_preset_name = tk.StringVar(value="focus")
+        ttk.Combobox(preset_row, textvariable=self.v_preset_name, state="readonly", width=14,
+                     values=list(cs.PROFILE_PRESETS)).pack(side="left", padx=4)
+        tk.Button(preset_row, text="INSTALL", command=self._install_profile_preset,
+                  bg=ROW, fg=ACCENT, relief="flat", padx=8).pack(side="left")
+        tk.Button(left, text="INSTALL DAY PLAN (morning / day / evening / night)",
+                  command=self._install_day_plan, bg=ROW, fg=ACCENT, relief="flat",
+                  padx=8).pack(anchor="w", padx=10, pady=(0, 8))
+
         right = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
         right.pack(side="left", fill="both", expand=True, pady=8)
         tk.Label(right, text="AUTO PROFILES (by clock)", bg=PANEL, fg=ACCENT,
@@ -1018,6 +1030,24 @@ class Panel:
         cs.save_profile(self.settings, name)
         self._save()
         self._refresh_profiles()
+
+    def _install_profile_preset(self) -> None:
+        name = self.v_preset_name.get()
+        self.settings.setdefault("profiles", {})[name] = cs.build_profile(name)
+        self._save()
+        self._refresh_profiles()
+        self.status.configure(text=f"installed profile: {name}", fg=ACCENT)
+
+    def _install_day_plan(self) -> None:
+        profiles = self.settings.setdefault("profiles", {})
+        rules = []
+        for name, preset, start, end in cs.DAY_PLAN:
+            profiles[name] = cs.build_profile(preset)
+            rules.append({"from": start, "to": end, "profile": name})
+        self.settings["auto_profiles"] = rules
+        self._save()
+        self._refresh_profiles()
+        self.status.configure(text="day plan installed (morning/day/evening/night)", fg=ACCENT)
 
     def _load_selected_profile(self) -> None:
         name = self.v_profile.get()
