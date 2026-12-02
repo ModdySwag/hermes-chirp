@@ -252,6 +252,9 @@ class Panel:
         if self._muted:
             return
         try:
+            if str(self.settings.get("active_profile") or "default") == "default":
+                # Keep a real "default" baseline so switching back from a profile restores it.
+                self.settings["_base"] = cs.snapshot(self.settings)
             cs.save(self.path, self.settings)
             self.engine._settings_at = -10.0
             self.engine._effective_at = -10.0
@@ -1050,6 +1053,8 @@ class Panel:
 
     def _apply_preset(self, name: str) -> None:
         """One click from the header menu: install the preset and make it the active profile."""
+        if "_base" not in self.settings:
+            self.settings["_base"] = cs.snapshot(self.settings)
         self.settings.setdefault("profiles", {})[name] = cs.build_profile(name)
         cs.load_profile(self.settings, name)
         self._save()
@@ -1070,11 +1075,17 @@ class Panel:
     def _load_selected_profile(self) -> None:
         name = self.v_profile.get()
         if name == "default":
+            base = self.settings.get("_base")
+            if isinstance(base, dict):
+                self.settings.update(base)
             self.settings["active_profile"] = "default"
         else:
+            if "_base" not in self.settings:
+                self.settings["_base"] = cs.snapshot(self.settings)
             cs.load_profile(self.settings, name)
         self._save()
         self._apply_to_ui()
+        self.status.configure(text=f"profile: {name}", fg=ACCENT)
 
     def _delete_profile(self) -> None:
         name = self.v_profile.get()
