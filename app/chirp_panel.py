@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -43,6 +44,26 @@ DIM = "#6f8f95"
 TEXT = "#d7e6e8"
 WARN = "#ffb057"
 LOG = PLUGIN_DIR / "panel.log"
+
+#: Plain-language event picker: (label, hook, match field, hint, default value)
+EVENT_PRESETS = [
+    ("a tool finishes", "post_tool_call", "", "", ""),
+    ("a specific tool finishes", "post_tool_call", "tool_name", "tool name, e.g. terminal", "terminal"),
+    ("a skill is used", "on_skill_lifecycle", "skill", "skill name", ""),
+    ("a subagent finishes", "subagent_stop", "", "", ""),
+    ("a reply starts streaming", "on_stream_start", "", "", ""),
+    ("a reply finishes streaming", "on_stream_end", "", "", ""),
+    ("a session opens", "on_session_open", "", "", ""),
+    ("a session is reset", "on_session_reset", "", "", ""),
+    ("a session is finalized", "on_session_finalize", "", "", ""),
+    ("an approval is answered", "post_approval_response", "", "", ""),
+    ("Hermes asks you a question", "on_human_input_request", "", "", ""),
+    ("a kanban task completes", "kanban_task_completed", "", "", ""),
+    ("a kanban task blocks", "kanban_task_blocked", "", "", ""),
+    ("a curator run finishes", "post_curator_run", "", "", ""),
+    ("a turn is interrupted", "agent_loop_stopped", "", "", ""),
+]
+HOOK_LABELS = {hook: label for label, hook, *_rest in EVENT_PRESETS}
 
 
 def _log(message: str) -> None:
@@ -956,14 +977,48 @@ class Panel:
         left = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
         left.pack(side="left", fill="both", expand=True, padx=(0, 6), pady=8)
         tk.Label(left, text="MY EVENT BINDINGS", bg=PANEL, fg=ACCENT,
-                 font=("Consolas", 11, "bold")).pack(anchor="w", padx=10, pady=6)
+                 font=("Consolas", 11, "bold")).pack(anchor="w", padx=10, pady=(6, 0))
+        tk.Label(left, text="Pick when it happens, pick what to hear, press ADD.",
+                 bg=PANEL, fg=DIM, font=("Consolas", 8)).pack(anchor="w", padx=10, pady=(0, 4))
         self.lst_events = tk.Listbox(left, bg=ROW, fg=TEXT, selectbackground="#1d4a4a",
                                      relief="flat", highlightthickness=0, height=9)
         self.lst_events.pack(fill="both", expand=True, padx=10)
         self._bind_drop(self.lst_events, self._drop_on_events)
 
-        form = tk.Frame(left, bg=PANEL)
-        form.pack(fill="x", padx=10, pady=6)
+        simple = tk.Frame(left, bg=PANEL)
+        simple.pack(fill="x", padx=10, pady=(6, 2))
+        tk.Label(simple, text="WHEN", bg=PANEL, fg=DIM).grid(row=0, column=0, sticky="w")
+        self.v_when = tk.StringVar(value=EVENT_PRESETS[0][0])
+        self.cmb_when = ttk.Combobox(simple, textvariable=self.v_when,
+                                     values=[p[0] for p in EVENT_PRESETS], state="readonly", width=28)
+        self.cmb_when.grid(row=0, column=1, sticky="w", padx=4)
+        self.cmb_when.bind("<<ComboboxSelected>>", lambda _e: self._when_changed())
+
+        tk.Label(simple, text="NAME", bg=PANEL, fg=DIM).grid(row=1, column=0, sticky="w", pady=3)
+        self.v_detail = tk.StringVar(value="terminal")
+        self.ent_detail = tk.Entry(simple, textvariable=self.v_detail, width=30, bg=ROW, fg=TEXT,
+                                   insertbackground=TEXT, relief="flat")
+        self.ent_detail.grid(row=1, column=1, sticky="w", padx=4, pady=3)
+        self.lbl_detail_hint = tk.Label(simple, text="", bg=PANEL, fg=DIM, font=("Consolas", 8))
+        self.lbl_detail_hint.grid(row=2, column=1, sticky="w", padx=4)
+
+        tk.Label(simple, text="PLAY", bg=PANEL, fg=DIM).grid(row=3, column=0, sticky="w", pady=3)
+        self.v_sound_simple = tk.StringVar(value="tool_generic")
+        self.cmb_sound_simple = ttk.Combobox(simple, textvariable=self.v_sound_simple, width=18,
+                                             state="readonly")
+        self.cmb_sound_simple.grid(row=3, column=1, sticky="w", padx=4, pady=3)
+        tk.Button(simple, text="▶ TEST", command=self._test_simple, bg=ROW, fg=TEXT,
+                  relief="flat", padx=8).grid(row=3, column=2, padx=4)
+        tk.Button(simple, text="ADD", command=self._add_event, bg=ROW, fg=ACCENT,
+                  relief="flat", padx=12, font=("Consolas", 10, "bold")).grid(row=3, column=3, padx=4)
+
+        self.v_advanced = tk.BooleanVar(value=False)
+        tk.Checkbutton(simple, text="advanced (hook / matcher / cooldown)", variable=self.v_advanced,
+                       bg=PANEL, fg=DIM, selectcolor="#1d3a3a", activebackground=PANEL,
+                       command=self._toggle_advanced).grid(row=4, column=0, columnspan=4, sticky="w", pady=(4, 0))
+
+        self.adv_frame = tk.Frame(left, bg=PANEL)
+        form = self.adv_frame
         self.v_ev_hook = tk.StringVar(value=engine_mod.CUSTOM_HOOKS[0])
         ttk.Combobox(form, textvariable=self.v_ev_hook, values=list(engine_mod.CUSTOM_HOOKS),
                      state="readonly", width=20).grid(row=0, column=0, padx=(0, 4))
@@ -1010,10 +1065,56 @@ class Panel:
                        command=lambda: self._set("monitor", bool(self.v_monitor.get()))).pack(side="left")
         tk.Button(mrow, text="CLEAR", command=self._clear_monitor, bg=ROW, fg=WARN,
                   relief="flat", padx=10).pack(side="left", padx=8)
-        tk.Label(right, text="Watch here to find hooks you have not bound yet.",
+        tk.Label(right, text="Watch here to find events you have not bound yet.",
                  bg=PANEL, fg=DIM, font=("Consolas", 8)).pack(anchor="w", padx=10)
+        self.lst_monitor.bind("<Double-Button-1>", self._monitor_pick)
 
+        self._when_changed()
+        self._toggle_advanced()
         self._refresh_event_lists()
+
+    def _preset(self, label: str | None = None):
+        wanted = label if label is not None else self.v_when.get()
+        for preset in EVENT_PRESETS:
+            if preset[0] == wanted:
+                return preset
+        return EVENT_PRESETS[0]
+
+    def _when_changed(self) -> None:
+        _label, _hook, field, hint, default = self._preset()
+        if field:
+            self.ent_detail.configure(state="normal")
+            self.lbl_detail_hint.configure(text=hint)
+            if not self.v_detail.get():
+                self.v_detail.set(default)
+        else:
+            self.lbl_detail_hint.configure(text="no name needed — every time it happens")
+            self.ent_detail.configure(state="disabled")
+
+    def _toggle_advanced(self) -> None:
+        if self.v_advanced.get():
+            self.adv_frame.pack(fill="x", padx=10, pady=6)
+        else:
+            self.adv_frame.pack_forget()
+
+    def _test_simple(self) -> None:
+        self.engine.play(self.v_sound_simple.get() or "tool_generic", force=True, event="event_test")
+
+    def _monitor_pick(self, _event=None) -> None:
+        selection = self.lst_monitor.curselection()
+        if not selection:
+            return
+        text = self.lst_monitor.get(selection[0])
+        for label, hook, field, _hint, _default in EVENT_PRESETS:
+            if f"  {label}:" in text:
+                self.v_when.set(label)
+                self._when_changed()
+                if field:
+                    for token in text.split():
+                        if token.startswith(f"{field}="):
+                            self.v_detail.set(token.split("=", 1)[1])
+                            break
+                break
 
     def _event_sound_choices(self) -> list[str]:
         return sorted(set(self.engine.sound_names()) | set(self._custom_files()))
@@ -1021,11 +1122,14 @@ class Panel:
     def _refresh_event_lists(self) -> None:
         self.lst_events.delete(0, "end")
         for binding in self.settings.get("events") or []:
-            field = binding.get("field") or "(any)"
-            regex = binding.get("regex") or "*"
-            self.lst_events.insert("end", f"{binding.get('hook',''):22s} {field}:{regex:22s} -> "
-                                          f"{binding.get('sound','')}  ({binding.get('cooldown_ms',0)}ms)")
+            label = binding.get("label") or HOOK_LABELS.get(binding.get("hook"), binding.get("hook", "?"))
+            detail = binding.get("detail") or binding.get("regex") or ""
+            if detail == ".*":
+                detail = ""
+            suffix = f" ({detail})" if detail else ""
+            self.lst_events.insert("end", f"when {label}{suffix}  →  {binding.get('sound', '')}")
         self.cmb_ev_sound.configure(values=self._event_sound_choices())
+        self.cmb_sound_simple.configure(values=self._event_sound_choices())
         try:
             lines = (PLUGIN_DIR / "events.jsonl").read_text(encoding="utf-8").splitlines()[-120:]
         except Exception:
@@ -1037,27 +1141,42 @@ class Panel:
             except Exception:
                 continue
             fields = " ".join(f"{k}={v}" for k, v in (entry.get("fields") or {}).items())
-            self.lst_monitor.insert("end", f"{str(entry.get('ts',''))[11:19]}  "
-                                          f"{entry.get('hook',''):22s} {fields}")
+            verb = HOOK_LABELS.get(entry.get("hook", ""), entry.get("hook", "?"))
+            self.lst_monitor.insert("end", f"{str(entry.get('ts', ''))[11:19]}  {verb}: {fields}")
         try:
             self.root.after(2000, self._refresh_event_lists)
         except Exception:
             pass
 
     def _add_event(self) -> None:
-        field = self.v_ev_field.get()
-        binding = {
-            "hook": self.v_ev_hook.get(),
-            "field": "" if field in ("(any)", "") else field,
-            "regex": self.v_ev_regex.get().strip(),
-            "sound": self.v_ev_sound.get() or "tool_generic",
-            "cooldown_ms": int(self.v_ev_cool.get()),
-            "enabled": True,
-        }
+        if self.v_advanced.get():
+            field = self.v_ev_field.get()
+            binding = {
+                "hook": self.v_ev_hook.get(),
+                "field": "" if field in ("(any)", "") else field,
+                "regex": self.v_ev_regex.get().strip(),
+                "sound": self.v_ev_sound.get() or "tool_generic",
+                "cooldown_ms": int(self.v_ev_cool.get()),
+                "enabled": True,
+            }
+        else:
+            label, hook, field, _hint, _default = self._preset()
+            detail = self.v_detail.get().strip() if field else ""
+            binding = {
+                "hook": hook,
+                "field": field,
+                "regex": f"^{re.escape(detail)}$" if detail else "",
+                "sound": self.v_sound_simple.get() or "tool_generic",
+                "cooldown_ms": 500,
+                "enabled": True,
+                "label": label,
+                "detail": detail,
+            }
         self.settings.setdefault("events", []).append(binding)
         self._save()
         self._refresh_event_lists()
-        self.status.configure(text=f"bound {binding['hook']} → {binding['sound']}", fg=ACCENT)
+        verb = binding.get("label") or binding.get("hook")
+        self.status.configure(text=f"bound: when {verb} → {binding['sound']}", fg=ACCENT)
 
     def _delete_event(self) -> None:
         selection = self.lst_events.curselection()
