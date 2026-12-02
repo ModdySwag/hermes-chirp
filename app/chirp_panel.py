@@ -517,6 +517,26 @@ class Panel:
         self._build_alerts()
         self._refresh_profiles()
         self._attach_tips(self.tabs, TIPS_MAP)
+        self._build_menubar()
+
+    def _build_menubar(self) -> None:
+        menubar = tk.Menu(self.root)
+        view = tk.Menu(menubar, tearoff=0)
+        for index, name in enumerate(("SOUNDS", "MORPH", "PROFILES", "LIBRARY", "OPTIONS", "EVENTS", "ALERTS")):
+            view.add_command(label=name.title(), command=lambda i=index: self.tabs.select(i))
+        menubar.add_cascade(label="View", menu=view)
+        panel_menu = tk.Menu(menubar, tearoff=0)
+        panel_menu.add_command(label="Reload settings", command=self._apply_to_ui)
+        panel_menu.add_command(label="Open plugin folder", command=self._open_folder)
+        panel_menu.add_separator()
+        panel_menu.add_command(label="Quit", command=self.root.destroy)
+        menubar.add_cascade(label="Panel", menu=panel_menu)
+        help_menu = tk.Menu(menubar, tearoff=0)
+        help_menu.add_command(label="About chirp", command=lambda: messagebox.showinfo(
+            "chirp", "chirp 0.5.0 — sound layer for Hermes\n\nProfiles, morpher, library, alerts, events.\n"
+                     "Hover any control for an explanation; right-click a sound row for quick actions."))
+        menubar.add_cascade(label="Help", menu=help_menu)
+        self.root.configure(menu=menubar)
 
     # --------------------------------------------------------------- tab: sounds
 
@@ -681,6 +701,40 @@ class Panel:
                       font=("Consolas", 11, "bold")).pack(side="left", padx=4)
             self.row_vars[name] = {"on": on, "level": level, "trim": trim, "gap": gap}
             self._attach_row_tips(row, name)
+            row.bind("<Button-3>", lambda e, n=name: self._row_menu(e, n))
+            name_label.bind("<Button-3>", lambda e, n=name: self._row_menu(e, n))
+
+    def _row_menu(self, event, name: str) -> None:
+        menu = tk.Menu(self.root, tearoff=0)
+        menu.add_command(label=f"Play {name}", command=lambda: self._preview(name))
+        menu.add_command(label="Replace with a WAV…", command=lambda: self._replace_sound(name))
+        menu.add_command(label="Reset to default", command=lambda: self._reset_sound(name))
+        menu.add_separator()
+        cfg = cs.sound_cfg(self.settings, name)
+        menu.add_command(label="Mute" if cfg["enabled"] else "Unmute",
+                         command=lambda: self._menu_toggle(name))
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
+
+    def _replace_sound(self, name: str) -> None:
+        source = filedialog.askopenfilename(filetypes=[("WAV", "*.wav")])
+        if source:
+            self._install_wav(Path(source), sound=name)
+
+    def _reset_sound(self, name: str) -> None:
+        (self.settings.get("assign") or {}).pop(name, None)
+        (self.settings.get("per_sound") or {}).pop(name, None)
+        self._save()
+        self._render_rows()
+        self.status.configure(text=f"{name} reset to default", fg=ACCENT)
+
+    def _menu_toggle(self, name: str) -> None:
+        cfg = cs.sound_cfg(self.settings, name)
+        self.settings.setdefault("per_sound", {}).setdefault(name, {})["enabled"] = not cfg["enabled"]
+        self._save()
+        self._render_rows()
 
     def _toggle_sound(self, name: str) -> None:
         self.settings.setdefault("per_sound", {}).setdefault(name, {})["enabled"] = bool(
