@@ -73,9 +73,9 @@ TIPS_MAP = {
     "ENABLED": "Master switch for the whole sound layer. Off = total silence.",
     "ALL VOLUME": "Master volume for every sound. Individual rows scale on top of this.",
     "APPLY": "Apply this level to every sound row at once.",
-    "MIN GAP": "Smallest gap between any two sounds, in milliseconds. Stops tool loops from machine-gunning.",
-    "SURFACES": "Which Hermes surfaces get sound: cli, tui, local, desktop, telegram... Use 'all' for every surface.",
-    "PACK": "Which folder of WAVs is playing. Packs live under the plugin's sounds/ folder.",
+    "GAP BETWEEN SOUNDS": "Smallest gap between any two sounds, in milliseconds. Stops tool loops from machine-gunning.",
+    "WHERE TO PLAY": "Which Hermes surfaces get sound: cli, tui, local, desktop, telegram... Use 'all' for every surface.",
+    "SOUND SET": "Which folder of WAVs is playing. Packs live under the plugin's sounds/ folder.",
     "TEST ALL": "Play every sound in the pack, one by one.",
     "RESET": "Reset every sound setting back to defaults (profiles are kept).",
     "SHOW": "Filter the list: all sounds, tools only, turn/session sounds, or only rows you have customised.",
@@ -87,26 +87,26 @@ TIPS_MAP = {
     "GAP": "How long before this sound may play again, in milliseconds.",
     "SAVE AS…": "Save the current settings as a named profile.",
     "DELETE": "Delete the selected profile or custom sound.",
-    "GLOBAL MORPH": "Effects applied to every sound before playback. Changes are instant.",
-    "PER-SOUND OVERRIDE": "Give one sound its own morph, overriding the global settings.",
+    "EFFECTS FOR EVERY SOUND": "Effects applied to every sound before playback. Changes are instant.",
+    "EFFECTS FOR ONE SOUND": "Give one sound its own morph, overriding the global settings.",
     "REVERSE": "Play the sound backwards.",
-    "RANDOMIZE": "Roll a random morph: pitch, tape, crush, echo, wobble, humanise.",
+    "SURPRISE ME": "Roll a random morph: pitch, tape, crush, echo, wobble, humanise.",
     "RESET MORPH": "Return the morpher to clean (no effects).",
     "LOAD": "Load this sound's current override into the sliders.",
     "CLEAR OVERRIDE": "Remove this sound's override and fall back to the global morph.",
-    "BAKE TO CUSTOM…": "Render the morphed sound to a new WAV and assign it to this event.",
-    "SAVED PROFILES": "Snapshots of everything: levels, morph, assignments, quiet hours.",
-    "AUTO PROFILES (by clock)": "Switch profiles automatically at set times. Windows may wrap past midnight; first match wins.",
+    "SAVE AS NEW SOUND…": "Render the morphed sound to a new WAV and assign it to this event.",
+    "YOUR PROFILES": "Snapshots of everything: levels, morph, assignments, quiet hours.",
+    "SWITCH BY TIME OF DAY": "Switch profiles automatically at set times. Windows may wrap past midnight; first match wins.",
     "ADD RULE": "Add an auto-profile rule (from, to, profile).",
     "EXPORT…": "Write the whole setup to a JSON file.",
     "IMPORT…": "Load a setup from a JSON file.",
-    "CUSTOM SOUNDS": "Your own WAVs, stored in the pack's custom/ folder.",
+    "MY SOUND FILES": "Your own WAVs, stored in the pack's custom/ folder.",
     "ADD WAV…": "Copy a WAV into the library.",
     "AUDITION": "Play the selected custom sound.",
-    "ASSIGN TO EVENT": "Point any event at a custom or pack sound.",
+    "USE THIS SOUND FOR…": "Point any event at a custom or pack sound.",
     "CLEAR": "Clear the selection or the assignment.",
-    "RECENT ALERTS": "Everything worth your attention: dropouts, context pressure, stalls, approvals, failures.",
-    "WHAT TO ALERT ON": "Choose which alert kinds are active and when they fire.",
+    "WHAT HAPPENED": "Everything worth your attention: dropouts, context pressure, stalls, approvals, failures.",
+    "WHAT TO WARN ME ABOUT": "Choose which alert kinds are active and when they fire.",
     "TEST ALERT": "Write a test alert and play its sound.",
     "CONTEXT %": "Warn when the prompt fills this share of the model's context window.",
     "STALL MIN": "Warn when a turn runs longer than this many minutes.",
@@ -115,7 +115,7 @@ TIPS_MAP = {
     "SURFACE VOLUME": "Per-surface volume multipliers, e.g. cli=1.0, tui=0.8.",
     "TOOLS": "Utility actions.",
     "PACKS": "Create a new pack by copying the default one.",
-    "NEW PACK (copy default)": "Duplicate the default pack so you can edit it.",
+    "DUPLICATE SOUND SET": "Duplicate the default pack so you can edit it.",
     "OPEN FOLDER": "Open the plugin folder in Explorer.",
     "RELOAD": "Re-read settings.json from disk.",
     "WHEN": "Pick the moment: a tool finishes, a skill is used, a subagent finishes, etc.",
@@ -123,9 +123,9 @@ TIPS_MAP = {
     "PLAY": "Which sound to play when it happens.",
     "▶ TEST": "Hear the chosen sound.",
     "ADD": "Create this binding.",
-    "advanced (hook / matcher / cooldown)": "Show the raw hook, field, regex and cooldown controls.",
-    "MY EVENT BINDINGS": "Each line reads: when X happens (detail) -> play Y.",
-    "LIVE EVENT MONITOR": "Every event Hermes emits, as it happens. Double-click a line to prefill the form.",
+    "advanced (raw event / match / cooldown)": "Show the raw hook, field, regex and cooldown controls.",
+    "MY TRIGGERS": "Each line reads: when X happens (detail) -> play Y.",
+    "LIVE — WHAT HERMES IS DOING": "Every event Hermes emits, as it happens. Double-click a line to prefill the form.",
     "RECORD EVENTS": "Record events to events.jsonl for the monitor.",
     "SETTINGS": "Where settings.json lives.",
 }
@@ -621,28 +621,28 @@ class Panel:
         self.lbl_volume = _label(master, "", ACCENT)
         self.lbl_volume.grid(row=0, column=3, padx=(2, 12))
 
-        _label(master, "MIN GAP").grid(row=0, column=4, padx=(12, 4))
+        _label(master, "GAP BETWEEN SOUNDS").grid(row=0, column=4, padx=(12, 4))
         self.v_gap = tk.IntVar(value=int(self.settings.get("min_gap_ms", 90)))
         tk.Spinbox(master, from_=0, to=2000, increment=10, width=6, textvariable=self.v_gap,
                    command=lambda: self._set("min_gap_ms", int(self.v_gap.get())),
                    bg=ROW, fg=TEXT, insertbackground=TEXT, buttonbackground=ROW,
                    relief="flat").grid(row=0, column=5, sticky="w", padx=(0, 10))
 
-        _label(master, "ALL LEVEL").grid(row=1, column=0, padx=10, pady=(0, 6), sticky="w")
+        _label(master, "SET EVERY SOUND").grid(row=1, column=0, padx=10, pady=(0, 6), sticky="w")
         self.v_all_level = tk.DoubleVar(value=100.0)
         ttk.Scale(master, from_=0, to=100, variable=self.v_all_level, length=200).grid(
             row=1, column=1, columnspan=2, sticky="w", padx=(4, 4), pady=(0, 6))
         tk.Button(master, text="APPLY", command=self._apply_all_level, bg=ROW, fg=ACCENT,
                   relief="flat", padx=8).grid(row=1, column=3, sticky="w", pady=(0, 6))
 
-        _label(master, "SURFACES").grid(row=1, column=4, sticky="w", pady=(0, 6))
+        _label(master, "WHERE TO PLAY").grid(row=1, column=4, sticky="w", pady=(0, 6))
         self.v_surfaces = tk.StringVar(value=",".join(self.settings.get("surfaces", ["cli", "tui"])))
         tk.Entry(master, textvariable=self.v_surfaces, bg=ROW, fg=TEXT, insertbackground=TEXT,
                  relief="flat", width=18).grid(row=1, column=5, sticky="w", pady=(0, 6))
         self.v_surfaces.trace_add("write", lambda *_: self._set(
             "surfaces", [p.strip() for p in self.v_surfaces.get().split(",") if p.strip()] or ["cli"]))
 
-        _label(master, "PACK").grid(row=1, column=6, padx=(12, 2), sticky="w", pady=(0, 6))
+        _label(master, "SOUND SET").grid(row=1, column=6, padx=(12, 2), sticky="w", pady=(0, 6))
         packs = sorted(p.name for p in engine_mod.SOUNDS_DIR.iterdir() if p.is_dir()) or ["default"]
         self.v_pack = tk.StringVar(value=str(self.settings.get("pack", "default")))
         tk.OptionMenu(master, self.v_pack, *packs, command=lambda _v: self._set("pack", self.v_pack.get())).configure(
@@ -855,7 +855,7 @@ class Panel:
 
         left = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
         left.pack(side="left", fill="both", expand=True, padx=(0, 6), pady=8)
-        tk.Label(left, text="GLOBAL MORPH", bg=PANEL, fg=ACCENT,
+        tk.Label(left, text="EFFECTS FOR EVERY SOUND", bg=PANEL, fg=ACCENT,
                  font=("Consolas", 11, "bold")).grid(row=0, column=0, columnspan=3, sticky="w", padx=10, pady=6)
         self._morph_block(left, self.morph_vars, morph, self._global_morph_changed, row0=1)
         tk.Label(left, text="PRESET", bg=PANEL, fg=DIM).grid(row=7, column=0, padx=10, pady=4, sticky="w")
@@ -867,14 +867,14 @@ class Panel:
         tk.Checkbutton(left, text="REVERSE", variable=self.v_reverse, bg=PANEL, fg=TEXT,
                        selectcolor=ROW, activebackground=PANEL,
                        command=self._global_morph_changed).grid(row=8, column=0, padx=10, pady=4, sticky="w")
-        tk.Button(left, text="RANDOMIZE", command=self._randomize_morph, bg=ROW, fg=ACCENT,
+        tk.Button(left, text="SURPRISE ME", command=self._randomize_morph, bg=ROW, fg=ACCENT,
                   relief="flat", padx=10).grid(row=9, column=0, padx=10, pady=8, sticky="w")
         tk.Button(left, text="RESET MORPH", command=self._reset_morph, bg=ROW, fg=WARN,
                   relief="flat", padx=10).grid(row=9, column=1, padx=4, pady=8, sticky="w")
 
         right = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
         right.pack(side="left", fill="both", expand=True, pady=8)
-        tk.Label(right, text="PER-SOUND OVERRIDE", bg=PANEL, fg=ACCENT,
+        tk.Label(right, text="EFFECTS FOR ONE SOUND", bg=PANEL, fg=ACCENT,
                  font=("Consolas", 11, "bold")).grid(row=0, column=0, columnspan=3, sticky="w", padx=10, pady=6)
         self.v_override_sound = tk.StringVar(value=cs.SOUNDS[0][0])
         ttk.Combobox(right, textvariable=self.v_override_sound, values=[n for n, _ in cs.SOUNDS],
@@ -887,7 +887,7 @@ class Panel:
                        command=self._override_changed).grid(row=9, column=0, padx=10, pady=4, sticky="w")
         tk.Button(right, text="CLEAR OVERRIDE", command=self._clear_override, bg=ROW, fg=WARN,
                   relief="flat", padx=10).grid(row=10, column=0, padx=10, pady=8, sticky="w")
-        tk.Button(right, text="BAKE TO CUSTOM…", command=self._bake, bg=ROW, fg=ACCENT,
+        tk.Button(right, text="SAVE AS NEW SOUND…", command=self._bake, bg=ROW, fg=ACCENT,
                   relief="flat", padx=10).grid(row=10, column=1, padx=4, pady=8, sticky="w")
 
         self._load_override()
@@ -1012,7 +1012,7 @@ class Panel:
 
         left = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
         left.pack(side="left", fill="both", expand=True, padx=(0, 6), pady=8)
-        tk.Label(left, text="SAVED PROFILES", bg=PANEL, fg=ACCENT,
+        tk.Label(left, text="YOUR PROFILES", bg=PANEL, fg=ACCENT,
                  font=("Consolas", 11, "bold")).pack(anchor="w", padx=10, pady=6)
         self.lst_profiles = tk.Listbox(left, bg=ROW, fg=TEXT, selectbackground="#1d4a4a",
                                        relief="flat", height=12, highlightthickness=0)
@@ -1033,7 +1033,7 @@ class Panel:
 
         right = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
         right.pack(side="left", fill="both", expand=True, pady=8)
-        tk.Label(right, text="AUTO PROFILES (by clock)", bg=PANEL, fg=ACCENT,
+        tk.Label(right, text="SWITCH BY TIME OF DAY", bg=PANEL, fg=ACCENT,
                  font=("Consolas", 11, "bold")).pack(anchor="w", padx=10, pady=6)
         self.auto_frame = tk.Frame(right, bg=PANEL)
         self.auto_frame.pack(fill="x", padx=10)
@@ -1176,7 +1176,7 @@ class Panel:
 
         left = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
         left.pack(side="left", fill="both", expand=True, padx=(0, 6), pady=8)
-        tk.Label(left, text="CUSTOM SOUNDS", bg=PANEL, fg=ACCENT,
+        tk.Label(left, text="MY SOUND FILES", bg=PANEL, fg=ACCENT,
                  font=("Consolas", 11, "bold")).pack(anchor="w", padx=10, pady=6)
         self.lst_files = tk.Listbox(left, bg=ROW, fg=TEXT, selectbackground="#1d4a4a",
                                     relief="flat", height=12, highlightthickness=0)
@@ -1195,7 +1195,7 @@ class Panel:
 
         right = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
         right.pack(side="left", fill="both", expand=True, pady=8)
-        tk.Label(right, text="ASSIGN TO EVENT", bg=PANEL, fg=ACCENT,
+        tk.Label(right, text="USE THIS SOUND FOR…", bg=PANEL, fg=ACCENT,
                  font=("Consolas", 11, "bold")).grid(row=0, column=0, columnspan=2, sticky="w", padx=10, pady=6)
         self.v_assign_sound = tk.StringVar(value=cs.SOUNDS[0][0])
         ttk.Combobox(right, textvariable=self.v_assign_sound, values=[n for n, _ in cs.SOUNDS],
@@ -1324,7 +1324,7 @@ class Panel:
 
         tk.Label(box, text="PACKS", bg=PANEL, fg=ACCENT,
                  font=("Consolas", 11, "bold")).grid(row=3, column=0, sticky="w", padx=10, pady=6)
-        tk.Button(box, text="NEW PACK (copy default)", command=self._new_pack, bg=ROW, fg=TEXT,
+        tk.Button(box, text="DUPLICATE SOUND SET", command=self._new_pack, bg=ROW, fg=TEXT,
                   relief="flat", padx=10).grid(row=3, column=1, columnspan=2, sticky="w", padx=4)
         drop_label = tk.Label(box, text="⤓  drop a pack folder here to install it", bg=ROW, fg=DIM,
                               padx=10, pady=6, font=("Consolas", 9))
@@ -1374,7 +1374,7 @@ class Panel:
 
         left = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
         left.pack(side="left", fill="both", expand=True, padx=(0, 6), pady=8)
-        tk.Label(left, text="MY EVENT BINDINGS", bg=PANEL, fg=ACCENT,
+        tk.Label(left, text="MY TRIGGERS", bg=PANEL, fg=ACCENT,
                  font=("Consolas", 11, "bold")).pack(anchor="w", padx=10, pady=(6, 0))
         tk.Label(left, text="Pick when it happens, pick what to hear, press ADD.",
                  bg=PANEL, fg=DIM, font=("Consolas", 8)).pack(anchor="w", padx=10, pady=(0, 4))
@@ -1411,7 +1411,7 @@ class Panel:
                   relief="flat", padx=12, font=("Consolas", 10, "bold")).grid(row=3, column=3, padx=4)
 
         self.v_advanced = tk.BooleanVar(value=False)
-        tk.Checkbutton(simple, text="advanced (hook / matcher / cooldown)", variable=self.v_advanced,
+        tk.Checkbutton(simple, text="advanced (raw event / match / cooldown)", variable=self.v_advanced,
                        bg=PANEL, fg=DIM, selectcolor="#1d3a3a", activebackground=PANEL,
                        command=self._toggle_advanced).grid(row=4, column=0, columnspan=4, sticky="w", pady=(4, 0))
 
@@ -1450,7 +1450,7 @@ class Panel:
 
         right = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
         right.pack(side="left", fill="both", expand=True, pady=8)
-        tk.Label(right, text="LIVE EVENT MONITOR", bg=PANEL, fg=ACCENT,
+        tk.Label(right, text="LIVE — WHAT HERMES IS DOING", bg=PANEL, fg=ACCENT,
                  font=("Consolas", 11, "bold")).pack(anchor="w", padx=10, pady=6)
         self.lst_monitor = tk.Listbox(right, bg=ROW, fg=TEXT, selectbackground="#1d4a4a",
                                       relief="flat", highlightthickness=0)
@@ -1609,7 +1609,7 @@ class Panel:
 
         left = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
         left.pack(side="left", fill="both", expand=True, padx=(0, 6), pady=8)
-        tk.Label(left, text="RECENT ALERTS", bg=PANEL, fg=ACCENT,
+        tk.Label(left, text="WHAT HAPPENED", bg=PANEL, fg=ACCENT,
                  font=("Consolas", 11, "bold")).pack(anchor="w", padx=10, pady=6)
         self.lst_alerts = tk.Listbox(left, bg=ROW, fg=TEXT, selectbackground="#1d4a4a",
                                      relief="flat", highlightthickness=0)
@@ -1623,7 +1623,7 @@ class Panel:
 
         right = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
         right.pack(side="left", fill="both", expand=True, pady=8)
-        tk.Label(right, text="WHAT TO ALERT ON", bg=PANEL, fg=ACCENT,
+        tk.Label(right, text="WHAT TO WARN ME ABOUT", bg=PANEL, fg=ACCENT,
                  font=("Consolas", 11, "bold")).pack(anchor="w", padx=10, pady=6)
         alerts = self.settings.get("alerts") or {}
         kinds = alerts.get("kinds") or {}
