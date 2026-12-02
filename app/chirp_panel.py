@@ -10,6 +10,7 @@ import json
 import os
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import time
@@ -238,6 +239,7 @@ class Panel:
         self.morph_vars: dict[str, tk.DoubleVar] = {}
         self.override_vars: dict[str, tk.DoubleVar] = {}
         self._muted = False
+        self._save_timer = None
         self.dnd = DND_AVAILABLE and hasattr(root, "drop_target_register")
         self._drag_item: str | None = None
         self._build()
@@ -252,6 +254,23 @@ class Panel:
             return 300
 
     def _save(self, *_args) -> None:
+        """Debounce writes: a burst of edits collapses into one write 300 ms later."""
+        if self._muted:
+            return
+        if self._save_timer is not None:
+            try:
+                self.root.after_cancel(self._save_timer)
+            except Exception:
+                pass
+        self._save_timer = self.root.after(300, self._flush_save)
+
+    def _flush_save(self, *_args) -> None:
+        pending, self._save_timer = self._save_timer, None
+        if pending is not None:
+            try:
+                self.root.after_cancel(pending)
+            except Exception:
+                pass
         if self._muted:
             return
         try:
@@ -271,8 +290,17 @@ class Panel:
             self.status.configure(text=f"save failed: {exc}", fg=WARN)
 
     def _preview(self, name: str) -> None:
-        self._save()
+        self._flush_save()
         self.engine.play(name, force=True, event="panel_preview")
+        self.root.after(400, self._check_play_error)
+
+    def _check_play_error(self) -> None:
+        try:
+            error = str(getattr(self.engine._player, "last_error", "") or "")
+        except Exception:
+            error = ""
+        if error:
+            self.status.configure(text=error, fg=WARN)
 
     # --------------------------------------------------------------- tooltips
 
@@ -1101,6 +1129,7 @@ class Panel:
 
     def _apply_preset(self, name: str) -> None:
         """One click from the header menu: install the preset and make it the active profile."""
+        self._flush_save()
         if "_base" not in self.settings:
             self.settings["_base"] = cs.snapshot(self.settings)
         self.settings.setdefault("profiles", {})[name] = cs.build_profile(name)
@@ -1121,6 +1150,7 @@ class Panel:
         self.status.configure(text="day plan installed (morning/day/evening/night)", fg=ACCENT)
 
     def _load_selected_profile(self) -> None:
+        self._flush_save()
         name = self.v_profile.get()
         if name == "default":
             base = self.settings.get("_base")
@@ -1706,6 +1736,7 @@ class Panel:
         self._refresh_alerts()
 
     def _apply_to_ui(self) -> None:
+        self._flush_save()
         self._muted = True
         try:
             self.settings = cs.load(self.path)
@@ -1734,6 +1765,17 @@ def _ask(title: str, initial: str) -> str | None:
 
 
 def main() -> None:
+    guard = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        guard.bind(("127.0.0.1", 57323))
+        guard.listen(1)
+    except OSError:
+        _log("another panel is already running; exiting")
+        try:
+            guard.close()
+        except Exception:
+            pass
+        return
     try:
         root = TkinterDnD.Tk() if DND_AVAILABLE else tk.Tk()
         Panel(root)
@@ -1741,6 +1783,11 @@ def main() -> None:
     except Exception:
         _log(traceback.format_exc())
         raise
+    finally:
+        try:
+            guard.close()
+        except Exception:
+            pass
 
 
 if __name__ == "__main__":

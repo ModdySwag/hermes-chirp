@@ -1,0 +1,294 @@
+"""Unit tests for the chirp plugin engine and DSP (stdlib unittest only).
+
+Run with the panel venv:
+
+    ~/hermes-chirp/app/.venv/Scripts/python.exe \
+        -m unittest discover -s ~/hermes-chirp/tests -v
+
+Every engine test gets its own temp plugin dir (chirp.PLUGIN_DIR) and temp
+HERMES_HOME, so the real settings.json, sounds and git tree are never touched.
+"""
+
+from __future__ import annotations
+
+import copy
+import io
+import json
+import os
+import sys
+import tempfile
+import time
+import unittest
+import wave
+from pathlib import Path
+from unittest import mock
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+APP_DIR = REPO_ROOT / "app"
+for _entry in (str(REPO_ROOT), str(APP_DIR)):
+    if _entry not in sys.path:
+        sys.path.insert(0, _entry)
+
+import chirp
+import chirp_dsp
+import chirp_settings
+
+BOOT_WAV = Path(chirp.SOUNDS_DIR) / "default" / "boot.wav"
+
+
+class _Ctx:
+    """Minimal stand-in for the Hermes plugin context."""
+
+    def __init__(self, config: dict | None = None) -> None:
+        self.config = dict(config or {})
+
+    def get_config(self, key, default=None):
+        return self.config.get(key, default)
+
+
+def _default_settings() -> dict:
+    return copy.deepcopy(chirp_settings.DEFAULTS)
+
+
+def _write_wav(path: Path, frames: bytes = b"\x00\x01" * 100, rate: int = 44100) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with wave.open(str(path), "wb") as writer:
+        writer.setnchannels(1)
+        writer.setsampwidth(2)
+        writer.setframerate(rate)
+        writer.writeframes(frames)
+
+
+class EngineTests(unittest.TestCase):
+    # ------------------------------------------------------------------ helpers
+
+    def _make_engine(self, settings: dict) -> tuple[Path, Path, chirp.Chirp]:
+        """A Chirp wired to an isolated temp plugin dir and temp HERMES_HOME."""
+        tmp = tempfile.TemporaryDirectory(prefix="chirp-test-")
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        plugin_dir = root / "plugin"
+        plugin_dir.mkdir()
+        (plugin_dir / "settings.json").write_text(json.dumps(settings), encoding="utf-8")
+        home = root / "home"
+        home.mkdir()
+        env = mock.patch.dict(os.environ, {"HERMES_HOME": str(home)})
+        env.start()
+        self.addCleanup(env.stop)
+        patcher = mock.patch.object(chirp, "PLUGIN_DIR", plugin_dir)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return plugin_dir, home, chirp.Chirp(_Ctx())
+
+    # --------------------------------------------------- (1) WAV container format
+
+    def test_wrap_wav_builds_a_complete_riff_image(self) -> None:
+        frames = b"\x00\x01" * 512
+        image = chirp._wrap_wav(frames, 44100)
+
+        self.assertIsInstance(image, bytes)
+        self.assertEqual(image[:4], b"RIFF")
+        self.assertEqual(image[8:12], b"WAVE")
+        self.assertEqual(len(image), 44 + len(frames))
+        with wave.open(io.BytesIO(image), "rb") as reader:
+            self.assertEqual(reader.getnchannels(), 1)
+            self.assertEqual(reader.getsampwidth(), 2)
+            self.assertEqual(reader.getframerate(), 44100)
+            self.assertEqual(reader.getnframes(), len(frames) // 2)
+            self.assertEqual(reader.readframes(reader.getnframes()), frames)
+
+    def test_wrap_wav_keeps_the_sample_rate_it_is_given(self) -> None:
+        image = chirp._wrap_wav(b"\x10\x20" * 64, 22050)
+
+        self.assertEqual(image[:4], b"RIFF")
+        self.assertEqual(image[8:12], b"WAVE")
+        with wave.open(io.BytesIO(image), "rb") as reader:
+            self.assertEqual(reader.getframerate(), 22050)
+            self.assertEqual(reader.getnframes(), 64)
+
+    # ------------------------------------------------------- (2) boot via _buffer
+
+    def test_buffer_boot_returns_riff_from_the_real_pack(self) -> None:
+        self.assertTrue(BOOT_WAV.is_file(), f"missing fixture: {BOOT_WAV}")
+        _plugin_dir, _home, engine = self._make_engine(_default_settings())
+
+        expected_path = Path(chirp.SOUNDS_DIR) / "default" / "boot.wav"
+        self.assertEqual(engine._stem_path("boot"), expected_path)
+
+        image = engine._buffer("boot", 0.6, 0, (0.0, 1.0, False, 16, 0.0, 0.0, 0.0), 0.0)
+
+        self.assertIsNotNone(image)
+        self.assertIsInstance(image, bytes)
+        self.assertEqual(image[:4], b"RIFF")
+        self.assertEqual(image[8:12], b"WAVE")
+        raw_frames, rate = chirp._read_trimmed(expected_path, 0)
+        with wave.open(io.BytesIO(image), "rb") as reader:
+            self.assertEqual(reader.getnchannels(), 1)
+            self.assertEqual(reader.getsampwidth(), 2)
+            self.assertEqual(reader.getframerate(), rate)
+            self.assertEqual(reader.getnframes(), len(raw_frames) // 2)
+            self.assertGreater(reader.getnframes(), 0)
+
+    def test_buffer_reuses_cache_until_the_pack_file_changes(self) -> None:
+        _plugin_dir, home, engine = self._make_engine(
+            {**_default_settings(), "pack": "testpack"})
+        pack = home / "chirp-packs" / "testpack"
+        boot = pack / "boot.wav"
+        _write_wav(boot, b"\x00\x10" * 100)
+
+        first = engine._buffer("boot", 0.6)
+        second = engine._buffer("boot", 0.6)
+        self.assertIsNotNone(first)
+        self.assertIs(first, second)
+
+        _write_wav(boot, b"\x00\x10" * 400)
+        os.utime(boot, ns=(time.time_ns(), time.time_ns()))
+        third = engine._buffer("boot", 0.6)
+
+        self.assertIsNotNone(third)
+        self.assertIsNot(third, first)
+        self.assertGreater(len(third), len(first))
+
+    # --------------------------------------------------------------- (3) morph
+
+    def test_morph_pitch_keeps_the_sample_count(self) -> None:
+        frames, rate = chirp._read_trimmed(BOOT_WAV, 0)
+        self.assertGreater(len(frames), 0)
+        self.assertEqual(len(frames) % 2, 0)
+
+        morphed = chirp_dsp.morph(frames, rate, pitch=7)
+
+        self.assertIsInstance(morphed, bytes)
+        self.assertEqual(len(morphed), len(frames))
+        self.assertEqual(len(morphed) // 2, len(frames) // 2)
+        self.assertNotEqual(morphed, frames)
+
+    # ---------------------------------------------------- (4) profile overlay
+
+    def test_night_profile_overlays_volume(self) -> None:
+        settings = _default_settings()
+        settings["profiles"] = {"night": {"volume": 0.25, "tool_sounds": False}}
+        settings["active_profile"] = "night"
+        _plugin_dir, _home, engine = self._make_engine(settings)
+
+        self.assertAlmostEqual(engine._volume(), 0.25, places=6)
+        self.assertFalse(engine.group_enabled("tool"))
+
+    def test_default_profile_keeps_the_base_volume(self) -> None:
+        settings = _default_settings()
+        settings["profiles"] = {"night": {"volume": 0.25, "tool_sounds": False}}
+        settings["active_profile"] = "default"
+        _plugin_dir, _home, engine = self._make_engine(settings)
+
+        self.assertAlmostEqual(engine._volume(), 0.6, places=6)
+        self.assertTrue(engine.group_enabled("tool"))
+
+    def test_night_preset_snapshot_matches_the_preset(self) -> None:
+        night = chirp_settings.build_profile("night")
+
+        self.assertEqual(set(night), set(chirp_settings.PROFILE_KEYS))
+        self.assertEqual(night["volume"], 0.25)
+        self.assertFalse(night["tool_sounds"])
+        self.assertEqual(night["morph"]["pitch"], -2)
+
+    # --------------------------------------------------------- (5) quiet hours
+
+    def test_quiet_hours_block_play_unless_forced(self) -> None:
+        now = time.localtime()
+        minutes = now.tm_hour * 60 + now.tm_min
+        start = (minutes - 120) % 1440
+        end = (minutes + 120) % 1440
+        settings = _default_settings()
+        settings["quiet_hours"] = {
+            "from": f"{start // 60:02d}:{start % 60:02d}",
+            "to": f"{end // 60:02d}:{end % 60:02d}",
+        }
+        _plugin_dir, _home, engine = self._make_engine(settings)
+
+        self.assertTrue(engine._quiet_now())
+        # The block below must come from quiet hours, not from another gate.
+        self.assertTrue(engine._enabled())
+        self.assertTrue(engine._allow(None))
+        self.assertTrue(engine._sound_cfg("boot")["enabled"])
+
+        submitted: list[tuple[str, bytes]] = []
+        engine._player.submit = lambda label, buf: submitted.append((label, buf))
+
+        self.assertFalse(engine.play("boot"))
+        self.assertEqual(submitted, [])
+
+        self.assertTrue(engine.play("boot", force=True))
+        self.assertEqual(len(submitted), 1)
+        self.assertEqual(submitted[0][0], "boot")
+        self.assertIsInstance(submitted[0][1], bytes)
+        self.assertEqual(submitted[0][1][:4], b"RIFF")
+
+    # ------------------------------------------------------ (6) event bindings
+
+    def test_event_binding_dispatches_only_for_matching_tool(self) -> None:
+        settings = _default_settings()
+        settings["events"] = [{
+            "hook": "post_tool_call",
+            "field": "tool_name",
+            "regex": "^terminal$",
+            "sound": "tool_net",
+        }]
+        plugin_dir, _home, engine = self._make_engine(settings)
+        engine._sessions["s1"] = "cli"
+
+        calls: list[tuple[tuple, dict]] = []
+        engine.play = lambda *args, **kwargs: calls.append((args, kwargs)) or True
+        handler = engine.custom_hook("post_tool_call")
+
+        handler(tool_name="terminal", session_id="s1")
+        self.assertEqual(len(calls), 1)
+        args, kwargs = calls[0]
+        self.assertEqual(args, ("tool_net",))
+        self.assertEqual(kwargs["platform"], "cli")
+        self.assertEqual(kwargs["event"], "event:post_tool_call")
+        self.assertEqual(kwargs["detail"], "terminal")
+
+        handler(tool_name="read_file", session_id="s1")
+        handler(tool_name="terminal_extra", session_id="s1")
+        handler(tool_name="Terminal ", session_id="s1")
+        self.assertEqual(len(calls), 1)
+
+        events = (plugin_dir / "events.jsonl").read_text(encoding="utf-8").splitlines()
+        self.assertGreaterEqual(len(events), 1)
+        first = json.loads(events[0])
+        self.assertEqual(first["hook"], "post_tool_call")
+        self.assertEqual(first["fields"]["tool_name"], "terminal")
+
+    # ------------------------------------------------- (7) corrupt settings file
+
+    def test_corrupt_settings_are_preserved_and_defaults_returned(self) -> None:
+        tmp = tempfile.TemporaryDirectory(prefix="chirp-test-")
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "settings.json"
+        path.write_text("{bad json", encoding="utf-8")
+
+        settings = chirp_settings.load(path)
+
+        self.assertEqual(settings, chirp_settings.DEFAULTS)
+        self.assertEqual(settings["volume"], 0.6)
+        self.assertEqual(settings["surfaces"], ["cli", "tui"])
+        self.assertFalse(path.exists())
+
+        corrupt = sorted(Path(tmp.name).glob("settings.json.corrupt-*"))
+        self.assertEqual(len(corrupt), 1)
+        self.assertEqual(corrupt[0].read_text(encoding="utf-8"), "{bad json")
+
+    def test_missing_settings_file_returns_defaults_without_renames(self) -> None:
+        tmp = tempfile.TemporaryDirectory(prefix="chirp-test-")
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "settings.json"
+
+        settings = chirp_settings.load(path)
+
+        self.assertEqual(settings, chirp_settings.DEFAULTS)
+        self.assertFalse(path.exists())
+        self.assertEqual(sorted(Path(tmp.name).glob("*")), [])
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

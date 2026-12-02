@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import tempfile
+import time
 from datetime import datetime
 from pathlib import Path
 from typing import Any
@@ -142,7 +144,15 @@ def load(path: Path | str | None = None) -> dict:
     path = Path(path) if path else default_settings_path()
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        data = {}
     except Exception:
+        # Preserve the broken file for recovery, then start from defaults.
+        try:
+            stamp = time.strftime("%Y%m%d-%H%M%S")
+            path.replace(path.with_suffix(path.suffix + f".corrupt-{stamp}"))
+        except OSError:
+            pass
         data = {}
     merged = _merge(DEFAULTS, data if isinstance(data, dict) else {})
     if not isinstance(merged.get("profiles"), dict):
@@ -154,6 +164,11 @@ def save(path: Path | str | None, settings: dict) -> Path:
     path = Path(path) if path else default_settings_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     payload = json.dumps(settings, indent=2, sort_keys=True) + "\n"
+    if path.is_file():
+        try:
+            shutil.copy2(path, path.with_suffix(path.suffix + ".bak"))
+        except OSError:
+            pass
     fd, tmp = tempfile.mkstemp(prefix=".chirp-", suffix=".json", dir=str(path.parent))
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as handle:

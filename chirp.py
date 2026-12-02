@@ -140,6 +140,7 @@ class Player:
     def __init__(self, max_queue: int = 8) -> None:
         self._queue: queue.Queue[tuple[str, bytes | None]] = queue.Queue(maxsize=max_queue)
         self._alive = True
+        self.last_error = ""
         self._thread = threading.Thread(target=self._run, name="chirp-player", daemon=True)
         self._thread.start()
 
@@ -148,6 +149,27 @@ class Player:
             self._queue.put_nowait((label, wav_bytes))
         except queue.Full:
             pass  # drop: a backlog means the UI is already noisy
+
+    def alive(self) -> bool:
+        return self._thread.is_alive()
+
+    def _play_file(self, buf: bytes) -> None:
+        """Fallback path: SND_FILENAME needs a real file, so write one and play it blocking."""
+        import os
+        import tempfile
+
+        import winsound
+
+        fd, path = tempfile.mkstemp(prefix="chirp-", suffix=".wav")
+        try:
+            os.write(fd, buf)
+            os.close(fd)
+            winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_NODEFAULT)
+        finally:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
 
     def _run(self) -> None:
         while self._alive:
@@ -159,8 +181,15 @@ class Player:
 
                 # Blocking on purpose: the worker thread is where waiting belongs.
                 winsound.PlaySound(buf, winsound.SND_MEMORY | winsound.SND_NODEFAULT)
+                self.last_error = ""
             except Exception as exc:  # pragma: no cover - device/driver failures
-                logger.debug("chirp: playback failed: %s", exc)
+                logger.debug("chirp: memory playback failed: %s", exc)
+                try:
+                    self._play_file(buf)
+                    self.last_error = ""
+                except Exception as exc2:
+                    self.last_error = f"{time.strftime('%H:%M:%S')} playback failed: {exc2}"
+                    logger.debug("chirp: file playback fallback failed: %s", exc2)
 
 
 class Chirp:
@@ -197,13 +226,19 @@ class Chirp:
         try:
             self._settings_cache = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
         except Exception:
+            # Preserve a broken file for recovery instead of silently forgetting the setup.
+            try:
+                stamp = time.strftime("%Y%m%d-%H%M%S")
+                path.replace(path.with_suffix(path.suffix + f".corrupt-{stamp}"))
+            except OSError:
+                pass
             self._settings_cache = {}
         return self._settings_cache
 
     def _effective(self) -> dict:
         """settings.json with the active (or time-activated) profile laid over it."""
         now = time.monotonic()
-        if now - self._effective_at < 2.0 and self._effective_cache:
+        if now - self._effective_at < 1.0 and self._effective_cache:
             return self._effective_cache
         self._effective_at = now
         raw = self._settings()
@@ -342,11 +377,16 @@ class Chirp:
                 morph: tuple | None = None, extra_pitch: float = 0.0) -> bytes | None:
         volume = round(max(0.0, min(1.0, volume)), 2)
         morph = morph or (0.0, 1.0, False, 16, 0.0, 0.0, 0.0)
-        key = (sound, int(volume * 100), int(trim_ms), morph, round(extra_pitch, 2))
+        path = self._stem_path(sound)
+        try:
+            stat = path.stat()
+            stamp = (stat.st_mtime_ns, stat.st_size)
+        except OSError:
+            stamp = (0, 0)
+        key = (sound, int(volume * 100), int(trim_ms), morph, round(extra_pitch, 2), stamp)
         with self._lock:
             if key in self._cache:
                 return self._cache[key]
-        path = self._stem_path(sound)
         buf: bytes | None = None
         if path.is_file() and volume > 0:
             try:
@@ -709,17 +749,30 @@ class Chirp:
     # --------------------------------------------------------------------- cli
 
     def sound_names(self) -> list[str]:
-        return sorted(path.stem for path in self._pack_dir().glob("*.wav"))
+        names = {path.stem for path in self._pack_dir().glob("*.wav")}
+        custom = self._pack_dir() / "custom"
+        if custom.is_dir():
+            names |= {path.stem for path in custom.glob("*.wav")}
+        return sorted(names)
 
 
 def _read_trimmed(path: Path, trim_ms: int = 0) -> tuple[bytes, int]:
-    """Read a WAV body (mono 16-bit preferred), optionally trimmed, plus its sample rate."""
+    """Read a WAV body as mono 16-bit (stereo is downmixed), optionally trimmed, plus its rate."""
     with wave.open(str(path), "rb") as reader:
         rate = reader.getframerate() or 44100
+        channels = reader.getnchannels()
+        width = reader.getsampwidth()
         frames = reader.readframes(reader.getnframes())
-        if reader.getnchannels() != 1 or reader.getsampwidth() != 2:
-            # Not a mono 16-bit WAV: hand it over untouched, playback still works.
-            return frames, rate
+    if width != 2:
+        return b"", rate  # 24/32-bit files are not playable through this path
+    if channels > 1 and frames:
+        samples = array.array("h")
+        samples.frombytes(frames[: len(frames) - (len(frames) % (2 * channels))])
+        mono = array.array("h", bytes((len(samples) // channels) * 2))
+        for i in range(len(mono)):
+            base = i * channels
+            mono[i] = int(sum(samples[base:base + channels]) / channels)
+        frames = mono.tobytes()
     if trim_ms > 0:
         keep = int(rate * trim_ms / 1000.0) * 2  # 2 bytes per mono 16-bit sample
         frames = frames[:keep - (keep % 2)]
