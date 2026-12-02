@@ -358,7 +358,8 @@ class Chirp:
                     frames = chirp_dsp.morph(frames, rate, pitch=pitch, tape=tape,
                                              reverse=reverse, crush=crush,
                                              echo=echo, wobble=wobble)
-                buf = _scale_frames(frames, volume)
+                scaled = _scale_frames(frames, volume)
+                buf = _wrap_wav(scaled, rate) if scaled else None
             except Exception as exc:
                 logger.debug("chirp: could not load %s: %s", path, exc)
         with self._lock:
@@ -723,6 +724,19 @@ def _read_trimmed(path: Path, trim_ms: int = 0) -> tuple[bytes, int]:
         keep = int(rate * trim_ms / 1000.0) * 2  # 2 bytes per mono 16-bit sample
         frames = frames[:keep - (keep % 2)]
     return frames, rate
+
+
+def _wrap_wav(frames: bytes, rate: int) -> bytes:
+    """A complete in-memory WAV image — SND_MEMORY needs a RIFF file, not raw PCM."""
+    import io
+
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as writer:
+        writer.setnchannels(1)
+        writer.setsampwidth(2)
+        writer.setframerate(rate)
+        writer.writeframes(frames)
+    return buffer.getvalue()
 
 
 def _scale_frames(frames: bytes, volume: float) -> bytes | None:
