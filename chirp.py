@@ -21,6 +21,7 @@ Hooks used (all observer-only):
 from __future__ import annotations
 
 import array
+import json
 import logging
 import os
 import queue
@@ -153,17 +154,45 @@ class Chirp:
         self._boot_played = False
         self._marker_checked = -10.0
         self._marker_on = False
+        self._settings_at = -10.0
+        self._settings_cache: dict = {}
         self._trace_path = self._resolve_trace_path()
         self._player = Player()
 
     # ------------------------------------------------------------------ config
 
+    def _settings(self) -> dict:
+        """settings.json next to the plugin, re-read at most once a second (the panel writes it)."""
+        now = time.monotonic()
+        if now - self._settings_at < 1.0:
+            return self._settings_cache
+        self._settings_at = now
+        path = PLUGIN_DIR / "settings.json"
+        try:
+            self._settings_cache = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+        except Exception:
+            self._settings_cache = {}
+        return self._settings_cache
+
     def _cfg(self, key: str, default):
+        overlay = self._settings()
+        if key in overlay and overlay[key] is not None:
+            return overlay[key]
         try:
             value = self.ctx.get_config(key, default)
         except Exception:
             return default
         return default if value is None else value
+
+    def _sound_cfg(self, sound: str) -> dict:
+        per = self._settings().get("per_sound") or {}
+        raw = per.get(sound) or {}
+        return {
+            "enabled": bool(raw.get("enabled", True)),
+            "volume": max(0.0, min(1.0, _coerce_float(raw.get("volume", 1.0), 1.0))),
+            "trim_ms": max(0, int(_coerce_float(raw.get("trim_ms", 0), 0))),
+            "gap_ms": max(0, int(_coerce_float(raw.get("gap_ms", 220), 220))),
+        }
 
     def _enabled(self) -> bool:
         if _truthy_env("HERMES_CHIRP") in _KILL_VALUES:
@@ -199,9 +228,9 @@ class Chirp:
     def _volume(self) -> float:
         return max(0.0, min(1.0, _coerce_float(self._cfg("volume", 0.6), 0.6)))
 
-    def _buffer(self, stem: str) -> bytes | None:
-        volume = round(self._volume(), 2)
-        key = (stem, int(volume * 100))
+    def _buffer(self, stem: str, volume: float, trim_ms: int = 0) -> bytes | None:
+        volume = round(max(0.0, min(1.0, volume)), 2)
+        key = (stem, int(volume * 100), int(trim_ms))
         with self._lock:
             if key in self._cache:
                 return self._cache[key]
@@ -211,7 +240,7 @@ class Chirp:
         buf: bytes | None = None
         if path.is_file() and volume > 0:
             try:
-                buf = _read_scaled_wav(path, volume)
+                buf = _read_scaled_wav(path, volume, trim_ms)
             except Exception as exc:
                 logger.debug("chirp: could not load %s: %s", path, exc)
         with self._lock:
@@ -260,18 +289,19 @@ class Chirp:
              event: str = "manual", detail: str = "") -> bool:
         """Queue *sound* for playback.  Returns True when it was accepted."""
         try:
+            sc = self._sound_cfg(sound)
             if not force:
-                if not self._enabled() or not self._allow(platform):
+                if not self._enabled() or not self._allow(platform) or not sc["enabled"]:
                     return False
                 now = time.monotonic()
                 gap = max(0, int(_coerce_float(self._cfg("min_gap_ms", 90), 90))) / 1000.0
                 if now - self._last_any < gap:
                     return False
-                if now - self._last_sound.get(sound, 0.0) < 0.22:
+                if now - self._last_sound.get(sound, 0.0) < max(sc["gap_ms"], 0) / 1000.0:
                     return False
                 self._last_any = now
                 self._last_sound[sound] = now
-            buf = self._buffer(sound)
+            buf = self._buffer(sound, self._volume() * sc["volume"], sc["trim_ms"])
             if not buf:
                 return False
             self._player.submit(sound, buf)
@@ -418,12 +448,16 @@ class Chirp:
         return sorted(path.stem for path in self._pack_dir().glob("*.wav"))
 
 
-def _read_scaled_wav(path: Path, volume: float) -> bytes | None:
+def _read_scaled_wav(path: Path, volume: float, trim_ms: int = 0) -> bytes | None:
     with wave.open(str(path), "rb") as reader:
         if reader.getnchannels() != 1 or reader.getsampwidth() != 2:
             # Not a mono 16-bit WAV: hand it over untouched, playback still works.
             return reader.readframes(reader.getnframes())
+        rate = reader.getframerate() or 44100
         frames = reader.readframes(reader.getnframes())
+        if trim_ms > 0:
+            keep = int(rate * trim_ms / 1000.0) * 2  # 2 bytes per mono 16-bit sample
+            frames = frames[:keep - (keep % 2)]
     if volume >= 0.995 or not frames:
         return frames
     samples = array.array("h")

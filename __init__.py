@@ -65,7 +65,29 @@ def register(ctx) -> None:
 # `hermes chirp ...`
 # --------------------------------------------------------------------------- #
 
-_ACTIONS = ("list", "play", "test", "doctor", "volume", "pack")
+_ACTIONS = ("list", "play", "test", "doctor", "volume", "pack", "ui")
+
+
+def _launch_ui() -> None:
+    """Open the control panel (or the tray, when its venv is installed) with no console window."""
+    import subprocess
+
+    from .chirp import PLUGIN_DIR
+
+    app_dir = PLUGIN_DIR / "app"
+    venv_pythonw = app_dir / ".venv" / "Scripts" / "pythonw.exe"
+    if venv_pythonw.is_file():
+        target = app_dir / "chirp_tray.py"
+        pythonw = venv_pythonw
+    else:
+        target = app_dir / "chirp_panel.py"
+        pythonw = Path(sys.executable).with_name("pythonw.exe")
+    if not target.is_file():
+        print(f"control panel not installed: {target}")
+        return
+    subprocess.Popen([str(pythonw), str(target)], cwd=str(app_dir),
+                     creationflags=0x08000000 | 0x00000008, close_fds=True)
+    print(f"opened {target.name}")
 
 
 def _setup(sub) -> None:
@@ -122,6 +144,10 @@ def _handle(args) -> None:
 
     if action == "pack":
         print(engine._pack_dir())
+        return
+
+    if action == "ui":
+        _launch_ui()
         return
 
     if action == "doctor":

@@ -52,6 +52,39 @@ In a session:
 
 `hermes chirp volume 0.4` works from the shell too, and `hermes chirp list` prints the pack and the event map.
 
+## Control panel and tray
+
+`hermes chirp ui` opens the panel (or the tray, once its venv exists). The panel is a dark Tk window with every knob in one place:
+
+- master on/off, master volume, minimum gap between sounds, surfaces, pack
+- one row per sound: on/off, level (a share of master), length (trim the WAV in milliseconds), gap (cooldown before that sound can repeat), and a play button
+- TEST ALL walks the pack; RESET returns to defaults
+
+Every change is written to `settings.json` beside the plugin and picked up by the running gateway within a second — no restart.
+
+The tray icon (right-click) has: chirp on/off, volume presets, a few test sounds, the control panel, and quit. To install the tray's little venv and register it at login:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File <plugin>\app\install_ui.ps1
+```
+
+That creates `<plugin>\app\.venv` with pystray+pillow, writes `HKCU\...\Run\ChirpTray`, and starts it hidden. `-NoAutostart` or `-NoStart` skip either half.
+
+Settings file: `<plugin>\settings.json` (overlaid on `plugins.entries.chirp.settings`, so both work). Shape:
+
+```json
+{
+  "enabled": true, "volume": 0.6, "min_gap_ms": 90,
+  "surfaces": ["cli", "tui"], "pack": "default",
+  "per_sound": {
+    "boot":  {"enabled": true, "volume": 1.0, "trim_ms": 0, "gap_ms": 220},
+    "done":  {"enabled": true, "volume": 0.8, "trim_ms": 1400, "gap_ms": 400}
+  }
+}
+```
+
+`trim_ms: 0` means full length; `volume` on a sound is a multiplier of the master.
+
 ## Configuration
 
 Settings live under `plugins.entries.chirp.settings` (edit them with `hermes plugins config chirp`, or `/chirp` for the common ones):
