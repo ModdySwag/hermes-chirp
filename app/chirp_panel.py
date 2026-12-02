@@ -65,6 +65,9 @@ EVENT_PRESETS = [
 ]
 HOOK_LABELS = {hook: label for label, hook, *_rest in EVENT_PRESETS}
 
+#: Friendly tab names (order must match the build order).
+TAB_TITLES = ("Sounds", "Effects", "Profiles", "My sounds", "Settings", "Custom events", "Alerts")
+
 #: Hover explainers for every labelled control in the panel.
 TIPS_MAP = {
     "ENABLED": "Master switch for the whole sound layer. Off = total silence.",
@@ -520,11 +523,17 @@ class Panel:
                                  command=self._install_day_plan)
         mb.configure(menu=presets_menu)
         mb.pack(side="left", padx=4)
+        self.btn_mode = tk.Button(bar, text="", command=self._toggle_mode, bg=PANEL, fg=ACCENT,
+                                  relief="flat", padx=8)
+        self.btn_mode.pack(side="left", padx=4)
         self.lbl_auto = tk.Label(bar, text="", bg=BG, fg=DIM, font=("Consolas", 8))
         self.lbl_auto.pack(side="right")
 
         self.tabs = ttk.Notebook(self.root)
         self.tabs.pack(fill="both", expand=True, padx=14, pady=(0, 8))
+        self.lbl_mode_help = tk.Label(self.root, text="", bg=BG, fg=DIM, anchor="w",
+                                      font=("Consolas", 9))
+        self.lbl_mode_help.pack(fill="x", padx=16, pady=(0, 4))
         self._build_sounds()
         self._build_morph()
         self._build_profiles()
@@ -535,6 +544,39 @@ class Panel:
         self._refresh_profiles()
         self._attach_tips(self.tabs, TIPS_MAP)
         self._build_menubar()
+        for index, title in enumerate(TAB_TITLES):
+            try:
+                self.tabs.tab(index, text=title)
+            except Exception:
+                pass
+        self._tab_meta = [(self.tabs.nametowidget(tab), self.tabs.tab(tab, "text"))
+                          for tab in self.tabs.tabs()]
+        self._apply_ui_mode()
+
+    def _toggle_mode(self) -> None:
+        self.settings["ui_mode"] = "advanced" if str(self.settings.get("ui_mode", "simple")) != "advanced" else "simple"
+        self._save()
+        self._apply_ui_mode()
+
+    def _apply_ui_mode(self) -> None:
+        advanced = str(self.settings.get("ui_mode", "simple")) == "advanced"
+        self.btn_mode.configure(text="ADVANCED ✓" if advanced else "SIMPLE ✓")
+        self.lbl_mode_help.configure(
+            text=("All sections visible — effects, custom sounds, events and scheduling."
+                  if advanced else
+                  "Turn sounds on/off, set volume, pick a profile. ADVANCED adds effects, custom sounds, events and scheduling."))
+        for index, (frame, title) in enumerate(getattr(self, "_tab_meta", [])):
+            is_advanced_tab = index in (1, 3, 4, 5)
+            if advanced or not is_advanced_tab:
+                try:
+                    self.tabs.add(frame, text=title)
+                except tk.TclError:
+                    pass
+            else:
+                try:
+                    self.tabs.hide(str(frame))
+                except tk.TclError:
+                    pass
 
     def _build_menubar(self) -> None:
         menubar = tk.Menu(self.root)
