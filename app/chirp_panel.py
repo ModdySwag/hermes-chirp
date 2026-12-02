@@ -19,6 +19,14 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
+try:  # optional: OS drag-and-drop from Explorer
+    from tkinterdnd2 import DND_FILES, TkinterDnD
+    DND_AVAILABLE = True
+except Exception:  # the panel still works without it
+    DND_FILES = None
+    TkinterDnD = None
+    DND_AVAILABLE = False
+
 HERE = Path(__file__).resolve().parent
 PLUGIN_DIR = HERE.parent
 sys.path.insert(0, str(PLUGIN_DIR))
@@ -66,6 +74,8 @@ class Panel:
         self.morph_vars: dict[str, tk.DoubleVar] = {}
         self.override_vars: dict[str, tk.DoubleVar] = {}
         self._muted = False
+        self.dnd = DND_AVAILABLE and hasattr(root, "drop_target_register")
+        self._drag_item: str | None = None
         self._build()
 
     # ------------------------------------------------------------------ helpers
@@ -92,6 +102,150 @@ class Panel:
     def _preview(self, name: str) -> None:
         self._save()
         self.engine.play(name, force=True, event="panel_preview")
+
+    # ------------------------------------------------------------- drag & drop
+
+    def _bind_drop(self, widget, handler) -> None:
+        if not self.dnd:
+            return
+        try:
+            widget.drop_target_register(DND_FILES)
+            widget.dnd_bind("<<Drop>>", handler)
+        except Exception:
+            pass
+
+    def _drop_paths(self, event) -> list[Path]:
+        try:
+            return [Path(p) for p in self.root.tk.splitlist(event.data)]
+        except Exception:
+            try:
+                return [Path(str(event.data).strip("{}"))]
+            except Exception:
+                return []
+
+    def _drop_on_sound(self, event, name: str):
+        for path in self._drop_paths(event):
+            if path.suffix.lower() == ".wav" and path.is_file():
+                self._install_wav(path, sound=name)
+                return "break"
+        self.status.configure(text="drop a .wav file", fg=WARN)
+        return "break"
+
+    def _drop_on_library(self, event):
+        added = 0
+        for path in self._drop_paths(event):
+            if path.suffix.lower() == ".wav" and path.is_file():
+                self._install_wav(path)
+                added += 1
+        if added:
+            self.status.configure(text=f"added {added} file(s) to the library", fg=ACCENT)
+        return "break"
+
+    def _drop_on_profiles(self, event):
+        for path in self._drop_paths(event):
+            if path.suffix.lower() == ".json" and path.is_file():
+                try:
+                    data = json.loads(path.read_text(encoding="utf-8"))
+                    if isinstance(data, dict):
+                        self.settings = cs._merge(self.settings, data)  # noqa: SLF001
+                        self._save()
+                        self._apply_to_ui()
+                        self.status.configure(text=f"imported {path.name}", fg=ACCENT)
+                except Exception as exc:
+                    self.status.configure(text=f"import failed: {exc}", fg=WARN)
+        return "break"
+
+    def _drop_on_events(self, event):
+        selection = self.lst_events.curselection()
+        if not selection:
+            self.status.configure(text="select a binding first, then drop a .wav", fg=WARN)
+            return "break"
+        for path in self._drop_paths(event):
+            if path.suffix.lower() == ".wav" and path.is_file():
+                target = self._install_wav(path)
+                if target:
+                    self.settings["events"][selection[0]]["sound"] = target.name
+                    self._save()
+                    self._refresh_event_lists()
+                return "break"
+        return "break"
+
+    def _drop_on_pack(self, event):
+        for path in self._drop_paths(event):
+            if path.is_dir():
+                target = engine_mod.SOUNDS_DIR / path.name
+                if target.exists():
+                    self.status.configure(text=f"pack '{path.name}' already exists", fg=WARN)
+                    return "break"
+                try:
+                    shutil.copytree(path, target)
+                except Exception as exc:
+                    self.status.configure(text=f"pack copy failed: {exc}", fg=WARN)
+                    return "break"
+                self.settings["pack"] = path.name
+                self.v_pack.set(path.name)
+                self._save()
+                self.status.configure(text=f"installed pack {path.name}", fg=ACCENT)
+                return "break"
+        return "break"
+
+    def _install_wav(self, source: Path, sound: str | None = None) -> Path | None:
+        """Copy a WAV into the pack's custom folder; assign it when *sound* is given."""
+        try:
+            custom = self.pack_dir / "custom"
+            custom.mkdir(parents=True, exist_ok=True)
+            stem = f"{sound}_{source.stem}" if sound else source.stem
+            target = custom / f"{stem}.wav"
+            counter = 1
+            while target.exists():
+                target = custom / f"{stem}-{counter}.wav"
+                counter += 1
+            shutil.copy2(source, target)
+            if sound:
+                self.settings.setdefault("assign", {})[sound] = f"custom/{target.name}"
+                self._save()
+                self.engine._settings_at = -10.0
+                self.engine._effective_at = -10.0
+                self._preview(sound)
+            self._refresh_library()
+            self._refresh_event_lists()
+            self.status.configure(text=f"{target.name} → {sound or 'library'}", fg=ACCENT)
+            return target
+        except Exception as exc:
+            self.status.configure(text=f"copy failed: {exc}", fg=WARN)
+            return None
+
+    def _lib_press(self, _event) -> None:
+        selection = self.lst_files.curselection()
+        self._drag_item = self.lst_files.get(selection[0]) if selection else None
+
+    def _lib_release(self, event) -> None:
+        item = self._drag_item
+        self._drag_item = None
+        if not item:
+            return
+        widget = self.root.winfo_containing(event.x_root, event.y_root)
+        sound = None
+        target_widget = widget
+        while target_widget is not None:
+            sound = getattr(target_widget, "_chirp_sound", None)
+            if sound:
+                break
+            target_widget = getattr(target_widget, "master", None)
+        if sound:
+            self.settings.setdefault("assign", {})[sound] = f"custom/{item}"
+            self._save()
+            self.engine._settings_at = -10.0
+            self.engine._effective_at = -10.0
+            self._preview(sound)
+            self._refresh_library()
+            return
+        if widget is self.lst_events:
+            selection = self.lst_events.curselection()
+            if selection:
+                self.settings["events"][selection[0]]["sound"] = item
+                self._save()
+                self._refresh_event_lists()
 
     def _sound_var(self, name: str, key: str):
         return self.row_vars[name][key]
@@ -140,6 +294,7 @@ class Panel:
         self._build_profiles()
         self._build_library()
         self._build_options()
+        self._build_events()
         self._build_alerts()
         self._refresh_profiles()
 
@@ -249,8 +404,12 @@ class Panel:
             bg = ROW if index % 2 == 0 else PANEL
             row = tk.Frame(self.rows_frame, bg=bg)
             row.pack(fill="x", pady=1)
-            tk.Label(row, text=name, bg=bg, fg=TEXT, width=17, anchor="w",
-                     font=("Consolas", 10, "bold")).pack(side="left", padx=(8, 2))
+            row._chirp_sound = name
+            name_label = tk.Label(row, text=name, bg=bg, fg=TEXT, width=17, anchor="w",
+                                  font=("Consolas", 10, "bold"))
+            name_label.pack(side="left", padx=(8, 2))
+            self._bind_drop(row, lambda e, n=name: self._drop_on_sound(e, n))
+            self._bind_drop(name_label, lambda e, n=name: self._drop_on_sound(e, n))
             on = tk.BooleanVar(value=cfg["enabled"])
             tk.Checkbutton(row, variable=on, bg=bg, selectcolor="#1d3a3a", activebackground=bg,
                            highlightthickness=0, bd=0,
@@ -488,6 +647,7 @@ class Panel:
         self.lst_profiles = tk.Listbox(left, bg=ROW, fg=TEXT, selectbackground="#1d4a4a",
                                        relief="flat", height=12, highlightthickness=0)
         self.lst_profiles.pack(fill="both", expand=True, padx=10, pady=(0, 6))
+        self._bind_drop(self.lst_profiles, self._drop_on_profiles)
 
         right = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
         right.pack(side="left", fill="both", expand=True, pady=8)
@@ -602,6 +762,9 @@ class Panel:
         self.lst_files = tk.Listbox(left, bg=ROW, fg=TEXT, selectbackground="#1d4a4a",
                                     relief="flat", height=12, highlightthickness=0)
         self.lst_files.pack(fill="both", expand=True, padx=10)
+        self._bind_drop(self.lst_files, self._drop_on_library)
+        self.lst_files.bind("<ButtonPress-1>", self._lib_press)
+        self.lst_files.bind("<ButtonRelease-1>", self._lib_release)
         row = tk.Frame(left, bg=PANEL)
         row.pack(fill="x", padx=10, pady=8)
         tk.Button(row, text="ADD WAV…", command=self._add_wav, bg=ROW, fg=ACCENT,
@@ -744,6 +907,10 @@ class Panel:
                  font=("Consolas", 11, "bold")).grid(row=3, column=0, sticky="w", padx=10, pady=6)
         tk.Button(box, text="NEW PACK (copy default)", command=self._new_pack, bg=ROW, fg=TEXT,
                   relief="flat", padx=10).grid(row=3, column=1, columnspan=2, sticky="w", padx=4)
+        drop_label = tk.Label(box, text="⤓  drop a pack folder here to install it", bg=ROW, fg=DIM,
+                              padx=10, pady=6, font=("Consolas", 9))
+        drop_label.grid(row=4, column=0, columnspan=4, sticky="w", padx=10, pady=(0, 10))
+        self._bind_drop(drop_label, self._drop_on_pack)
 
     def _apply_quiet(self) -> None:
         self.settings["quiet_hours"] = {"from": self.v_qfrom.get().strip(), "to": self.v_qto.get().strip()}
@@ -779,6 +946,143 @@ class Panel:
         self.status.configure(text=f"created pack {name}", fg=ACCENT)
 
     # ------------------------------------------------------------------ refresh
+
+    # --------------------------------------------------------------- tab: events
+
+    def _build_events(self) -> None:
+        tab = tk.Frame(self.tabs, bg=BG)
+        self.tabs.add(tab, text="EVENTS")
+
+        left = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
+        left.pack(side="left", fill="both", expand=True, padx=(0, 6), pady=8)
+        tk.Label(left, text="MY EVENT BINDINGS", bg=PANEL, fg=ACCENT,
+                 font=("Consolas", 11, "bold")).pack(anchor="w", padx=10, pady=6)
+        self.lst_events = tk.Listbox(left, bg=ROW, fg=TEXT, selectbackground="#1d4a4a",
+                                     relief="flat", highlightthickness=0, height=9)
+        self.lst_events.pack(fill="both", expand=True, padx=10)
+        self._bind_drop(self.lst_events, self._drop_on_events)
+
+        form = tk.Frame(left, bg=PANEL)
+        form.pack(fill="x", padx=10, pady=6)
+        self.v_ev_hook = tk.StringVar(value=engine_mod.CUSTOM_HOOKS[0])
+        ttk.Combobox(form, textvariable=self.v_ev_hook, values=list(engine_mod.CUSTOM_HOOKS),
+                     state="readonly", width=20).grid(row=0, column=0, padx=(0, 4))
+        self.v_ev_field = tk.StringVar(value="")
+        ttk.Combobox(form, textvariable=self.v_ev_field, values=["(any)"] + list(engine_mod.EVENT_FIELDS),
+                     state="readonly", width=12).grid(row=0, column=1, padx=4)
+        self.v_ev_field.set("(any)")
+        self.v_ev_sound = tk.StringVar(value="tool_generic")
+        self.cmb_ev_sound = ttk.Combobox(form, textvariable=self.v_ev_sound, width=14, state="readonly")
+        self.cmb_ev_sound.grid(row=0, column=2, padx=4)
+        self.v_ev_regex = tk.StringVar(value="")
+        tk.Entry(form, textvariable=self.v_ev_regex, width=22, bg=ROW, fg=TEXT,
+                 insertbackground=TEXT, relief="flat").grid(row=1, column=0, columnspan=2, sticky="w", pady=4)
+        tk.Label(form, text="MATCH (regex)", bg=PANEL, fg=DIM, font=("Consolas", 8)).grid(
+            row=1, column=2, sticky="w")
+        self.v_ev_cool = tk.IntVar(value=500)
+        tk.Label(form, text="COOLDOWN ms", bg=PANEL, fg=DIM, font=("Consolas", 8)).grid(
+            row=2, column=0, sticky="w")
+        tk.Spinbox(form, from_=0, to=60000, increment=100, width=7, textvariable=self.v_ev_cool,
+                   bg=ROW, fg=TEXT, insertbackground=TEXT, buttonbackground=ROW,
+                   relief="flat").grid(row=2, column=1, sticky="w", pady=2)
+        tk.Button(form, text="ADD BINDING", command=self._add_event, bg=ROW, fg=ACCENT,
+                  relief="flat", padx=10).grid(row=2, column=2, sticky="e")
+
+        btns = tk.Frame(left, bg=PANEL)
+        btns.pack(fill="x", padx=10, pady=(0, 8))
+        tk.Button(btns, text="DELETE", command=self._delete_event, bg=ROW, fg=WARN,
+                  relief="flat", padx=10).pack(side="left")
+        tk.Button(btns, text="TEST", command=self._test_event, bg=ROW, fg=TEXT,
+                  relief="flat", padx=10).pack(side="left", padx=6)
+
+        right = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
+        right.pack(side="left", fill="both", expand=True, pady=8)
+        tk.Label(right, text="LIVE EVENT MONITOR", bg=PANEL, fg=ACCENT,
+                 font=("Consolas", 11, "bold")).pack(anchor="w", padx=10, pady=6)
+        self.lst_monitor = tk.Listbox(right, bg=ROW, fg=TEXT, selectbackground="#1d4a4a",
+                                      relief="flat", highlightthickness=0)
+        self.lst_monitor.pack(fill="both", expand=True, padx=10)
+        mrow = tk.Frame(right, bg=PANEL)
+        mrow.pack(fill="x", padx=10, pady=6)
+        self.v_monitor = tk.BooleanVar(value=bool(self.settings.get("monitor", True)))
+        tk.Checkbutton(mrow, text="RECORD EVENTS", variable=self.v_monitor, bg=PANEL, fg=TEXT,
+                       selectcolor="#1d3a3a", activebackground=PANEL,
+                       command=lambda: self._set("monitor", bool(self.v_monitor.get()))).pack(side="left")
+        tk.Button(mrow, text="CLEAR", command=self._clear_monitor, bg=ROW, fg=WARN,
+                  relief="flat", padx=10).pack(side="left", padx=8)
+        tk.Label(right, text="Watch here to find hooks you have not bound yet.",
+                 bg=PANEL, fg=DIM, font=("Consolas", 8)).pack(anchor="w", padx=10)
+
+        self._refresh_event_lists()
+
+    def _event_sound_choices(self) -> list[str]:
+        return sorted(set(self.engine.sound_names()) | set(self._custom_files()))
+
+    def _refresh_event_lists(self) -> None:
+        self.lst_events.delete(0, "end")
+        for binding in self.settings.get("events") or []:
+            field = binding.get("field") or "(any)"
+            regex = binding.get("regex") or "*"
+            self.lst_events.insert("end", f"{binding.get('hook',''):22s} {field}:{regex:22s} -> "
+                                          f"{binding.get('sound','')}  ({binding.get('cooldown_ms',0)}ms)")
+        self.cmb_ev_sound.configure(values=self._event_sound_choices())
+        try:
+            lines = (PLUGIN_DIR / "events.jsonl").read_text(encoding="utf-8").splitlines()[-120:]
+        except Exception:
+            lines = []
+        self.lst_monitor.delete(0, "end")
+        for line in reversed(lines):
+            try:
+                entry = json.loads(line)
+            except Exception:
+                continue
+            fields = " ".join(f"{k}={v}" for k, v in (entry.get("fields") or {}).items())
+            self.lst_monitor.insert("end", f"{str(entry.get('ts',''))[11:19]}  "
+                                          f"{entry.get('hook',''):22s} {fields}")
+        try:
+            self.root.after(2000, self._refresh_event_lists)
+        except Exception:
+            pass
+
+    def _add_event(self) -> None:
+        field = self.v_ev_field.get()
+        binding = {
+            "hook": self.v_ev_hook.get(),
+            "field": "" if field in ("(any)", "") else field,
+            "regex": self.v_ev_regex.get().strip(),
+            "sound": self.v_ev_sound.get() or "tool_generic",
+            "cooldown_ms": int(self.v_ev_cool.get()),
+            "enabled": True,
+        }
+        self.settings.setdefault("events", []).append(binding)
+        self._save()
+        self._refresh_event_lists()
+        self.status.configure(text=f"bound {binding['hook']} → {binding['sound']}", fg=ACCENT)
+
+    def _delete_event(self) -> None:
+        selection = self.lst_events.curselection()
+        if not selection:
+            return
+        events = self.settings.get("events") or []
+        index = selection[0]
+        if 0 <= index < len(events):
+            events.pop(index)
+        self._save()
+        self._refresh_event_lists()
+
+    def _test_event(self) -> None:
+        selection = self.lst_events.curselection()
+        if not selection:
+            return
+        binding = (self.settings.get("events") or [])[selection[0]]
+        self.engine.play(binding.get("sound") or "tool_generic", force=True, event="event_test")
+
+    def _clear_monitor(self) -> None:
+        try:
+            (PLUGIN_DIR / "events.jsonl").write_text("", encoding="utf-8")
+        except Exception:
+            pass
+        self._refresh_event_lists()
 
     # --------------------------------------------------------------- tab: alerts
 
@@ -914,7 +1218,7 @@ def _ask(title: str, initial: str) -> str | None:
 
 def main() -> None:
     try:
-        root = tk.Tk()
+        root = TkinterDnD.Tk() if DND_AVAILABLE else tk.Tk()
         Panel(root)
         root.mainloop()
     except Exception:

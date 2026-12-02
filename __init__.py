@@ -9,7 +9,7 @@ import time
 import wave
 from pathlib import Path
 
-from .chirp import Chirp
+from .chirp import Chirp, CUSTOM_HOOKS
 
 logger = logging.getLogger("chirp")
 
@@ -35,6 +35,9 @@ def register(ctx) -> None:
         ("post_compaction", engine.hook_compact),
     ):
         ctx.register_hook(hook_name, engine.traced(hook_name, callback))
+
+    for hook_name in CUSTOM_HOOKS:
+        ctx.register_hook(hook_name, engine.custom_hook(hook_name))
 
     ctx.register_cli_command(
         "chirp",

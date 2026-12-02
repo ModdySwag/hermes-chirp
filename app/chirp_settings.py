@@ -39,6 +39,8 @@ DEFAULTS: dict[str, Any] = {
         "kinds": {"model_dropout": True, "context": True, "stall": True,
                   "intervention": True, "turn_failed": True},
     },
+    "events": [],
+    "monitor": True,
 }
 
 PROFILE_KEYS = ("enabled", "volume", "min_gap_ms", "surfaces", "pack", "session_sounds",

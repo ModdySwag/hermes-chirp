@@ -97,6 +97,10 @@ Settings file: `<plugin>\settings.json` (overlaid on `plugins.entries.chirp.sett
 
 **Options** — quiet hours (mute window; empty disables), per-surface volume (`cli=1.0, tui=0.8`), open-folder, reload, and NEW PACK (copies the default pack so you can edit it).
 
+**Events — bind anything Hermes emits.** The EVENTS tab lists observer hooks chirp listens to but does not act on by itself: `post_tool_call`, `pre_verify`, `pre/post_auxiliary_call`, `on_session_open/reset/finalize/delete`, `on_skill_lifecycle`, `subagent_stop`, `agent_loop_stopped`, `post_approval_response`, `on_human_input_request/resolved`, `kanban_task_completed/blocked`, `post_curator_run`, `on_stream_start/end`. Add a binding: pick a hook, a field (`tool_name`, `command`, `aux_task`, `model`, `skill`, `task_id`, `status`, `reason`, `surface`, `platform`, or any), an optional regex, a sound, and a cooldown. The right-hand **live monitor** records every firing (hook + scalar fields) to `events.jsonl`, so you can watch what your setup actually emits and then bind what you want.
+
+**Drag and drop.** Drop a `.wav` on any sound row to replace that sound (it lands in `custom/` and is assigned). Drop files on the LIBRARY list to add them, on the EVENTS list to point a binding at them, on the PROFILES list to import a settings JSON, or drop a folder on OPTIONS to install it as a pack. Inside the panel, drag a library item onto a sound row or onto a binding to assign it.
+
 ## Configuration
 
 Settings live under `plugins.entries.chirp.settings` (edit them with `hermes plugins config chirp`, or `/chirp` for the common ones):

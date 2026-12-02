@@ -25,6 +25,7 @@ import json
 import logging
 import os
 import queue
+import re
 import sys
 import threading
 import time
@@ -83,6 +84,21 @@ COMMAND_SOUNDS = {
 _CHAT_FLAGS = {"-c", "--continue", "-r", "--resume", "--tui", "--cli", "-w", "--worktree", "--new"}
 
 _KILL_VALUES = {"0", "off", "false", "no", "none"}
+
+#: Observer hooks chirp listens to for user-defined bindings and the live event monitor.
+#: They never change behaviour: every handler records and routes, nothing more.
+CUSTOM_HOOKS = (
+    "post_tool_call", "pre_verify", "pre_auxiliary_call", "post_auxiliary_call",
+    "on_session_open", "on_session_reset", "on_session_finalize", "on_session_delete",
+    "on_skill_lifecycle", "subagent_stop", "agent_loop_stopped",
+    "post_approval_response", "on_human_input_request", "on_human_input_resolved",
+    "kanban_task_completed", "kanban_task_blocked", "post_curator_run",
+    "on_stream_start", "on_stream_end",
+)
+
+#: Scalar fields the event monitor records / bindings can match on.
+EVENT_FIELDS = ("tool_name", "command", "aux_task", "model", "skill", "task_id",
+                "status", "reason", "surface", "platform")
 
 
 def _truthy_env(name: str, default: str = "") -> str:
@@ -165,6 +181,7 @@ class Chirp:
         self._effective_cache: dict = {}
         self._alert_at: dict[str, float] = {}
         self._stall_timer: threading.Timer | None = None
+        self._binding_at: dict[str, float] = {}
         self._trace_path = self._resolve_trace_path()
         self._player = Player()
 
@@ -476,6 +493,74 @@ class Chirp:
         if self._stall_timer is not None:
             self._stall_timer.cancel()
             self._stall_timer = None
+
+    # ------------------------------------------------------------- custom events
+
+    def _event_summary(self, kwargs: dict) -> dict:
+        return {field: str(kwargs.get(field)) for field in EVENT_FIELDS
+                if kwargs.get(field) not in (None, "")}
+
+    def _record_event(self, hook_name: str, kwargs: dict) -> None:
+        """Append one firing to events.jsonl so the panel can show what Hermes really emits."""
+        if not _coerce_bool(self._effective().get("monitor", True), True):
+            return
+        entry = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "hook": hook_name,
+                 "fields": self._event_summary(kwargs)}
+        path = PLUGIN_DIR / "events.jsonl"
+        try:
+            if path.is_file() and path.stat().st_size > 512_000:
+                lines = path.read_text(encoding="utf-8", errors="replace").splitlines()[-400:]
+                path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            with open(path, "a", encoding="utf-8") as handle:
+                handle.write(json.dumps(entry) + "\n")
+        except Exception:
+            pass
+
+    def _dispatch_bindings(self, hook_name: str, kwargs: dict) -> None:
+        bindings = self._effective().get("events") or []
+        if not bindings:
+            return
+        platform = kwargs.get("platform") or self._sessions.get(str(kwargs.get("session_id") or "")) or ""
+        for index, binding in enumerate(bindings):
+            if not isinstance(binding, dict) or not binding.get("enabled", True):
+                continue
+            if binding.get("hook") != hook_name:
+                continue
+            field = str(binding.get("field") or "")
+            if field:
+                value = str(kwargs.get(field) or "")
+            else:
+                value = " ".join(str(kwargs.get(f)) for f in EVENT_FIELDS if kwargs.get(f))
+            pattern = str(binding.get("regex") or "")
+            if pattern:
+                try:
+                    if not re.search(pattern, value, re.IGNORECASE):
+                        continue
+                except re.error:
+                    continue
+            if not platform:
+                continue  # unknown surface: better silent than a bot's key clicks
+            key = f"{index}:{binding.get('sound')}"
+            now = time.monotonic()
+            gap = max(0.0, _coerce_float(binding.get("cooldown_ms", 0), 0.0)) / 1000.0
+            if now - self._binding_at.get(key, 0.0) < gap:
+                continue
+            self._binding_at[key] = now
+            self.play(str(binding.get("sound") or "tool_generic"), platform=platform,
+                      event=f"event:{hook_name}", detail=value[:100])
+
+    def custom_hook(self, hook_name: str):
+        """Factory: an observer callback for a user-bindable hook."""
+
+        def handler(**kwargs):
+            try:
+                self._record_event(hook_name, kwargs)
+                self._dispatch_bindings(hook_name, kwargs)
+            except Exception:
+                pass
+
+        handler.__name__ = f"chirp_custom_{hook_name}"
+        return handler
 
     def traced(self, hook_name: str, callback):
         """Wrap a hook callback with a trace line (fires even when the surface filter blocks play)."""
