@@ -1,5 +1,5 @@
 name: chirp
-version: 0.1.0
+version: 0.7.1
 description: "Sound effects for Hermes: a chime on boot, a tick when a prompt is sent, per-tool clicks, a completion sting, an error buzz and a warp chirp when the model changes. Ships with an earshot-rendered pack; any folder of WAVs can be dropped in."
 author: Moddy
 license: MIT
@@ -14,10 +14,30 @@ provides_hooks:
   - on_session_end
   - pre_tool_call
   - api_request_error
+  - post_api_request
   - pre_command
   - pre_approval_request
   - subagent_start
   - post_compaction
+  - post_tool_call
+  - pre_verify
+  - pre_auxiliary_call
+  - post_auxiliary_call
+  - on_session_open
+  - on_session_reset
+  - on_session_finalize
+  - on_session_delete
+  - on_skill_lifecycle
+  - subagent_stop
+  - agent_loop_stopped
+  - post_approval_response
+  - on_human_input_request
+  - on_human_input_resolved
+  - kanban_task_completed
+  - kanban_task_blocked
+  - post_curator_run
+  - on_stream_start
+  - on_stream_end
 config_schema:
   enabled:
     type: bool
@@ -69,3 +89,58 @@ config_schema:
     default: 90
     label: Minimum gap (ms)
     description: "Global floor between two sounds; stops tool loops from machine-gunning."
+  ui_mode:
+    type: str
+    default: simple
+    label: Interface
+    description: "simple or advanced. Simple shows Sounds, Profiles and Alerts only."
+  monitor:
+    type: bool
+    default: true
+    label: Record events
+    description: "Write hook firings to events.jsonl for the EVENTS monitor."
+  profiles:
+    type: dict
+    default: {}
+    label: Profiles
+    description: "Named snapshots (managed by the panel)."
+  active_profile:
+    type: str
+    default: default
+    label: Active profile
+    description: "Which saved profile is playing; 'default' uses the base settings."
+  auto_profiles:
+    type: list
+    default: []
+    label: Auto profile rules
+    description: "Time windows that switch profiles automatically."
+  quiet_hours:
+    type: dict
+    default: {from: "", to: ""}
+    label: Quiet hours
+    description: "Mute window, HH:MM to HH:MM; empty disables."
+  surface_volume:
+    type: dict
+    default: {}
+    label: Surface volumes
+    description: "Per-surface multipliers, e.g. cli=1.0, tui=0.8."
+  morph:
+    type: dict
+    default: {}
+    label: Morpher
+    description: "Global effects: pitch, tape, crush, echo, wobble, humanise, reverse."
+  assign:
+    type: dict
+    default: {}
+    label: Sound assignments
+    description: "Event to custom file overrides."
+  events:
+    type: list
+    default: []
+    label: Custom event bindings
+    description: "User-defined when -> play rules."
+  alerts:
+    type: dict
+    default: {}
+    label: Alerts
+    description: "Which alerts fire and their thresholds."
