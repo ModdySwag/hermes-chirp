@@ -252,9 +252,13 @@ class Panel:
         if self._muted:
             return
         try:
-            if str(self.settings.get("active_profile") or "default") == "default":
+            active = str(self.settings.get("active_profile") or "default")
+            if active == "default":
                 # Keep a real "default" baseline so switching back from a profile restores it.
                 self.settings["_base"] = cs.snapshot(self.settings)
+            elif active in (self.settings.get("profiles") or {}):
+                # Edits made while a profile is active belong to that profile.
+                self.settings["profiles"][active] = cs.snapshot(self.settings)
             cs.save(self.path, self.settings)
             self.engine._settings_at = -10.0
             self.engine._effective_at = -10.0
@@ -789,6 +793,8 @@ class Panel:
         self.settings = cs.load(self.path)
         self.settings.update(copy.deepcopy({k: v for k, v in cs.DEFAULTS.items() if k != "profiles"}))
         self.settings["profiles"] = keep_profiles
+        self.settings["active_profile"] = "default"
+        self.settings.pop("_base", None)  # re-baseline from the freshly reset values
         self._apply_to_ui()
         self._save()
 
@@ -1082,6 +1088,9 @@ class Panel:
         else:
             if "_base" not in self.settings:
                 self.settings["_base"] = cs.snapshot(self.settings)
+            if name in cs.PROFILE_PRESETS:
+                # Presets are canonical: rebuild so a stale/identical snapshot can never stick.
+                self.settings.setdefault("profiles", {})[name] = cs.build_profile(name)
             cs.load_profile(self.settings, name)
         self._save()
         self._apply_to_ui()
