@@ -65,6 +65,146 @@ EVENT_PRESETS = [
 ]
 HOOK_LABELS = {hook: label for label, hook, *_rest in EVENT_PRESETS}
 
+#: Hover explainers for every labelled control in the panel.
+TIPS_MAP = {
+    "ENABLED": "Master switch for the whole sound layer. Off = total silence.",
+    "ALL VOLUME": "Master volume for every sound. Individual rows scale on top of this.",
+    "APPLY": "Apply this level to every sound row at once.",
+    "MIN GAP": "Smallest gap between any two sounds, in milliseconds. Stops tool loops from machine-gunning.",
+    "SURFACES": "Which Hermes surfaces get sound: cli, tui, local, desktop, telegram... Use 'all' for every surface.",
+    "PACK": "Which folder of WAVs is playing. Packs live under the plugin's sounds/ folder.",
+    "TEST ALL": "Play every sound in the pack, one by one.",
+    "RESET": "Reset every sound setting back to defaults (profiles are kept).",
+    "SHOW": "Filter the list: all sounds, tools only, turn/session sounds, or only rows you have customised.",
+    "SEARCH": "Type part of a sound name to narrow the list.",
+    "SOUND": "The event each sound is attached to. Drop a .wav on a row to replace it.",
+    "ON": "Enable or mute this one sound.",
+    "LEVEL": "This sound's level, as a share of ALL VOLUME.",
+    "LENGTH": "Trim the file: left shortens it, right plays the full sound.",
+    "GAP": "How long before this sound may play again, in milliseconds.",
+    "SAVE AS…": "Save the current settings as a named profile.",
+    "DELETE": "Delete the selected profile or custom sound.",
+    "GLOBAL MORPH": "Effects applied to every sound before playback. Changes are instant.",
+    "PER-SOUND OVERRIDE": "Give one sound its own morph, overriding the global settings.",
+    "REVERSE": "Play the sound backwards.",
+    "RANDOMIZE": "Roll a random morph: pitch, tape, crush, echo, wobble, humanise.",
+    "RESET MORPH": "Return the morpher to clean (no effects).",
+    "LOAD": "Load this sound's current override into the sliders.",
+    "CLEAR OVERRIDE": "Remove this sound's override and fall back to the global morph.",
+    "BAKE TO CUSTOM…": "Render the morphed sound to a new WAV and assign it to this event.",
+    "SAVED PROFILES": "Snapshots of everything: levels, morph, assignments, quiet hours.",
+    "AUTO PROFILES (by clock)": "Switch profiles automatically at set times. Windows may wrap past midnight; first match wins.",
+    "ADD RULE": "Add an auto-profile rule (from, to, profile).",
+    "EXPORT…": "Write the whole setup to a JSON file.",
+    "IMPORT…": "Load a setup from a JSON file.",
+    "CUSTOM SOUNDS": "Your own WAVs, stored in the pack's custom/ folder.",
+    "ADD WAV…": "Copy a WAV into the library.",
+    "AUDITION": "Play the selected custom sound.",
+    "ASSIGN TO EVENT": "Point any event at a custom or pack sound.",
+    "CLEAR": "Clear the selection or the assignment.",
+    "RECENT ALERTS": "Everything worth your attention: dropouts, context pressure, stalls, approvals, failures.",
+    "WHAT TO ALERT ON": "Choose which alert kinds are active and when they fire.",
+    "TEST ALERT": "Write a test alert and play its sound.",
+    "CONTEXT %": "Warn when the prompt fills this share of the model's context window.",
+    "STALL MIN": "Warn when a turn runs longer than this many minutes.",
+    "REPEAT MIN": "Do not repeat the same alert kind more often than this.",
+    "QUIET HOURS": "Mute window (HH:MM to HH:MM). Leave empty to disable. Alert sounds ignore this.",
+    "SURFACE VOLUME": "Per-surface volume multipliers, e.g. cli=1.0, tui=0.8.",
+    "TOOLS": "Utility actions.",
+    "PACKS": "Create a new pack by copying the default one.",
+    "NEW PACK (copy default)": "Duplicate the default pack so you can edit it.",
+    "OPEN FOLDER": "Open the plugin folder in Explorer.",
+    "RELOAD": "Re-read settings.json from disk.",
+    "WHEN": "Pick the moment: a tool finishes, a skill is used, a subagent finishes, etc.",
+    "NAME": "Which tool/skill this applies to (only for the 'specific' choices).",
+    "PLAY": "Which sound to play when it happens.",
+    "▶ TEST": "Hear the chosen sound.",
+    "ADD": "Create this binding.",
+    "advanced (hook / matcher / cooldown)": "Show the raw hook, field, regex and cooldown controls.",
+    "MY EVENT BINDINGS": "Each line reads: when X happens (detail) -> play Y.",
+    "LIVE EVENT MONITOR": "Every event Hermes emits, as it happens. Double-click a line to prefill the form.",
+    "RECORD EVENTS": "Record events to events.jsonl for the monitor.",
+    "SETTINGS": "Where settings.json lives.",
+}
+
+#: One-click morpher characters.
+MORPH_PRESETS = {
+    "clean": {"pitch": 0.0, "tape": 1.0, "crush": 16, "echo": 0.0, "wobble": 0.0, "humanise": 0.0, "reverse": False},
+    "chipmunk": {"pitch": 8.0, "tape": 1.25, "crush": 16, "echo": 0.0, "wobble": 0.0, "humanise": 15.0, "reverse": False},
+    "demon": {"pitch": -8.0, "tape": 0.8, "crush": 10, "echo": 0.3, "wobble": 0.2, "humanise": 0.0, "reverse": False},
+    "ghost": {"pitch": 3.0, "tape": 1.0, "crush": 16, "echo": 0.65, "wobble": 0.35, "humanise": 0.0, "reverse": True},
+    "lofi": {"pitch": 0.0, "tape": 0.9, "crush": 6, "echo": 0.15, "wobble": 0.2, "humanise": 10.0, "reverse": False},
+    "radio": {"pitch": 0.0, "tape": 1.0, "crush": 8, "echo": 0.25, "wobble": 0.0, "humanise": 0.0, "reverse": False},
+    "robot": {"pitch": 0.0, "tape": 1.0, "crush": 5, "echo": 0.0, "wobble": 0.5, "humanise": 0.0, "reverse": False},
+}
+
+
+class Tooltip:
+    """Hover explainer: a small borderless window after a short delay."""
+
+    def __init__(self, widget, text: str, delay: int = 450):
+        self.widget = widget
+        self.text = text
+        self.delay = delay
+        self._after = None
+        self._win = None
+        widget.bind("<Enter>", self._schedule, add="+")
+        widget.bind("<Leave>", self._hide, add="+")
+        widget.bind("<ButtonPress>", self._hide, add="+")
+
+    def _schedule(self, _event=None) -> None:
+        self._cancel()
+        self._after = self.widget.after(self.delay, self._show)
+
+    def _cancel(self) -> None:
+        if self._after:
+            try:
+                self.widget.after_cancel(self._after)
+            except Exception:
+                pass
+            self._after = None
+
+    def _show(self) -> None:
+        if self._win is not None or not self.text:
+            return
+        x = self.widget.winfo_rootx() + 14
+        y = self.widget.winfo_rooty() + self.widget.winfo_height() + 6
+        self._win = tk.Toplevel(self.widget)
+        self._win.wm_overrideredirect(True)
+        self._win.wm_geometry(f"+{x}+{y}")
+        tk.Label(self._win, text=self.text, justify="left", bg="#13252b", fg=TEXT,
+                 relief="solid", bd=1, padx=7, pady=4, font=("Consolas", 9),
+                 wraplength=380).pack()
+
+    def _hide(self, _event=None) -> None:
+        self._cancel()
+        if self._win is not None:
+            self._win.destroy()
+            self._win = None
+
+
+class Collapsible:
+    """A titled section with a hide/show header."""
+    def __init__(self, parent, title: str, bg: str = PANEL):
+        self.title = title
+        self.frame = tk.Frame(parent, bg=bg)
+        self.header = tk.Button(self.frame, text=f"▾ {title}", anchor="w", command=self.toggle,
+                                bg=bg, fg=DIM, relief="flat", activebackground=bg,
+                                activeforeground=ACCENT, font=("Consolas", 9, "bold"), bd=0)
+        self.header.pack(fill="x")
+        self.body = tk.Frame(self.frame, bg=bg,
+                             highlightbackground="#1d333a", highlightthickness=1)
+        self.body.pack(fill="both", expand=True)
+        self.open = True
+
+    def toggle(self) -> None:
+        if self.open:
+            self.body.pack_forget()
+        else:
+            self.body.pack(fill="both", expand=True)
+        self.open = not self.open
+        self.header.configure(text=("▾ " if self.open else "▸ ") + self.title)
+
 
 def _log(message: str) -> None:
     try:
@@ -123,6 +263,64 @@ class Panel:
     def _preview(self, name: str) -> None:
         self._save()
         self.engine.play(name, force=True, event="panel_preview")
+
+    # --------------------------------------------------------------- tooltips
+
+    def _tip(self, widget, text: str) -> None:
+        if not hasattr(self, "_tips"):
+            self._tips = []
+        try:
+            self._tips.append(Tooltip(widget, text))
+        except Exception:
+            pass
+
+    def _attach_tips(self, container, mapping: dict) -> None:
+        """Attach hover explainers to every descendant whose label matches the map."""
+        for widget in container.winfo_children():
+            try:
+                label = widget.cget("text")
+            except Exception:
+                label = ""
+            if label and str(label) in mapping:
+                self._tip(widget, mapping[str(label)])
+            try:
+                self._attach_tips(widget, mapping)
+            except Exception:
+                pass
+
+    def _row_visible(self, name: str, hint: str) -> bool:
+        wanted = getattr(self, "v_filter", None)
+        mode = wanted.get() if wanted is not None else "all"
+        if mode == "tools only" and not name.startswith("tool_"):
+            return False
+        if mode == "turn & session" and name.startswith("tool_"):
+            return False
+        if mode == "customised only":
+            per = (self.settings.get("per_sound") or {}).get(name) or {}
+            assigned = (self.settings.get("assign") or {}).get(name)
+            if not per and not assigned:
+                return False
+        search = getattr(self, "v_search", None)
+        needle = search.get().strip().lower() if search is not None else ""
+        if needle and needle not in name.lower() and needle not in hint.lower():
+            return False
+        return True
+
+    def _attach_row_tips(self, row, name: str) -> None:
+        children = row.winfo_children()
+        hints = [
+            f"{name}: double-click a .wav anywhere and drop it here to replace this sound",
+            "on/off for this sound only",
+            "level for this sound, relative to ALL VOLUME",
+            "",
+            "length: trim this sound (left = shorter, right = full file)",
+            "",
+            "gap: how long before this sound may repeat",
+            "play this sound once",
+        ]
+        for widget, hint in zip(children, hints):
+            if hint:
+                self._tip(widget, hint)
 
     # ------------------------------------------------------------- drag & drop
 
@@ -318,6 +516,7 @@ class Panel:
         self._build_events()
         self._build_alerts()
         self._refresh_profiles()
+        self._attach_tips(self.tabs, TIPS_MAP)
 
     # --------------------------------------------------------------- tab: sounds
 
@@ -325,8 +524,9 @@ class Panel:
         tab = tk.Frame(self.tabs, bg=BG)
         self.tabs.add(tab, text="SOUNDS")
 
-        master = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
-        master.pack(fill="x", pady=(8, 4))
+        self.master_section = Collapsible(tab, "MASTER")
+        self.master_section.frame.pack(fill="x", pady=(8, 4))
+        master = self.master_section.body
 
         self.v_enabled = tk.BooleanVar(value=bool(self.settings.get("enabled", True)))
         tk.Checkbutton(master, text="ENABLED", variable=self.v_enabled,
@@ -376,6 +576,19 @@ class Panel:
             tk.Label(head, text=text, bg=BG, fg=DIM, width=width, anchor="w",
                      font=("Consolas", 9)).pack(side="left", padx=2)
 
+        filt = tk.Frame(tab, bg=BG)
+        filt.pack(fill="x", pady=(4, 0))
+        tk.Label(filt, text="SHOW", bg=BG, fg=DIM).pack(side="left")
+        self.v_filter = tk.StringVar(value="all")
+        ttk.Combobox(filt, textvariable=self.v_filter, state="readonly", width=16,
+                     values=["all", "tools only", "turn & session", "customised only"]).pack(side="left", padx=4)
+        self.v_filter.trace_add("write", lambda *_: self._render_rows())
+        tk.Label(filt, text="SEARCH", bg=BG, fg=DIM).pack(side="left", padx=(10, 2))
+        self.v_search = tk.StringVar(value="")
+        tk.Entry(filt, textvariable=self.v_search, width=16, bg=ROW, fg=TEXT,
+                 insertbackground=TEXT, relief="flat").pack(side="left")
+        self.v_search.trace_add("write", lambda *_: self._render_rows())
+
         outer = tk.Frame(tab, bg=BG)
         outer.pack(fill="both", expand=True)
         canvas = tk.Canvas(outer, bg=BG, highlightthickness=0)
@@ -421,6 +634,8 @@ class Panel:
             child.destroy()
         self.row_vars = {}
         for index, (name, _hint) in enumerate(cs.SOUNDS):
+            if not self._row_visible(name, _hint):
+                continue
             cfg = cs.sound_cfg(self.settings, name)
             bg = ROW if index % 2 == 0 else PANEL
             row = tk.Frame(self.rows_frame, bg=bg)
@@ -465,6 +680,7 @@ class Panel:
                       relief="flat", activebackground=bg, activeforeground=ACCENT,
                       font=("Consolas", 11, "bold")).pack(side="left", padx=4)
             self.row_vars[name] = {"on": on, "level": level, "trim": trim, "gap": gap}
+            self._attach_row_tips(row, name)
 
     def _toggle_sound(self, name: str) -> None:
         self.settings.setdefault("per_sound", {}).setdefault(name, {})["enabled"] = bool(
@@ -527,6 +743,12 @@ class Panel:
         tk.Label(left, text="GLOBAL MORPH", bg=PANEL, fg=ACCENT,
                  font=("Consolas", 11, "bold")).grid(row=0, column=0, columnspan=3, sticky="w", padx=10, pady=6)
         self._morph_block(left, self.morph_vars, morph, self._global_morph_changed, row0=1)
+        tk.Label(left, text="PRESET", bg=PANEL, fg=DIM).grid(row=7, column=0, padx=10, pady=4, sticky="w")
+        self.v_morph_preset = tk.StringVar(value="clean")
+        ttk.Combobox(left, textvariable=self.v_morph_preset, values=list(MORPH_PRESETS),
+                     state="readonly", width=12).grid(row=7, column=1, padx=6, sticky="w")
+        tk.Button(left, text="APPLY", command=self._apply_morph_preset, bg=ROW, fg=ACCENT,
+                  relief="flat", padx=8).grid(row=7, column=2, sticky="w")
         tk.Checkbutton(left, text="REVERSE", variable=self.v_reverse, bg=PANEL, fg=TEXT,
                        selectcolor=ROW, activebackground=PANEL,
                        command=self._global_morph_changed).grid(row=8, column=0, padx=10, pady=4, sticky="w")
@@ -630,6 +852,18 @@ class Panel:
                 self.morph_vars[key].set(float(value))
         self.v_reverse.set(False)
         self._global_morph_changed()
+
+    def _apply_morph_preset(self) -> None:
+        preset = MORPH_PRESETS.get(self.v_morph_preset.get())
+        if not preset:
+            return
+        for key, value in preset.items():
+            if key == "reverse":
+                continue
+            self.morph_vars[key].set(float(value))
+        self.v_reverse.set(bool(preset.get("reverse", False)))
+        self._global_morph_changed()
+        self.status.configure(text=f"morph preset: {self.v_morph_preset.get()}", fg=ACCENT)
 
     def _bake(self) -> None:
         name = self.v_override_sound.get()
