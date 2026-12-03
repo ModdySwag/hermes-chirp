@@ -167,18 +167,19 @@ class Tray:
             except Exception:
                 pass
             return
-        disk = cs.load(self.path)
-        name = self._active_name(disk)
-        if not global_key and key in cs.PROFILE_KEYS and name != "default":
-            profiles = disk.setdefault("profiles", {})
-            profile = profiles.get(name)
-            if not isinstance(profile, dict):
-                profile = {}
-                profiles[name] = profile
-            profile[key] = copy.deepcopy(value)
-        else:
-            disk[key] = copy.deepcopy(value)
-        cs.save(self.path, disk)
+        with cs.locked(self.path):
+            disk = cs.load(self.path)
+            name = self._active_name(disk)
+            if not global_key and key in cs.PROFILE_KEYS and name != "default":
+                profiles = disk.setdefault("profiles", {})
+                profile = profiles.get(name)
+                if not isinstance(profile, dict):
+                    profile = {}
+                    profiles[name] = profile
+                profile[key] = copy.deepcopy(value)
+            else:
+                disk[key] = copy.deepcopy(value)
+            cs.save(self.path, disk)
         self.settings = disk
         self._sig = self._path_signature()
         self._stamp_engine()
@@ -301,18 +302,19 @@ class Tray:
 
     def _rotation_pack_action(self, name: str):
         def toggle(_icon, _item):
-            disk = cs.load(self.path)
-            rotation = disk.get("pack_rotation")
-            if not isinstance(rotation, dict):
-                rotation = {"enabled": False, "packs": []}
-            packs = [str(entry) for entry in (rotation.get("packs") or [])]
-            if name in packs:
-                packs.remove(name)
-            else:
-                packs.append(name)
-            rotation["packs"] = packs
-            disk["pack_rotation"] = rotation
-            cs.save(self.path, disk)
+            with cs.locked(self.path):
+                disk = cs.load(self.path)
+                rotation = disk.get("pack_rotation")
+                if not isinstance(rotation, dict):
+                    rotation = {"enabled": False, "packs": []}
+                packs = [str(entry) for entry in (rotation.get("packs") or [])]
+                if name in packs:
+                    packs.remove(name)
+                else:
+                    packs.append(name)
+                rotation["packs"] = packs
+                disk["pack_rotation"] = rotation
+                cs.save(self.path, disk)
             self.settings = disk
             self._sig = self._path_signature()
             self._stamp_engine()
@@ -320,18 +322,19 @@ class Tray:
         return toggle
 
     def _toggle_rotation(self, _icon=None, _item=None) -> None:
-        disk = cs.load(self.path)
-        rotation = disk.get("pack_rotation")
-        if not isinstance(rotation, dict):
-            rotation = {"enabled": False, "packs": []}
-        rotation["enabled"] = not bool(rotation.get("enabled"))
-        if rotation["enabled"] and not rotation.get("packs"):
-            try:
-                rotation["packs"] = engine_mod.list_packs()
-            except Exception:
-                rotation["packs"] = []
-        disk["pack_rotation"] = rotation
-        cs.save(self.path, disk)
+        with cs.locked(self.path):
+            disk = cs.load(self.path)
+            rotation = disk.get("pack_rotation")
+            if not isinstance(rotation, dict):
+                rotation = {"enabled": False, "packs": []}
+            rotation["enabled"] = not bool(rotation.get("enabled"))
+            if rotation["enabled"] and not rotation.get("packs"):
+                try:
+                    rotation["packs"] = engine_mod.list_packs()
+                except Exception:
+                    rotation["packs"] = []
+            disk["pack_rotation"] = rotation
+            cs.save(self.path, disk)
         self.settings = disk
         self._sig = self._path_signature()
         self._stamp_engine()
@@ -472,31 +475,33 @@ class Tray:
 
     def _surface_action(self, name: str):
         def toggle(_icon, _item):
-            disk = cs.load(self.path)
-            eff = self._effective(disk)
-            current = eff.get("surfaces", ["cli", "tui", "desktop"])
-            if isinstance(current, str):
-                current = [part.strip() for part in current.replace(";", ",").split(",") if part.strip()]
-            if not isinstance(current, (list, tuple)):
-                current = ["cli", "tui", "desktop"]
-            values = [str(entry).strip().lower() for entry in current if str(entry).strip()]
-            if "all" in values:
-                values = list(SURFACE_CHOICES)
-            if name in values:
-                values = [entry for entry in values if entry != name]
-            else:
-                values.append(name)
-            ordered = [entry for entry in SURFACE_CHOICES if entry in values]
-            ordered += [entry for entry in values if entry not in SURFACE_CHOICES]
-            self._write_surfaces(disk, ordered)
+            with cs.locked(self.path):
+                disk = cs.load(self.path)
+                eff = self._effective(disk)
+                current = eff.get("surfaces", ["cli", "tui", "desktop"])
+                if isinstance(current, str):
+                    current = [part.strip() for part in current.replace(";", ",").split(",") if part.strip()]
+                if not isinstance(current, (list, tuple)):
+                    current = ["cli", "tui", "desktop"]
+                values = [str(entry).strip().lower() for entry in current if str(entry).strip()]
+                if "all" in values:
+                    values = list(SURFACE_CHOICES)
+                if name in values:
+                    values = [entry for entry in values if entry != name]
+                else:
+                    values.append(name)
+                ordered = [entry for entry in SURFACE_CHOICES if entry in values]
+                ordered += [entry for entry in values if entry not in SURFACE_CHOICES]
+                self._write_surfaces(disk, ordered)
         return toggle
 
     def _toggle_all_surfaces(self, _icon, _item) -> None:
-        disk = cs.load(self.path)
-        if "all" in self._surfaces():
-            self._write_surfaces(disk, ["cli", "tui", "desktop"])
-        else:
-            self._write_surfaces(disk, ["all"])
+        with cs.locked(self.path):
+            disk = cs.load(self.path)
+            if "all" in self._surfaces():
+                self._write_surfaces(disk, ["cli", "tui", "desktop"])
+            else:
+                self._write_surfaces(disk, ["all"])
 
     def _write_surfaces(self, disk: dict, values: list[str]) -> None:
         name = self._active_name(disk)
@@ -654,12 +659,13 @@ class Tray:
         return choose
 
     def _profile(self, name: str) -> None:
-        disk = cs.load(self.path)
-        profiles = disk.get("profiles") or {}
-        if name != "default" and name not in profiles:
-            return
-        disk["active_profile"] = name
-        cs.save(self.path, disk)
+        with cs.locked(self.path):
+            disk = cs.load(self.path)
+            profiles = disk.get("profiles") or {}
+            if name != "default" and name not in profiles:
+                return
+            disk["active_profile"] = name
+            cs.save(self.path, disk)
         self.settings = disk
         self._sig = self._path_signature()
         self._stamp_engine()

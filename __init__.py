@@ -231,13 +231,26 @@ def _print_pack(engine: Chirp) -> None:
     print("  /stop              stop")
 
 
+_SETTINGS_WRITERS = {"volume", "pack", "profile", "preset", "event", "config"}
+_SLASH_WRITERS = {"on", "off", "volume", "profile", "preset", "pack", "morph", "mute", "unmute"}
+
+
 def _dispatch(args) -> None:
     engine = _engine_or_none()
     if engine is None:
         print("chirp is not loaded in this process.")
         return
-
     command = getattr(args, "command", None) or "test"
+    if command in _SETTINGS_WRITERS:
+        # The read-modify-write spans the whole command: load at the top,
+        # mutate, save at the bottom — one lock, no lost update.
+        with cs.locked(_settings_path()):
+            _dispatch_locked(engine, args, command)
+    else:
+        _dispatch_locked(engine, args, command)
+
+
+def _dispatch_locked(engine: Chirp, args, command: str) -> None:
     if command == "list":
         _print_pack(engine)
     elif command == "play":
@@ -984,7 +997,11 @@ def _slash_impl(raw_args: str, platform: str | None = None, **_kwargs) -> str:
 
 
 def _slash(raw_args: str, platform: str | None = None, **_kwargs) -> str:
+    command = ((raw_args or "").split() or ["status"])[0].lower()
     try:
+        if command in _SLASH_WRITERS:
+            with cs.locked(_settings_path()):
+                return _slash_impl(raw_args, platform=platform, **_kwargs)
         return _slash_impl(raw_args, platform=platform, **_kwargs)
     except cs.SettingsReadError as exc:
         return f"chirp: settings file is unreadable — not changing anything ({exc})"

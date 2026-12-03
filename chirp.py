@@ -41,8 +41,10 @@ except Exception:
 
 try:  # loaded as the `chirp` package by Hermes
     from . import chirp_dsp
+    from . import chirp_lock
 except ImportError:  # loaded as a top-level module by the control panel
     import chirp_dsp
+    import chirp_lock
 
 try:  # one clock implementation shared with app/chirp_settings.py
     from . import chirp_time
@@ -423,7 +425,8 @@ class Chirp:
         now = time.monotonic()
         if now - self._settings_at < 1.0:
             return self._settings_cache
-        self._settings_at = now
+        # Publish the payload and the stamp together: stamping first let a second
+        # thread return the still-empty cache and play with every setting missing.
         path = Path(os.environ.get("CHIRP_SETTINGS") or (PLUGIN_DIR / "settings.json"))
         try:
             raw = path.read_text(encoding="utf-8-sig") if path.is_file() else "{}"
@@ -449,6 +452,7 @@ class Chirp:
             self._settings_cache = {}
         except OSError:
             return self._settings_cache or {}
+        self._settings_at = now
         return self._settings_cache
 
     def _effective(self) -> dict:
@@ -599,20 +603,28 @@ class Chirp:
         return packs[self._rotation_index() % len(packs)]
 
     def rotation_advance(self) -> str | None:
-        """Step the rotation pointer and make the chosen pack the one this engine plays."""
+        """Step the rotation pointer and make the chosen pack the one this engine plays.
+
+        The pointer is read again *inside* the cross-process lock: two engines
+        (a gateway and a tray, say) starting together used to read the same
+        index and both write ``index + 1``, silently skipping a set.
+        """
         packs = self._installed_rotation_packs()
         if not packs:
             return None
-        index = self._rotation_index()
-        pick = packs[index % len(packs)]
+        path = self.rotation_state_path()
+        pick: str | None = None
         try:
-            path = self.rotation_state_path()
             path.parent.mkdir(parents=True, exist_ok=True)
-            tmp = path.with_name(path.name + ".tmp")
-            tmp.write_text(json.dumps({"next": index + 1}) + "\n", encoding="utf-8")
-            os.replace(tmp, path)
-        except OSError:
-            pass
+            with chirp_lock.locked(path):
+                index = self._rotation_index()
+                pick = packs[index % len(packs)]
+                tmp = path.with_name(path.name + ".tmp")
+                tmp.write_text(json.dumps({"next": index + 1}) + "\n", encoding="utf-8")
+                os.replace(tmp, path)
+        except (OSError, TimeoutError):
+            if pick is None:
+                pick = packs[self._rotation_index() % len(packs)]
         self._rotation_pack = pick
         return pick
 

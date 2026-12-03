@@ -282,14 +282,15 @@ class Panel:
         # working view (base overlaid with the active profile) that the widgets edit.
         self._read_error = ""
         try:
-            self.base = cs.load(self.path)
+            with cs.locked(self.path):
+                self.base = cs.load(self.path)
+                if self._migrate_base_layer():
+                    cs.save(self.path, self.base)
         except cs.SettingsReadError as exc:
             # Never open on defaults AND save them back: keep the panel read-only
             # until the file is readable again, and say why.
             self.base = cs.with_defaults({})
             self._read_error = str(exc)
-        if not self._read_error and self._migrate_base_layer():
-            cs.save(self.path, self.base)
         self.settings = copy.deepcopy(self.base)
         self._overlay_active_profile()
         self._loaded = copy.deepcopy(self.settings)
@@ -375,9 +376,10 @@ class Panel:
                     self.settings[key] = copy.deepcopy(profile[key])
 
     def _reload_from_disk(self) -> None:
-        self.base = cs.load(self.path)
-        if self._migrate_base_layer():
-            cs.save(self.path, self.base)
+        with cs.locked(self.path):
+            self.base = cs.load(self.path)
+            if self._migrate_base_layer():
+                cs.save(self.path, self.base)
         self.settings = copy.deepcopy(self.base)
         self._overlay_active_profile()
         self._loaded = copy.deepcopy(self.settings)
@@ -388,8 +390,14 @@ class Panel:
         The panel may sit open for hours while the Studio, CLI or tray write the
         same file. Saving our startup snapshot back would revert those edits
         (CHIRP-06), so only keys that actually changed in the working view are
-        written, into the layer that is playing.
+        written, into the layer that is playing.  The whole read-merge-write runs
+        under the cross-process lock, so a tray write landing in the same few
+        milliseconds can no longer be lost.
         """
+        with cs.locked(self.path):
+            self._persist_locked()
+
+    def _persist_locked(self) -> None:
         if getattr(self, "_read_error", ""):
             # The file could not be read at startup; writing our defaults would wipe it.
             try:
@@ -449,14 +457,15 @@ class Panel:
     def _activate_profile(self, name: str, profile: dict | None = None) -> bool:
         """Switch profiles: save edits to the old layer, store the choice, re-render."""
         self._flush_save()
-        disk = cs.load(self.path)
-        profiles = disk.setdefault("profiles", {})
-        if profile is not None:
-            profiles[name] = copy.deepcopy(profile)
-        if name != "default" and name not in profiles:
-            return False
-        disk["active_profile"] = name
-        cs.save(self.path, disk)
+        with cs.locked(self.path):
+            disk = cs.load(self.path)
+            profiles = disk.setdefault("profiles", {})
+            if profile is not None:
+                profiles[name] = copy.deepcopy(profile)
+            if name != "default" and name not in profiles:
+                return False
+            disk["active_profile"] = name
+            cs.save(self.path, disk)
         self.engine._settings_at = -10.0
         self.engine._effective_at = -10.0
         self.base = disk
@@ -1395,15 +1404,16 @@ class Panel:
     def _reset(self) -> None:
         if not messagebox.askyesno("chirp", "Reset every sound setting to defaults?"):
             return
-        current = cs.load(self.path)
-        fresh = copy.deepcopy(cs.DEFAULTS)
-        for key in cs.GLOBAL_KEYS:
-            if key in current and key not in ("profiles", "active_profile"):
-                fresh[key] = copy.deepcopy(current[key])
-        fresh["profiles"] = copy.deepcopy(current.get("profiles") or {})
-        fresh["active_profile"] = "default"
-        self.base = fresh
-        cs.save(self.path, self.base)
+        with cs.locked(self.path):
+            current = cs.load(self.path)
+            fresh = copy.deepcopy(cs.DEFAULTS)
+            for key in cs.GLOBAL_KEYS:
+                if key in current and key not in ("profiles", "active_profile"):
+                    fresh[key] = copy.deepcopy(current[key])
+            fresh["profiles"] = copy.deepcopy(current.get("profiles") or {})
+            fresh["active_profile"] = "default"
+            self.base = fresh
+            cs.save(self.path, self.base)
         self._apply_to_ui()
         self.status.configure(text="reset to defaults (profiles kept)", fg=ACCENT)
 
@@ -1747,12 +1757,13 @@ class Panel:
         if not messagebox.askyesno("chirp", f"Delete profile '{name}'?"):
             return
         self._flush_save()
-        disk = cs.load(self.path)
-        removed = copy.deepcopy((disk.get("profiles") or {}).get(name))
-        disk.setdefault("profiles", {}).pop(name, None)
-        if str(disk.get("active_profile") or "default") == name:
-            disk["active_profile"] = "default"
-        cs.save(self.path, disk)
+        with cs.locked(self.path):
+            disk = cs.load(self.path)
+            removed = copy.deepcopy((disk.get("profiles") or {}).get(name))
+            disk.setdefault("profiles", {}).pop(name, None)
+            if str(disk.get("active_profile") or "default") == name:
+                disk["active_profile"] = "default"
+            cs.save(self.path, disk)
         self.engine._settings_at = -10.0
         self.engine._effective_at = -10.0
         self.base = disk
@@ -1835,11 +1846,12 @@ class Panel:
         data = cs.unwrap_export(json.loads(Path(source).read_text(encoding="utf-8")))
         data.pop("_base", None)  # legacy export artifact
         self._flush_save()
-        disk = cs.load(self.path)
-        self.base = cs._merge(disk, data)  # noqa: SLF001 - same package
-        self.base["active_profile"] = str(data.get("active_profile")
-                                           or self.base.get("active_profile") or "default")
-        cs.save(self.path, self.base)
+        with cs.locked(self.path):
+            disk = cs.load(self.path)
+            self.base = cs._merge(disk, data)  # noqa: SLF001 - same package
+            self.base["active_profile"] = str(data.get("active_profile")
+                                               or self.base.get("active_profile") or "default")
+            cs.save(self.path, self.base)
         self.engine._settings_at = -10.0
         self.engine._effective_at = -10.0
         self._apply_to_ui()

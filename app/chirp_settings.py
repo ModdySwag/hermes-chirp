@@ -18,6 +18,10 @@ if str(_PLUGIN_ROOT) not in sys.path:
     sys.path.append(str(_PLUGIN_ROOT))
 
 import chirp_time  # noqa: E402  (plug-in root module; one clock implementation)
+import chirp_lock  # noqa: E402  (cross-process lock for settings/rotation writes)
+
+#: Re-exported so every surface (panel, tray, Studio, CLI) takes the same lock.
+locked = chirp_lock.locked
 
 DEFAULTS: dict[str, Any] = {
     "enabled": True,

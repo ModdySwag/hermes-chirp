@@ -309,6 +309,18 @@ def _raw_file(ctx: "StudioContext") -> dict:
     return raw
 
 
+def _locked(ctx: "StudioContext", fn, *args):
+    """Run one mutating handler under the cross-process settings lock.
+
+    Every handler reads settings.json, mutates one layer and rewrites it; a tray
+    or panel write landing between those steps used to be lost.  The lock spans
+    the whole read-modify-write, and a slow/locked file surfaces as the handler's
+    own 500 instead of a silent overwrite.
+    """
+    with cs.locked(ctx.settings_path):
+        return fn(*args)
+
+
 def apply_settings(ctx: "StudioContext", body: dict) -> dict:
     """Apply the Phase-1/2 updates, profile-aware, and bump the engine."""
     raw = _raw_file(ctx)
@@ -813,15 +825,15 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(403, {"error": "bad token"})
             return
         if parsed.path == "/api/settings":
-            code, payload = self._run(lambda: (200, apply_settings(self.ctx, body)))
+            code, payload = self._run(_locked, self.ctx, lambda: (200, apply_settings(self.ctx, body)))
             self._send(code, payload)
             return
         if parsed.path == "/api/profile":
-            code, payload = self._run(apply_profile, self.ctx, body)
+            code, payload = self._run(_locked, self.ctx, lambda: apply_profile(self.ctx, body))
             self._send(code, payload)
             return
         if parsed.path == "/api/auto_profile":
-            code, payload = self._run(apply_auto_rules, self.ctx, body)
+            code, payload = self._run(_locked, self.ctx, lambda: apply_auto_rules(self.ctx, body))
             self._send(code, payload)
             return
         if parsed.path == "/api/pack/install":
@@ -833,7 +845,7 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(code, payload)
             return
         if parsed.path == "/api/sound/file":
-            code, payload = self._run(apply_sound_file, self.ctx, body)
+            code, payload = self._run(_locked, self.ctx, lambda: apply_sound_file(self.ctx, body))
             self._send(code, payload)
             return
         if parsed.path == "/api/play":
