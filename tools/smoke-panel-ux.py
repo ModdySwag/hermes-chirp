@@ -16,6 +16,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import tkinter as tk
 from pathlib import Path
 
@@ -44,6 +45,17 @@ def check(ok: bool, label: str) -> None:
 
 def selected_title(panel) -> str:
     return panel._tab_meta[panel.tabs.index(panel.tabs.select())][1]
+
+
+def wait_width(root, predicate, timeout: float = 5.0) -> bool:
+    """Pump Tk until the real window width matches; CI window managers are slow."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        root.update()
+        if predicate(root.winfo_width()):
+            return True
+        time.sleep(0.02)
+    return False
 
 
 def walk(widget):
@@ -100,12 +112,12 @@ def scenario_tabs(root, panel) -> None:
     root.update()
     check(selected_title(panel) == "Effects", "Effects selected at 1180")
     root.geometry("1080x700")
-    root.update()
+    wait_width(root, lambda width: width < 1100)
     panel._apply_ui_mode()
     root.update()
     check(selected_title(panel) == "Sounds", f"narrow window lands on Sounds ({selected_title(panel)})")
     root.geometry("1180x780")
-    root.update()
+    wait_width(root, lambda width: width >= 1100)
     panel._apply_ui_mode()
     root.update()
     check(selected_title(panel) == "Effects", f"widening restores Effects ({selected_title(panel)})")
