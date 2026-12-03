@@ -132,6 +132,15 @@ class Tray:
     def _is_profile(self, name: str):
         return lambda _i: self._active_profile() == name
 
+    def _effective_alerts(self, settings: dict) -> dict:
+        """Alerts from the profile that is actually playing, not just the base layer."""
+        merged = dict(settings)
+        name = cs.auto_profile_for(settings) or str(settings.get("active_profile") or "default")
+        profile = (settings.get("profiles") or {}).get(name)
+        if name != "default" and isinstance(profile, dict):
+            merged.update(profile)
+        return merged.get("alerts") or {}
+
     def _profile_signature(self, settings: dict | None = None):
         data = settings if settings is not None else self.settings
         return (tuple(sorted((data.get("profiles") or {}))),
@@ -274,7 +283,7 @@ class Tray:
                     data = handle.read()
                     offset = handle.tell()
                 fresh = cs.load(self.path)
-                cfg = (fresh.get("alerts") or {})
+                cfg = self._effective_alerts(fresh)
                 if self._profile_signature(fresh) != self._profile_signature(self.settings):
                     self.settings = fresh
                     try:

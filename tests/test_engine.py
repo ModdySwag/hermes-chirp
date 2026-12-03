@@ -193,6 +193,17 @@ class EngineTests(unittest.TestCase):
 
     # --------------------------------------------------------- (5) quiet hours
 
+    def test_profile_overlays_alert_thresholds(self) -> None:
+        settings = _default_settings()
+        settings["alerts"] = {**settings["alerts"], "context_pct": 80}
+        settings["profiles"] = {"quiet": {"alerts": {"context_pct": 50, "stall_min": 2}}}
+        settings["active_profile"] = "quiet"
+        _plugin_dir, _home, engine = self._make_engine(settings)
+
+        cfg = engine._alert_cfg()
+        self.assertEqual(cfg["context_pct"], 50)
+        self.assertEqual(cfg["stall_min"], 2)
+
     def test_quiet_hours_block_play_unless_forced(self) -> None:
         now = time.localtime()
         minutes = now.tm_hour * 60 + now.tm_min

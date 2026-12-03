@@ -50,11 +50,12 @@ EXPORT_VERSION = 1
 
 PROFILE_KEYS = ("enabled", "volume", "min_gap_ms", "surfaces", "pack", "session_sounds",
                 "turn_sounds", "tool_sounds", "model_sounds", "ui_sounds", "per_sound",
-                "morph", "per_sound_morph", "assign", "quiet_hours", "surface_volume")
+                "morph", "per_sound_morph", "assign", "quiet_hours", "surface_volume",
+                "alerts")
 
 #: Keys that live at the top level only — never captured into a profile snapshot.
 GLOBAL_KEYS = ("profiles", "active_profile", "auto_profiles", "events", "monitor",
-               "alerts", "ui_mode", "pack_index_url", "window_geometry")
+               "ui_mode", "pack_index_url", "window_geometry")
 
 SOUNDS = [
     ("boot", "session start"),

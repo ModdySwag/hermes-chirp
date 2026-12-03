@@ -2420,8 +2420,22 @@ class Panel:
             self._refresh_profiles()
             self._refresh_library()
             self._refresh_volume_labels()
+            self._refresh_alert_controls()
         finally:
             self._muted = False
+
+    def _refresh_alert_controls(self) -> None:
+        """Show the alert thresholds of the profile that is actually playing."""
+        alerts = self.settings.get("alerts") or {}
+        kinds = alerts.get("kinds") or {}
+        try:
+            self.v_ctx_pct.set(int(alerts.get("context_pct", 80)))
+            self.v_stall_min.set(int(alerts.get("stall_min", 5)))
+            self.v_repeat_min.set(int(alerts.get("repeat_min", 10)))
+            for kind, var in getattr(self, "alert_vars", {}).items():
+                var.set(bool(kinds.get(kind, True)))
+        except Exception:
+            pass
 
 
 def _ask(title: str, initial: str) -> str | None:

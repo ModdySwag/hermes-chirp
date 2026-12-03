@@ -70,6 +70,20 @@ class ExportVersionTests(unittest.TestCase):
             chirp_settings.unwrap_export(["not", "settings"])
 
 
+class PerProfileAlertTests(unittest.TestCase):
+    def test_snapshot_carries_alert_thresholds(self) -> None:
+        settings = {"alerts": {"context_pct": 55, "stall_min": 2, "kinds": {"context": False}}}
+        snapshot = chirp_settings.snapshot(settings)
+        self.assertIn("alerts", snapshot)
+        self.assertEqual(snapshot["alerts"]["context_pct"], 55)
+        self.assertFalse(snapshot["alerts"]["kinds"]["context"])
+
+    def test_build_profile_includes_default_alerts(self) -> None:
+        profile = chirp_settings.build_profile("night")
+        self.assertIn("alerts", profile)
+        self.assertIn("context_pct", profile["alerts"])
+
+
 class BindingKeyTests(unittest.TestCase):
     def test_key_is_content_based_not_index_based(self) -> None:
         first = {"hook": "post_tool_call", "field": "tool_name", "regex": "^terminal$",
