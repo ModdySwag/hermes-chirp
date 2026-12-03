@@ -152,6 +152,24 @@
   .snd .tag{font-size:10px;color:var(--muted);border:1px solid var(--line);border-radius:6px;
             padding:2px 6px;white-space:nowrap;justify-self:start}
   .snd .dur{font:11px var(--mono);color:var(--dim);text-align:right}
+  /* my sounds */
+  .wavrow{display:grid;grid-template-columns:minmax(150px,1.6fr) 72px 78px minmax(90px,1fr) 36px;
+          align-items:center;gap:10px;padding:0 16px;height:52px;border-bottom:1px solid var(--line);
+          transition:background .14s var(--ease);cursor:pointer}
+  .wavrow:last-child{border-bottom:0}
+  .wavrow:hover{background:var(--panel2)}
+  .wavrow.sel{background:color-mix(in oklab,var(--accent) 7%,var(--panel))}
+  .wavrow:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+  .wavrow .who{min-width:0}
+  .wavrow .who b{display:block;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .wavrow .who span{display:block;font-size:10.5px;color:var(--dim)}
+  .wavrow .dur,.wavrow .size{font:11px var(--mono);color:var(--dim);text-align:right}
+  .wavrow .chips{display:flex;flex-wrap:wrap;gap:4px;min-width:0}
+  .wavrow .chip2{font-size:10px;color:var(--accent);border:1px solid color-mix(in oklab,var(--accent) 30%,transparent);
+                 border-radius:6px;padding:1px 5px;white-space:nowrap}
+  .wavrow .none{font-size:10.5px;color:var(--dim)}
+  .btn:disabled,.play:disabled{opacity:.45;cursor:default}
+  @media (max-width:900px){.wavrow{grid-template-columns:minmax(120px,1fr) 66px 36px}.wavrow .size,.wavrow .chips{display:none}}
   .play{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--accent);
         background:color-mix(in oklab,var(--accent) 9%,transparent);border:1px solid color-mix(in oklab,var(--accent) 22%,transparent)}
   .play:hover{background:color-mix(in oklab,var(--accent) 16%,transparent)}
@@ -309,7 +327,7 @@
       <div class="msep"></div>
       <button role="menuitem" data-cmd="theme">Toggle theme</button>
       <button role="menuitem" data-cmd="page:effects">Effects</button>
-      <button role="menuitem" disabled>My sounds<span class="soon">SOON</span></button>
+      <button role="menuitem" data-cmd="page:library">My sounds</button>
       <button role="menuitem" disabled>Custom events<span class="soon">SOON</span></button>
     </div>
   </div>
@@ -383,6 +401,10 @@
       <button data-page="profiles" aria-label="Profiles">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 20c.8-3.4 3.3-5.2 6.5-5.2s5.7 1.8 6.5 5.2"/></svg>
         <span>Profiles</span><span class="count" id="profilesCount">3</span>
+      </button>
+      <button data-page="library" aria-label="My sounds">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 5h3l2 11h10l2-8H8"/><circle cx="10" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/></svg>
+        <span>My sounds</span><span class="count" id="libCount">0</span>
       </button>
       <button data-page="settings" aria-label="Settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
@@ -590,6 +612,63 @@
         </div>
       </section>
 
+      <!-- MY SOUNDS -->
+      <section class="page" id="page-library" aria-labelledby="libTitle">
+        <div class="head">
+          <div>
+            <div class="eyebrow">MY SOUNDS</div>
+            <h2 id="libTitle">Your own WAVs, one shelf.</h2>
+            <p>Files in the active set's <code>custom/</code> folder. Assign any of them to a cue, audition it here, or keep it for custom events.</p>
+          </div>
+          <div class="actions">
+            <button class="btn primary" id="libAdd">Add WAV…</button>
+          </div>
+        </div>
+        <div class="layout">
+          <div class="col">
+            <section class="card" aria-label="My sound files">
+              <div class="filters">
+                <div class="grow" style="margin-left:0"><span id="libSummary">0 files</span>
+                  <span style="color:var(--dim)">· set <b id="libPack" style="color:var(--muted);font-weight:600">default</b></span></div>
+                <span style="color:var(--dim);font-size:11px">drop a .wav here</span>
+              </div>
+              <div class="list-head" aria-hidden="true" style="grid-template-columns:minmax(150px,1.6fr) 72px 78px minmax(90px,1fr) 36px">
+                <span>FILE</span><span style="text-align:right">LENGTH</span><span style="text-align:right">SIZE</span><span>ASSIGNED</span><span></span>
+              </div>
+              <div id="libList" role="listbox" aria-label="My sound files"></div>
+            </section>
+            <section class="card"><div class="card-in" style="padding:0">
+              <div class="section-title" style="padding:14px 16px 0">ASSIGN TO A CUE</div>
+              <div class="setting"><div><b>Cue</b><span>Which event should play the selected file</span></div>
+                <div class="ctl2"><select id="libCue" aria-label="Cue"></select></div></div>
+              <div class="setting"><div><b id="libAssignHint">Pick a row above first</b><span>Assign points the cue at this file; Clear puts it back on the set's own sound.</span></div>
+                <div class="ctl2" style="display:flex;gap:6px"><button class="btn small primary" id="libAssign">Assign</button><button class="btn small ghost" id="libClear">Clear cue</button></div></div>
+            </div></section>
+          </div>
+          <aside class="card insp" aria-label="Selected file">
+            <div class="top-in">
+              <div class="kind">MY SOUND</div>
+              <h3 id="libSelName">—</h3>
+              <div class="sub" id="libSelSub">pick a file to audition or delete</div>
+            </div>
+            <div class="preview">
+              <button class="play" style="width:38px;height:38px" aria-label="Audition selected file" id="libPlay">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+              </button>
+              <div><b>Audition</b><span>through the live engine</span></div>
+            </div>
+            <div class="controls">
+              <div class="ctrl"><div class="row"><span class="k">LENGTH</span><span class="v" id="libSelMs">—</span></div></div>
+              <div class="ctrl"><div class="row"><span class="k">ASSIGNED TO</span><span class="v" id="libSelAssigned">—</span></div></div>
+            </div>
+            <div class="foot">
+              <button class="btn small" style="flex:1" id="libDelete">Delete file</button>
+            </div>
+          </aside>
+        </div>
+        <input type="file" id="libFile" accept=".wav,audio/wav" hidden>
+      </section>
+
       <!-- SETTINGS -->
       <section class="page" id="page-settings" aria-labelledby="settingsTitle">
         <div class="head">
@@ -715,7 +794,8 @@ const S = {
   version:"", profile:"default", auto:"", profiles:[], profileList:[],
   packs:[], pack:"default", packList:[], volume:60, enabled:true, think:false,
   surfaces:["cli","tui","desktop"], rotation:{enabled:false,next:"",count:0,packs:[]}, autoRules:[],
-  minGap:90, quiet:{from:"",to:""}, alerts:{context_pct:80,stall_min:5,repeat_min:10}, library:null
+  minGap:90, quiet:{from:"",to:""}, alerts:{context_pct:80,stall_min:5,repeat_min:10}, library:null,
+  mySounds:null, libSel:null, morph:null, perSoundMorph:{}
 };
 let sounds = DEMO_SOUNDS.map(s=>({...s,trim:0,gap:220,morph:"clean",file:`${s.id}.wav`}));
 let testRun = 0;
@@ -769,6 +849,9 @@ function absorb(st){
   S.minGap = Number(st.min_gap==null ? 90 : st.min_gap);
   S.quiet = st.quiet || {from:"", to:""};
   S.alerts = st.alerts || {context_pct:80, stall_min:5, repeat_min:10};
+  S.mySounds = st.library || null;
+  if(st.morph && typeof st.morph === "object") S.morph = st.morph;
+  S.perSoundMorph = st.per_sound_morph || {};
   if(Array.isArray(st.sounds) && st.sounds.length){
     sounds = st.sounds.map(x=>({
       id:x.id, label:x.label, group:x.group, ms:Number(x.ms)||0,
@@ -953,7 +1036,15 @@ function paint(){
   setSelect($("#alertCtx"), S.alerts.context_pct);
   setSelect($("#alertStall"), S.alerts.stall_min);
   setSelect($("#alertRepeat"), S.alerts.repeat_min);
-  syncRows(); syncInspector(); renderProfiles(); renderRules(); renderPacks(); fillRuleProfiles();
+  syncRows(); syncInspector(); renderProfiles(); renderRules(); renderPacks(); renderMySounds(); fillRuleProfiles();
+  refreshFx();
+}
+
+function refreshFx(){
+  const active = document.activeElement;
+  const id = (active && active.id) || "";
+  if(!["fxPitch","fxTape","fxCrush","fxEcho","fxWobble","fxReverse"].includes(id)) renderFx();
+  if(id !== "fxSound") renderFxOverride();
 }
 
 
@@ -987,6 +1078,162 @@ function fillRuleProfiles(){
     sel.appendChild(option);
   });
   if(names.includes(current)) sel.value = current;
+}
+
+/* ---------- my sounds ---------- */
+function libFiles(){ return (S.mySounds && S.mySounds.files) || []; }
+function libSelected(){ return libFiles().find(f=>f.name===S.libSel) || null; }
+
+function fillLibCues(){
+  const sel = $("#libCue"); if(!sel) return;
+  const current = sel.value;
+  const names = sounds.map(s=>s.id);
+  const same = sel.options.length === names.length && names.every((n,i)=>sel.options[i] && sel.options[i].value===n);
+  if(!same){
+    sel.innerHTML = "";
+    sounds.forEach(s=>{
+      const option = document.createElement("option");
+      option.value = s.id; option.textContent = `${s.id} — ${s.label}`;
+      sel.appendChild(option);
+    });
+  }
+  if(names.includes(current)) sel.value = current;
+}
+
+function syncLibInspector(){
+  const f = libSelected();
+  const name = $("#libSelName"), sub = $("#libSelSub"), ms = $("#libSelMs"),
+        asg = $("#libSelAssigned"), hint = $("#libAssignHint");
+  if(!name) return;
+  name.textContent = f ? f.name : "—";
+  sub.textContent = f
+    ? (f.assigned.length ? `${f.assigned.length} cue${f.assigned.length===1?"":"s"} use this file` : "not assigned to a cue yet")
+    : "pick a file to audition or delete";
+  ms.textContent = f ? fmt(f.ms) : "—";
+  asg.textContent = (f && f.assigned.length) ? f.assigned.join(", ") : "—";
+  if(hint) hint.textContent = f ? `Assigning ${f.name}` : "Pick a row above first";
+  ["#libPlay","#libDelete","#libAssign"].forEach(id=>{
+    const el = $(id); if(el) el.disabled = !f;
+  });
+}
+
+function renderMySounds(){
+  const box = $("#libList"); if(!box) return;
+  const files = libFiles();
+  if($("#libPack")) $("#libPack").textContent = S.mySounds ? S.mySounds.pack : "default";
+  if($("#libSummary")) $("#libSummary").textContent = `${files.length} file${files.length===1?"":"s"}`;
+  if($("#libCount")) $("#libCount").textContent = String(files.length);
+  if(!files.some(f=>f.name===S.libSel)) S.libSel = files.length ? files[0].name : null;
+  box.innerHTML = "";
+  if(!files.length){
+    const empty = document.createElement("div");
+    empty.style.cssText = "padding:26px 16px;color:var(--dim);font-size:12px";
+    empty.textContent = S.live
+      ? "No custom sounds yet — Add WAV…, or drop a .wav here."
+      : "Open this page from the running Studio to see your library.";
+    box.appendChild(empty);
+  }
+  files.forEach(f=>{
+    const row = document.createElement("div");
+    row.className = "wavrow"+(f.name===S.libSel?" sel":"");
+    row.dataset.name = f.name;
+    row.setAttribute("role", "option");
+    row.setAttribute("aria-selected", String(f.name===S.libSel));
+    row.tabIndex = f.name===S.libSel ? 0 : -1;
+    const who = document.createElement("div"); who.className = "who";
+    const title = document.createElement("b"); title.textContent = f.name;
+    const meta = document.createElement("span"); meta.textContent = f.assigned.length ? "in use" : "not assigned";
+    who.append(title, meta);
+    const dur = document.createElement("span"); dur.className = "dur"; dur.textContent = fmt(f.ms);
+    const size = document.createElement("span"); size.className = "size"; size.textContent = fmtBytes(f.bytes);
+    const chips = document.createElement("div"); chips.className = "chips";
+    if(f.assigned.length){
+      f.assigned.forEach(cue=>{
+        const chip = document.createElement("span"); chip.className = "chip2"; chip.textContent = cue;
+        chips.appendChild(chip);
+      });
+    } else {
+      const none = document.createElement("span"); none.className = "none"; none.textContent = "—";
+      chips.appendChild(none);
+    }
+    const play = document.createElement("button");
+    play.className = "play"; play.setAttribute("aria-label", `Audition ${f.name}`);
+    play.dataset.audition = f.name;
+    play.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+    row.append(who, dur, size, chips, play);
+    box.appendChild(row);
+  });
+  syncLibInspector();
+  fillLibCues();
+}
+
+async function uploadLibraryFile(file, soundId){
+  if(!file) return;
+  if(!S.live){ toast("uploads need the live engine"); return; }
+  if(!/\.wav$/i.test(file.name)){ toast("only .wav files go in the library"); return; }
+  try{
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let binary = "";
+    for(let i=0;i<bytes.length;i+=0x8000){
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    const body = {filename:file.name, data:btoa(binary)};
+    if(soundId) body.sound = soundId;
+    const st = await call("/api/sound/file", body);
+    absorb(st);
+    if(st.added) S.libSel = st.added;
+    renderMySounds();
+    toast(soundId ? `${st.added || file.name} → ${soundId}` : `${st.added || file.name} added to My sounds`);
+  }catch(e){
+    toast("upload failed — a WAV under 10 MB");
+  }
+}
+
+async function auditionLibFile(){
+  const name = S.libSel;
+  if(!name) return;
+  if(!S.live){ toast("audition needs the live engine"); return; }
+  try{
+    const r = await call("/api/sound/audition", {name});
+    toast(r.ok ? `auditioning ${name}` : `${name} could not play`);
+  }catch(e){ toast("engine offline"); }
+}
+
+async function deleteLibFile(){
+  const name = S.libSel;
+  if(!name) return;
+  if(!S.live){ toast("deletes need the live engine"); return; }
+  if(!confirm(`Delete "${name}"? It moves to the plugin's trash folder.`)) return;
+  try{
+    const st = await call("/api/sound/delete", {name});
+    absorb(st);
+    const files = (st.library && st.library.files) || [];
+    S.libSel = files.length ? files[0].name : null;
+    renderMySounds();
+    toast(`${name} deleted`);
+  }catch(e){ toast("could not delete that file"); }
+}
+
+async function assignLibFile(sound, clear){
+  if(!S.live){ toast("assignments need the live engine"); return; }
+  if(!sound){ toast("pick a cue first"); return; }
+  const file = clear ? "" : S.libSel;
+  if(!file && !clear) return;
+  try{
+    absorb(await call("/api/sound/assign", {sound, file}));
+    toast(clear ? `${sound} back on the set's own sound` : `${sound} now plays ${file}`);
+  }catch(e){ toast("could not assign that file"); }
+}
+
+function selectLibRow(row){
+  S.libSel = row.dataset.name;
+  $$("#libList .wavrow").forEach(r=>{
+    const on = r === row;
+    r.classList.toggle("sel", on);
+    r.setAttribute("aria-selected", String(on));
+    r.tabIndex = on ? 0 : -1;
+  });
+  syncLibInspector();
 }
 
 function renderPacks(){
@@ -1168,7 +1415,8 @@ function go(page){
   S.page = page;
   $$(".page").forEach(p=>p.classList.toggle("on", p.id==="page-"+page));
   $$(".nav button[data-page]").forEach(b=>b.setAttribute("aria-current", b.dataset.page===page?"page":"false"));
-  $("#crumb").textContent = page==="packs" ? "Sound sets" : page[0].toUpperCase()+page.slice(1);
+  $("#crumb").textContent = page==="packs" ? "Sound sets"
+    : page==="library" ? "My sounds" : page[0].toUpperCase()+page.slice(1);
   $(".scroll").scrollTop = 0;
 }
 
@@ -1404,11 +1652,54 @@ $("#alertCtx").onchange = e=>commit({alerts:{context_pct:Number(e.target.value)}
 $("#alertStall").onchange = e=>commit({alerts:{stall_min:Number(e.target.value)}});
 $("#alertRepeat").onchange = e=>commit({alerts:{repeat_min:Number(e.target.value)}});
 
+/* ---------- my sounds wiring ---------- */
+$("#libList").addEventListener("click", e=>{
+  const row = e.target.closest(".wavrow"); if(!row) return;
+  const play = e.target.closest("button[data-audition]");
+  if(play){ S.libSel = play.dataset.audition; syncLibInspector(); auditionLibFile(); return; }
+  selectLibRow(row);
+});
+$("#libList").addEventListener("dblclick", e=>{
+  const row = e.target.closest(".wavrow"); if(!row || e.target.closest("button")) return;
+  selectLibRow(row); auditionLibFile();
+});
+$("#libList").addEventListener("keydown", e=>{
+  const row = e.target.closest(".wavrow");
+  if(!row || e.target !== row) return;
+  if(e.key==="Enter" || e.key===" "){ e.preventDefault(); selectLibRow(row); return; }
+  if(e.key==="ArrowDown" || e.key==="ArrowUp"){
+    e.preventDefault();
+    const rows = $$("#libList .wavrow");
+    const index = rows.indexOf(row);
+    const next = rows[Math.min(rows.length-1, Math.max(0, index + (e.key==="ArrowDown"?1:-1)))];
+    if(next) next.focus();
+  }
+});
+["dragover","dragenter"].forEach(ev=>$("#page-library").addEventListener(ev, e=>e.preventDefault()));
+$("#page-library").addEventListener("drop", e=>{
+  e.preventDefault();
+  const file = [...(e.dataTransfer.files||[])].find(f=>/\.wav$/i.test(f.name));
+  if(file) uploadLibraryFile(file);
+});
+$("#libAdd").onclick = ()=>{
+  if(!S.live){ toast("uploads need the live engine"); return; }
+  $("#libFile").click();
+};
+$("#libFile").onchange = async e=>{
+  await uploadLibraryFile(e.target.files && e.target.files[0]);
+  e.target.value = "";
+};
+$("#libPlay").onclick = auditionLibFile;
+$("#libDelete").onclick = deleteLibFile;
+$("#libAssign").onclick = ()=>assignLibFile($("#libCue").value, false);
+$("#libClear").onclick = ()=>assignLibFile($("#libCue").value, true);
+
 /* ---------- command palette ---------- */
 const commands = [
-  ["Go to Sounds","page","sounds"],["Go to Profiles","page","profiles"],["Go to Settings","page","settings"],
+  ["Go to Sounds","page","sounds"],["Go to My sounds","page","library"],["Go to Profiles","page","profiles"],
+  ["Go to Settings","page","settings"],
   ["Mute all sounds","act","mute"],["Test all cues","act","test"],["Toggle theme","act","theme"],
-  ["Open pack library","act","packs"]
+  ["Add a WAV to My sounds","act","addwav"],["Open pack library","act","packs"]
 ];
 let paletteIndex = 0, paletteItems = [], paletteReturn = null;
 function syncPaletteActive(){
@@ -1448,6 +1739,7 @@ function runCommand(i){
   else if(val==="mute") $("#muteAll").click();
   else if(val==="test") $("#testAll").click();
   else if(val==="theme") $("#themeBtn").click();
+  else if(val==="addwav") $("#libAdd").click();
   else go("packs");
   closePalette();
 }
@@ -1699,7 +1991,7 @@ document.querySelector("#fxSPreview").addEventListener("click", () => preview($(
 renderFxOverride();
 
 /* ---------- boot ---------- */
-renderList(); renderProfiles(); renderRules(); paint(); setTheme("dark");
+renderList(); renderProfiles(); renderRules(); renderMySounds(); paint(); setTheme("dark");
 if(LIVE){
   call("/api/state").then(absorb).catch(()=>toast("engine offline — showing demo data"));
 }

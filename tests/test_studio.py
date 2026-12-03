@@ -502,5 +502,92 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(self.settings_path.read_text(encoding="utf-8"), broken)
 
 
+    # ------------------------------------------------------------------ my sounds
+
+    def _put_custom(self, name: str, ms: int = 120) -> Path:
+        path = self.pack / "custom" / name
+        _write_wav(path, ms)
+        return path
+
+    def test_sound_library_lists_custom_files_and_assignments(self) -> None:
+        self._put_custom("airhorn.wav", 300)
+        status, state = self._post("/api/sound/assign",
+                                   {"sound": "done", "file": "custom/airhorn.wav"})
+        self.assertEqual(status, 200, state)
+        lib = state["library"]
+        self.assertEqual(lib["pack"], "default")
+        row = next(item for item in lib["files"] if item["name"] == "airhorn.wav")
+        self.assertEqual(row["ms"], 300)
+        self.assertEqual(row["assigned"], ["done"])
+        self.assertEqual(lib["assign"], {"done": "custom/airhorn.wav"})
+        self.assertIn("done.wav", lib["pack_files"])
+        self.assertEqual(state["assign"], {"done": "custom/airhorn.wav"})
+        self.assertEqual(self._sound(state, "done")["file"], "airhorn.wav")
+
+    def test_sound_assign_clear_and_validation(self) -> None:
+        self._put_custom("bell.wav")
+        status, _state = self._post("/api/sound/assign", {"sound": "boot", "file": "bell.wav"})
+        self.assertEqual(status, 200)
+        self.assertEqual(self._disk()["assign"], {"boot": "custom/bell.wav"})
+        status, _state = self._post("/api/sound/assign", {"sound": "boot", "file": "boot.wav"})
+        self.assertEqual(status, 200)
+        self.assertEqual(self._disk()["assign"], {"boot": "boot.wav"})
+        status, _state = self._post("/api/sound/assign", {"sound": "boot", "file": ""})
+        self.assertEqual(status, 200)
+        self.assertNotIn("assign", self._disk())
+        self.assertEqual(self._post("/api/sound/assign", {"sound": "nope", "file": "boot.wav"})[0], 400)
+        self.assertEqual(self._post("/api/sound/assign", {"sound": "boot", "file": "../evil.wav"})[0], 400)
+        self.assertEqual(self._post("/api/sound/assign", {"sound": "boot", "file": "missing.wav"})[0], 404)
+
+    def test_sound_upload_without_a_cue_lands_in_the_library(self) -> None:
+        blob = (self.pack / "boot.wav").read_bytes()
+        status, state = self._post("/api/sound/file", {
+            "filename": "library boot.wav",
+            "data": base64.b64encode(blob).decode("ascii")})
+        self.assertEqual(status, 200, state)
+        self.assertEqual(state["added"], "library-boot.wav")
+        self.assertTrue((self.pack / "custom" / "library-boot.wav").is_file())
+        self.assertNotIn("assign", self._disk())
+        self.assertEqual([row["name"] for row in state["library"]["files"]], ["library-boot.wav"])
+
+    def test_sound_delete_moves_to_trash_and_prunes_assignments(self) -> None:
+        path = self._put_custom("gone.wav")
+        self._post("/api/sound/assign", {"sound": "done", "file": "gone.wav"})
+        status, state = self._post("/api/sound/delete", {"name": "gone.wav"})
+        self.assertEqual(status, 200, state)
+        self.assertFalse(path.exists())
+        trash = self.plugin / "trash"
+        self.assertTrue(any(entry.name.endswith("gone.wav") for entry in trash.iterdir()))
+        self.assertNotIn("assign", self._disk())
+        self.assertEqual(state["library"]["files"], [])
+        self.assertEqual(self._post("/api/sound/delete", {"name": "gone.wav"})[0], 404)
+        self.assertEqual(self._post("/api/sound/delete", {"name": "../settings.json"})[0], 400)
+
+    def test_audition_restores_the_assign_map(self) -> None:
+        self._put_custom("peek.wav")
+        self._post("/api/sound/assign", {"sound": "done", "file": "peek.wav"})
+        played: list[tuple] = []
+        with mock.patch.object(self.engine, "play",
+                               side_effect=lambda *args, **kwargs: played.append(args) or True):
+            status, body = self._post("/api/sound/audition", {"name": "peek.wav"})
+        self.assertEqual(status, 200, body)
+        self.assertTrue(body["ok"])
+        self.assertEqual(played[0][0], "__audition__")
+        self.assertEqual(self._disk().get("assign"), {"done": "custom/peek.wav"})
+        self.assertNotIn("__audition__", json.dumps(self._disk()))
+
+    def test_state_carries_the_effective_morph(self) -> None:
+        status, state = self._post("/api/settings", {"morph": {"pitch": 5, "echo": 0.4}})
+        self.assertEqual(status, 200)
+        self.assertEqual(state["morph"]["pitch"], 5)
+        self.assertEqual(state["morph"]["tape"], 1)
+        fresh = self._get("/api/state")
+        self.assertEqual(fresh["morph"]["echo"], 0.4)
+        status, state = self._post("/api/settings",
+                                   {"sound": "done", "sound_morph_params": {"pitch": -3}})
+        self.assertEqual(status, 200)
+        self.assertEqual(state["per_sound_morph"]["done"]["pitch"], -3)
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -150,9 +150,19 @@ def _pack_snapshot(ctx: "StudioContext") -> tuple[list[str], dict[str, dict]]:
             except Exception:
                 meta = {}
             cues = len(list(folder.glob("*.wav")))
+        wavs: list[str] = []
+        custom: list[str] = []
+        if folder is not None:
+            try:
+                wavs = sorted((path.name for path in folder.glob("*.wav")), key=str.lower)
+                custom = [path.name for path in _custom_wavs(folder)]
+            except OSError:
+                wavs, custom = [], []
         rows[name] = {
             "title": str(meta.get("title") or name.replace("-", " ").title()),
             "cues": cues,
+            "wavs": wavs,
+            "custom": custom,
         }
     with ctx.pack_cache_lock:
         ctx.pack_cache = {"at": time.monotonic(), "names": names, "rows": rows}
@@ -173,6 +183,77 @@ def _pack_rows(ctx: "StudioContext", state: dict) -> list[dict]:
     active = str(state.get("pack") or "default")
     names, rows = _pack_snapshot(ctx)
     return [_pack_row(name, rows.get(name), active) for name in names]
+
+
+def _layer(raw: dict) -> dict:
+    """The layer the active profile plays: the base for default, else its overlay."""
+    name = str(raw.get("active_profile") or "default")
+    profiles = raw.get("profiles") if isinstance(raw.get("profiles"), dict) else {}
+    profile = profiles.get(name)
+    return profile if name != "default" and isinstance(profile, dict) else raw
+
+
+def _pack_folder(ctx: "StudioContext") -> Path:
+    """The active pack folder (rotation-aware), or an empty path when it cannot resolve."""
+    try:
+        return Path(ctx.engine._pack_dir())
+    except Exception:
+        return Path()
+
+
+def _custom_wavs(folder: Path) -> list[Path]:
+    try:
+        return sorted((folder / "custom").glob("*.wav"), key=lambda path: path.name.lower())
+    except OSError:
+        return []
+
+
+def sound_library(ctx: "StudioContext", state: dict) -> dict:
+    """The active pack's custom WAVs, its shipped WAVs, and what every cue resolves to.
+
+    The page's My sounds view is built from this; resolving through the engine keeps
+    it honest about assignments (custom/foo.wav, a bare pack name, or a fallback).
+    """
+    folder = _pack_folder(ctx)
+    try:
+        _names, rows = _pack_snapshot(ctx)
+    except Exception:
+        rows = {}
+    meta = rows.get(folder.name) or {}
+    if meta:
+        pack_files = list(meta.get("wavs") or [])
+        custom_names = list(meta.get("custom") or [])
+    else:
+        try:
+            pack_files = sorted((path.name for path in folder.glob("*.wav")), key=str.lower)
+        except OSError:
+            pack_files = []
+        custom_names = [path.name for path in _custom_wavs(folder)]
+    files = []
+    for name in custom_names:
+        path = folder / "custom" / name
+        try:
+            size = path.stat().st_size
+        except OSError:
+            size = 0
+        files.append({"name": name, "ms": _duration(path), "bytes": size})
+    assign = state.get("assign") if isinstance(state.get("assign"), dict) else {}
+    resolved: dict[str, str] = {}
+    for stem, _label in cs.SOUNDS:
+        try:
+            resolved[stem] = ctx.engine._stem_path(stem).name
+        except Exception:
+            resolved[stem] = f"{stem}.wav"
+    for row in files:
+        row["assigned"] = sorted(stem for stem, name in resolved.items()
+                                 if name == row["name"] and assign.get(stem))
+    return {
+        "pack": folder.name if folder.name else "default",
+        "files": files,
+        "pack_files": pack_files,
+        "assign": {str(key): str(value) for key, value in assign.items() if key != "__audition__"},
+        "resolved": resolved,
+    }
 
 
 def build_state(ctx: "StudioContext") -> dict:
@@ -262,6 +343,13 @@ def build_state(ctx: "StudioContext") -> dict:
             for rule in (raw.get("auto_profiles") or []) if isinstance(rule, dict)
         ],
         "sounds": sounds,
+        "morph": cs.morph_cfg(state),
+        "per_sound_morph": {str(key): dict(value)
+                            for key, value in (state.get("per_sound_morph") or {}).items()
+                            if isinstance(value, dict)},
+        "assign": {str(key): str(value)
+                   for key, value in (state.get("assign") or {}).items() if key != "__audition__"},
+        "library": sound_library(ctx, state),
     }
 
 
@@ -324,9 +412,7 @@ def _locked(ctx: "StudioContext", fn, *args):
 def apply_settings(ctx: "StudioContext", body: dict) -> dict:
     """Apply the Phase-1/2 updates, profile-aware, and bump the engine."""
     raw = _raw_file(ctx)
-    name = str(raw.get("active_profile") or "default")
-    profiles = raw.setdefault("profiles", {})
-    target = profiles[name] if name != "default" and isinstance(profiles.get(name), dict) else raw
+    target = _layer(raw)
 
     if "volume" in body:
         target["volume"] = _clamp(body["volume"], 0.0, 1.0)
@@ -547,9 +633,9 @@ def apply_auto_rules(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
 
 
 def apply_sound_file(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
-    """Store an uploaded WAV in the active pack's custom folder and assign it."""
+    """Store an uploaded WAV in the active pack's custom folder and, when a cue is named, assign it."""
     sound = str(body.get("sound") or "")
-    if sound not in VALID_SOUNDS:
+    if sound and sound not in VALID_SOUNDS:
         return 400, {"error": "unknown sound"}
     data = body.get("data")
     if not isinstance(data, str) or not data:
@@ -583,15 +669,137 @@ def apply_sound_file(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
         import logging
         logging.getLogger("chirp.studio").warning("sound write failed: %s", exc)
         return 500, {"error": "could not write the file; see the Studio log"}
+    _invalidate_packs(ctx)
     raw = _raw_file(ctx)
-    profiles = raw.get("profiles") or {}
-    active = str(raw.get("active_profile") or "default")
-    target = profiles.get(active) if active != "default" and isinstance(profiles.get(active), dict) else raw
-    target.setdefault("assign", {})[sound] = name
-    _save(ctx, raw)
+    if sound:
+        _layer(raw).setdefault("assign", {})[sound] = name
+        _save(ctx, raw)
     state = build_state(ctx)
-    state["assigned"] = {sound: name}
+    if sound:
+        state["assigned"] = {sound: name}
+    state["added"] = name
     return 200, state
+
+
+def _sound_name(body: dict) -> str:
+    """A bare WAV file name from a request body, or "" when it is not acceptable."""
+    name = str(body.get("name") or "").strip().replace("\\", "/")
+    if name.startswith("custom/"):
+        name = name[7:]
+    if not name or "/" in name or name in (".", "..") or len(name) > 120:
+        return ""
+    return name
+
+
+def apply_sound_assign(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
+    """Point one cue at a custom or pack WAV; an empty file clears the assignment."""
+    sound = str(body.get("sound") or "")
+    if sound not in VALID_SOUNDS:
+        return 400, {"error": "unknown sound"}
+    file = str(body.get("file") or "").strip()
+    stored = ""
+    if file:
+        name = _sound_name({"name": file})
+        if not name:
+            return 400, {"error": "bad file name"}
+        folder = _pack_folder(ctx)
+        if (folder / "custom" / name).is_file():
+            stored = f"custom/{name}"
+        elif (folder / name).is_file():
+            stored = name
+        else:
+            return 404, {"error": "no such sound file"}
+    raw = _raw_file(ctx)
+    layer = _layer(raw)
+    assign = layer.get("assign") if isinstance(layer.get("assign"), dict) else {}
+    if stored:
+        assign[sound] = stored
+        layer["assign"] = assign
+    else:
+        assign.pop(sound, None)
+        if assign:
+            layer["assign"] = assign
+        else:
+            layer.pop("assign", None)
+    _save(ctx, raw)
+    return 200, build_state(ctx)
+
+
+def apply_sound_delete(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
+    """Move one custom WAV to the plugin's trash and drop assignments that named it."""
+    name = _sound_name(body)
+    if not name:
+        return 400, {"error": "bad file name"}
+    folder = _pack_folder(ctx)
+    source = folder / "custom" / name
+    if not source.is_file():
+        return 404, {"error": "no such custom sound"}
+    try:
+        import chirp as engine_mod
+        trash = Path(engine_mod.PLUGIN_DIR) / "trash"
+    except Exception:
+        trash = folder / "custom" / ".trash"
+    try:
+        trash.mkdir(parents=True, exist_ok=True)
+        target = trash / f"{time.strftime('%Y%m%d-%H%M%S')}_{name}"
+        shutil.move(str(source), str(target))
+        _invalidate_packs(ctx)
+    except OSError as exc:
+        import logging
+        logging.getLogger("chirp.studio").warning("sound delete failed: %s", exc)
+        return 500, {"error": "could not remove the file; see the Studio log"}
+    raw = _raw_file(ctx)
+    layer = _layer(raw)
+    assign = layer.get("assign")
+    if isinstance(assign, dict):
+        for cue in [key for key, value in assign.items()
+                    if str(value) in (name, f"custom/{name}")]:
+            assign.pop(cue, None)
+        if assign:
+            layer["assign"] = assign
+        else:
+            layer.pop("assign", None)
+        _save(ctx, raw)
+    state = build_state(ctx)
+    state["deleted"] = name
+    return 200, state
+
+
+def audition_sound(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
+    """Play one custom WAV through the engine without leaving a setting behind.
+
+    The engine resolves an audition through the assign map, so the map is set,
+    the cue played synchronously, then restored under the same settings lock.
+    """
+    name = _sound_name(body)
+    if not name:
+        return 400, {"error": "bad file name"}
+    if not (_pack_folder(ctx) / "custom" / name).is_file():
+        return 404, {"error": "no such custom sound"}
+    with cs.locked(ctx.settings_path):
+        raw = _raw_file(ctx)
+        layer = _layer(raw)
+        assign = layer.get("assign") if isinstance(layer.get("assign"), dict) else {}
+        previous = assign.get("__audition__")
+        assign["__audition__"] = f"custom/{name}"
+        layer["assign"] = assign
+        _save(ctx, raw)
+        try:
+            ok = bool(ctx.engine.play("__audition__", force=True, event="studio_audition"))
+        finally:
+            raw = _raw_file(ctx)
+            layer = _layer(raw)
+            assign = layer.get("assign") if isinstance(layer.get("assign"), dict) else {}
+            if previous is None:
+                assign.pop("__audition__", None)
+            else:
+                assign["__audition__"] = previous
+            if assign:
+                layer["assign"] = assign
+            else:
+                layer.pop("assign", None)
+            _save(ctx, raw)
+    return 200, {"ok": ok}
 
 
 def delete_pack(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
@@ -885,6 +1093,18 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if parsed.path == "/api/sound/file":
             code, payload = self._run(_locked, self.ctx, lambda: apply_sound_file(self.ctx, body))
+            self._send(code, payload)
+            return
+        if parsed.path == "/api/sound/assign":
+            code, payload = self._run(_locked, self.ctx, lambda: apply_sound_assign(self.ctx, body))
+            self._send(code, payload)
+            return
+        if parsed.path == "/api/sound/delete":
+            code, payload = self._run(_locked, self.ctx, lambda: apply_sound_delete(self.ctx, body))
+            self._send(code, payload)
+            return
+        if parsed.path == "/api/sound/audition":
+            code, payload = self._run(audition_sound, self.ctx, body)
             self._send(code, payload)
             return
         if parsed.path == "/api/play":
