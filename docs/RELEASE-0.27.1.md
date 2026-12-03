@@ -33,7 +33,7 @@ still silent, `/chirp status` names the one you are on and `hermes chirp doctor`
 click range on short windows; the sidebar now scrolls instead of disappearing. Both were real layout
 bugs, not cosmetic ones.
 
-**Tests.** The gate now runs 75 tests (one skipped when numpy is absent), both panel smokes, plugin
+**Tests.** The gate now runs 86 tests (one skipped when numpy is absent), both panel smokes, plugin
 validation and the doctor. `python tools/gate.py` is still the one command.
 
 ## Install (from source — no binary yet)
@@ -54,12 +54,13 @@ hermes chirp play boot
 hermes chirp studio
 ```
 
-Requirements: Hermes with plugin support; Windows for playback (`winsound`). Python 3.11 for the
-panel venv. No network calls except the pack index and pack downloads.
+Requirements: Hermes with plugin support. Playback uses `winsound` on Windows, `paplay`/`pw-play`/`aplay`
+(PulseAudio, PipeWire, ALSA) on Linux, and `afplay` on macOS. Python 3.11 for the panel venv. No network calls except the pack index and pack downloads.
 
 ## Honest limits
 
-- Playback is Windows-only (winsound). The panel and CLI work anywhere Python does.
+- Playback needs an audio backend: winsound on Windows, a PulseAudio/PipeWire/ALSA player on Linux,
+  afplay on macOS. The doctor names the backend it found, or the packages to install.
 - The default pack library URL points at the `packs-v1` GitHub release on `ModdySwag/hermes-chirp`;
   a local `file://` index works if you would rather keep the packs on disk.
 - The thinking tick is opt-in and plays only when that group is enabled.
@@ -68,7 +69,7 @@ panel venv. No network calls except the pack index and pack downloads.
 
 ## Verified for this build
 
-- `python tools/gate.py` — 75 tests, both smokes, validate, doctor.
+- `python tools/gate.py` — 86 tests, both smokes, validate, doctor.
 - Studio proven in a real browser: volume, mute, per-cue toggles and levels, preview, profiles
   (duplicate/use/delete), auto rules, settings, a file:// library with two installs, rotation, WAV
   replace, and pack delete.

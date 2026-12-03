@@ -50,7 +50,7 @@ Keep Tk as the tray/fallback surface either way; never make the web surface mand
 
 ## Constraints to respect
 
-- Windows-only plugin; stdlib-first; no Electron/WebView dependency.
+- Stdlib-first; no Electron/WebView dependency. Playback: winsound (Windows), paplay/pw-play/aplay (Linux), afplay (macOS).
 - One settings.json, profile overlay rules unchanged; engine stays the only player.
 - Bind 127.0.0.1 only; random token in the URL; no settings/secrets in HTML.
 - The prototype uses inline stroke icons; `C:\Program Files\Iconset` is a packaged Electron app,

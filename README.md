@@ -38,7 +38,7 @@ Enable it once:
 
 ```bash
 hermes plugins enable chirp
-hermes chirp doctor          # winsound, pack, every expected WAV, config
+hermes chirp doctor          # audio backend, pack, every expected WAV, config
 hermes chirp test            # play the whole pack with labels
 hermes chirp play model      # play one sound
 ```
@@ -211,7 +211,8 @@ The 16 WAVs under `sounds/default/` were rendered with [earshot](https://github.
 
 ## How it works (the short version)
 
-- One daemon thread and a bounded queue; `winsound.PlaySound(SND_MEMORY)` plays from RAM, so no file I/O per event.
+- One daemon thread and a bounded queue; Windows plays from RAM via `winsound.PlaySound(SND_MEMORY)`, Linux and
+  macOS hand one temp WAV to `paplay`/`pw-play`/`aplay`/`afplay`.
 - Samples are scaled for volume once and cached per (sound, volume).
 - A global `min_gap_ms` floor plus a 220 ms per-sound floor stop tool loops from machine-gunning.
 - Every hook is wrapped: a raising or slow sound can never fail a turn.

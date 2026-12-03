@@ -356,7 +356,7 @@
       <p class="promise">A chime when Hermes starts, a tick when a prompt leaves, a click for every tool, a sting when the turn lands, a buzz on failure, and a warp chirp when the model changes.</p>
       <ul class="chips" aria-label="At a glance">
         <li class="chip"><strong>16</strong> cues</li>
-        <li class="chip">Windows</li>
+        <li class="chip">Windows · Linux · macOS</li>
         <li class="chip">MIT</li>
         <li class="chip">local only</li>
         <li class="chip chip-version">v0.27.1</li>
@@ -446,7 +446,7 @@ Copy-Item sounds, app -Destination $plugin -Recurse</code></pre>
 hermes chirp play boot</code></pre>
         </div>
         <div class="prose">
-          <p><code>doctor</code> checks <code>winsound</code>, the pack directory, all sixteen expected WAVs, the panel palette's WCAG pairs, the live config and the <code>HERMES_CHIRP</code> kill switch. <code>play boot</code> forces one cue through the same path the hooks use; it ignores mute, surfaces and quiet hours, so it is the cleanest test of the audio chain.</p>
+          <p><code>doctor</code> checks the audio backend, the pack directory, all sixteen expected WAVs, the panel palette's WCAG pairs, the live config and the <code>HERMES_CHIRP</code> kill switch. <code>play boot</code> forces one cue through the same path the hooks use; it ignores mute, surfaces and quiet hours, so it is the cleanest test of the audio chain.</p>
           <p>A healthy doctor ends with <code>All good.</code> A missing cue is reported by name. A custom pack can be partial and still play because a missing cue falls back to <code>tool_generic.wav</code>, but the doctor will still call the gap a problem.</p>
         </div>
 
@@ -521,7 +521,7 @@ hermes chirp studio --port 8792 --no-open</code></pre>
               <tr><td><code>list</code></td><td><code>hermes chirp list</code></td><td>Read-only. Prints the playing pack, its sound names and a fixed event map.</td></tr>
               <tr><td><code>play &lt;name&gt;</code></td><td><code>hermes chirp play boot</code></td><td>Read-only. Force-plays one cue by stem; bypasses enabled, surfaces, per-cue mute, quiet hours and gaps. Prints <code>played</code> or <code>could not play</code>.</td></tr>
               <tr><td><code>test [name]</code></td><td><code>hermes chirp test done</code></td><td>Read-only. Plays every cue in the pack (or one named cue) with its duration, then <code>done.</code></td></tr>
-              <tr><td><code>doctor [--contrast]</code></td><td><code>hermes chirp doctor --contrast</code></td><td>Read-only. Checks winsound, pack dir, the sixteen expected stems, palette contrast, config and kill switch. <code>--contrast</code> prints the full WCAG table.</td></tr>
+              <tr><td><code>doctor [--contrast]</code></td><td><code>hermes chirp doctor --contrast</code></td><td>Read-only. Checks the audio backend, pack dir, the sixteen expected stems, palette contrast, config and kill switch. <code>--contrast</code> prints the full WCAG table.</td></tr>
               <tr><td><code>volume [0-1]</code></td><td><code>hermes chirp volume 0.4</code></td><td>Writes <code>volume</code>. No value prints the current level; a value is clamped to 0–1 and plays <code>prompt</code> as confirmation.</td></tr>
               <tr><td><code>ui</code></td><td><code>hermes chirp ui</code></td><td>No settings. Opens the Tk panel, or the tray if <code>app\.venv</code> exists.</td></tr>
               <tr><td><code>studio [--port] [--no-open]</code></td><td><code>hermes chirp studio --port 8792 --no-open</code></td><td>No settings until a page writes. Serves the local Studio; blocks until Ctrl+C.</td></tr>
@@ -1069,7 +1069,7 @@ hermes chirp diagnostics --zip C:\temp\chirp.zip</code></pre>
 
         <h3>Player and cache</h3>
         <div class="prose">
-          <p>One daemon thread named <code>chirp-player</code>, one <code>queue.Queue(maxsize=8)</code>. <code>submit</code> uses <code>put_nowait</code>; a full queue drops the cue instead of growing. The thread calls <code>winsound.PlaySound(buf, SND_MEMORY | SND_NODEFAULT)</code> and falls back to a temp <code>.wav</code> with <code>SND_FILENAME</code> if memory playback fails. On the next <code>play()</code>, a dead thread is replaced.</p>
+          <p>One daemon thread named <code>chirp-player</code>, one <code>queue.Queue(maxsize=8)</code>. <code>submit</code> uses <code>put_nowait</code>; a full queue drops the cue instead of growing. On Windows the thread calls <code>winsound.PlaySound(buf, SND_MEMORY | SND_NODEFAULT)</code> and falls back to a temp <code>.wav</code> with <code>SND_FILENAME</code>; on Linux and macOS it writes the temp WAV and runs <code>paplay</code>, <code>pw-play</code>, <code>aplay</code> or <code>afplay</code>. On the next <code>play()</code>, a dead thread is replaced.</p>
           <ul>
             <li>The cache key is the resolved file path, volume rounded to two decimals (stored ×100), <code>trim_ms</code>, the seven-field morph tuple, the humanise pitch offset, and the file's <code>mtime_ns</code> plus size.</li>
             <li>The bound is 128 entries; the oldest insertion is evicted. The cache is cleared whenever the effective settings object changes.</li>
@@ -1092,7 +1092,7 @@ python -m unittest discover -s tests
 py -3.11 -m ruff check __init__.py chirp.py chirp_dsp.py app tests tools --select F</code></pre>
         </div>
         <div class="prose">
-          <p><code>tools/gate.py</code> runs <code>unittest discover -s tests</code>, both Tk smokes, and — when <code>hermes</code> is on PATH — <code>hermes plugins validate .</code> and <code>hermes chirp doctor --contrast</code>. It runs every gate, counts failures, and exits non-zero if any fail. CI (<code>.github/workflows/gate.yml</code>) runs the unit tests and both smokes on Ubuntu with xvfb; it does not run the Windows-only doctor.</p>
+          <p><code>tools/gate.py</code> runs <code>unittest discover -s tests</code>, both Tk smokes, and — when <code>hermes</code> is on PATH — <code>hermes plugins validate .</code> and <code>hermes chirp doctor --contrast</code>. It runs every gate, counts failures, and exits non-zero if any fail. CI (<code>.github/workflows/gate.yml</code>) runs the unit tests and both smokes on Ubuntu with xvfb; it does not run the doctor (the runner has no audio device).</p>
           <p>The static check used on this tree is the pyflakes floor. The broader ruff rules are dominated by deliberate blind excepts: a sound layer must never raise.</p>
         </div>
       </section>
