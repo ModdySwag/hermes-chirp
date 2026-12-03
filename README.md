@@ -26,6 +26,15 @@ chirp is an observer-only plugin: it listens to Hermes lifecycle hooks and plays
 
 Surfaces default to `cli`, `tui` and `desktop`. Bots (Telegram, Discord, …) stay silent unless you add their platform name. `pre_tool_call` carries no platform, so chirp resolves it from the session that produced the call, and stays silent for a session it has not seen.
 
+## Requirements
+
+- Hermes 0.23 or newer.
+- Python 3.11 or newer, with Tk, for the panel and tray. Hermes and Pillow 13 both require at least 3.11.
+- `uv`, used by `app/install_ui.ps1` to build the panel and tray venv.
+- The installer puts `pystray`, `pillow`, `tkinterdnd2` and `numpy` in `app/.venv`. `numpy` is an optional fast path for sample scaling; playback works without it.
+- Playback: `winsound` on Windows; `paplay`, `pw-play`, `aplay` or `ffplay` on Linux; `afplay` on macOS.
+- On Linux the panel also needs `python3-tk` and a pystray backend (XOrg or GTK).
+
 ## Quick start
 
 The plugin lives in the profile's plugins directory:
@@ -55,7 +64,7 @@ In a session:
 
 `hermes chirp volume 0.4` works from the shell too, and `hermes chirp list` prints the pack and the event map.
 
-Everything the panel can manage is also on the CLI:
+The common operations are also on the CLI:
 
 ```bash
 hermes chirp profile list | use <name> | save <name> | delete <name> | duplicate <src> <dst> | rename <old> <new>
@@ -94,6 +103,14 @@ That deletes the plugin folder, and with it chirp's own settings, logs and any W
 Sound packs installed from the library live in `<HERMES_HOME>/chirp-packs/` and are left alone; delete that
 folder as well if you want them gone.
 
+If you installed the tray, quit it from its menu, then remove its autostart value and the Start Menu
+shortcut. `hermes plugins remove` leaves both behind:
+
+```powershell
+Remove-ItemProperty -Path 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Run' -Name ChirpTray -ErrorAction SilentlyContinue
+Remove-Item (Join-Path ([Environment]::GetFolderPath('Programs')) 'chirp.lnk') -ErrorAction SilentlyContinue
+```
+
 ## Control panel and tray
 
 `hermes chirp ui` opens the panel (or the tray, once its venv exists). The panel is a dark Tk window with every knob in one place:
@@ -117,7 +134,8 @@ The tray icon (right-click) is the everyday control surface. It carries: a live 
 powershell -ExecutionPolicy Bypass -File <plugin>\app\install_ui.ps1
 ```
 
-That creates `<plugin>\app\.venv` with pystray+pillow, writes `HKCU\...\Run\ChirpTray`, and starts it hidden. `-NoAutostart` or `-NoStart` skip either half.
+That creates `<plugin>\app\.venv` with `uv` (Python 3.11), installs `pystray`, `pillow`, `tkinterdnd2` and
+`numpy`, writes `HKCU\...\Run\ChirpTray`, and starts it hidden. `-NoAutostart` or `-NoStart` skip either half.
 
 Settings file: `<plugin>\settings.json`. Shape:
 
@@ -138,7 +156,7 @@ Settings file: `<plugin>\settings.json`. Shape:
 
 **Profiles** snapshot everything (levels, morph, assignments, quiet hours, surface volumes) under a name. The header dropdown loads one; SAVE AS… creates one; DELETE removes it. Profiles are **overlays**: the default layer underneath is never overwritten, and edits made while a profile is active save into that profile. **Auto profiles** switch by the clock: add a rule like `22:00 → 07:00 = night`, and that profile applies without touching anything (windows wrap past midnight, first match wins). Export/Import move a whole setup as JSON.
 
-**Morpher** — six effects, applied when the sound is loaded (so playback stays instant): PITCH (±12 semitones), TAPE (0.5×–2× speed/pitch), CRUSH (16→3 bits), ECHO, WOBBLE, HUMANISE (random pitch in cents so repeats never sound identical), plus REVERSE. RANDOMIZE rolls a new character; RESET MORPH clears it. Per-sound overrides sit on the right of the MORPH tab — pick a sound, dial it in, CLEAR OVERRIDE to fall back to global. SAVE AS NEW SOUND… writes the morphed result into the pack and assigns it to that event.
+**Morpher** — PITCH (±12 semitones), TAPE (0.5×–2× speed/pitch), CRUSH (16→3 bits), ECHO, WOBBLE and REVERSE are applied when the sound is loaded, so playback stays instant. HUMANISE picks a fresh random pitch offset in cents at each play, so repeats never sound identical. RANDOMIZE rolls a new character; RESET MORPH clears it. Per-sound overrides sit on the right of the MORPH tab — pick a sound, dial it in, CLEAR OVERRIDE to fall back to global. SAVE AS NEW SOUND… writes the morphed result into the pack and assigns it to that event.
 
 **Library** — ADD WAV… copies a file into the pack's `custom/` folder, AUDITION plays it, DELETE removes it. ASSIGN TO EVENT swaps any event's sound for a custom or pack file; CLEAR restores the default.
 
@@ -159,9 +177,6 @@ Settings live in `<plugin>\settings.json` (edit them with `hermes chirp config .
 | `enabled` | `true` | master switch |
 | `volume` | `0.6` | applied to the samples in memory |
 | `surfaces` | `[cli, tui, desktop]` | platforms that get sound |
-
-Sound plays on the machine running the gateway. A Desktop app pointed at a remote gateway
-plays there, not on the laptop in front of you.
 | `pack` | `default` | folder under `sounds/`, or under `$HERMES_HOME/chirp-packs/` |
 | `pack_index_url` | `""` | pack library index for GET MORE PACKS; empty uses the GitHub `packs-v1` release index |
 | `session_sounds` | `true` | boot chime |
@@ -170,8 +185,11 @@ plays there, not on the laptop in front of you.
 | `model_sounds` | `true` | model-change warp |
 | `ui_sounds` | `true` | approvals, subagents, compaction |
 | `think_sounds` | `false` | opt-in tick when a reply starts streaming |
-| `pack_rotation` | `{}` | `{enabled, packs}` — rotate sound sets per session |
+| `pack_rotation` | `{enabled: false, packs: []}` | `{enabled, packs}` — rotate sound sets per session |
 | `min_gap_ms` | `90` | global floor between sounds |
+
+Sound plays on the machine running the gateway. A Desktop app pointed at a remote gateway plays there,
+not on the laptop in front of you.
 
 Hard kill switch: `HERMES_CHIRP=0` in the environment.
 
@@ -211,12 +229,20 @@ The 16 WAVs under `sounds/default/` were rendered with [earshot](https://github.
 
 ## How it works (the short version)
 
-- One daemon thread and a bounded queue; Windows plays from RAM via `winsound.PlaySound(SND_MEMORY)`, Linux and
-  macOS hand one temp WAV to `paplay`/`pw-play`/`aplay`/`afplay`.
-- Samples are scaled for volume once and cached per (sound, volume).
+- One daemon thread and a bounded queue; Windows plays from RAM via `winsound.PlaySound(SND_MEMORY)`,
+  Linux runs `paplay`/`pw-play`/`aplay`/`ffplay`, and macOS runs `afplay`, each on one temp WAV.
+- Decoded PCM frames are cached per sound — at most 32 entries, least-recently-used first. Volume is applied
+  on each play, and a settings change does not clear the cache.
 - A global `min_gap_ms` floor plus a 220 ms per-sound floor stop tool loops from machine-gunning.
 - Every hook is wrapped: a raising or slow sound can never fail a turn.
 
-**Privacy & safety:** everything is local. No network calls, no telemetry, no audio capture — the plugin only reads its own WAV files and writes an optional trace log when you ask it to.
+**Privacy & safety:** local by default. The plugin reads its own WAV files and writes an optional trace log
+when you ask it to. It has no telemetry and captures no audio. The one network path is the pack library:
+opening it or installing a pack fetches the `packs.json` index and the pack zips over HTTP(S), by design.
+
+## Licence
+
+MIT — see [`LICENSE`](LICENSE). Third-party packages, fonts and the sound packs' provenance are listed in
+[`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
 
 Cheers Moddy !

@@ -432,7 +432,7 @@ Copy-Item sounds, app -Destination $plugin -Recurse</code></pre>
 
         <h3>3. Install the panel and tray</h3>
         <div class="prose">
-          <p>The panel and tray have their own venv. The installer uses <code>uv</code>, creates <code>app\.venv</code>, installs <code>pystray</code>, <code>pillow</code> and <code>tkinterdnd2</code>, registers <code>HKCU\...\Run\ChirpTray</code>, and starts the tray hidden. <code>-NoAutostart</code> and <code>-NoStart</code> skip either half.</p>
+          <p>The panel and tray have their own venv. The installer uses <code>uv</code>, creates <code>app\.venv</code> with Python 3.11, installs <code>pystray</code>, <code>pillow</code>, <code>tkinterdnd2</code> and <code>numpy</code>, registers <code>HKCU\...\Run\ChirpTray</code>, and starts the tray hidden. <code>-NoAutostart</code> and <code>-NoStart</code> skip either half. On Linux the panel also needs <code>python3-tk</code> and a pystray backend (XOrg or GTK).</p>
 
           <h3>The tray menu</h3>
           <p>Right-click the bird; it is the everyday surface, and the panel is one click away for deep configuration. Top level: a live status line, Sounds enabled, Profile, Sound set, Volume, Test sound, Silence, Alerts, Sound types, Surfaces, Advanced, Control panel and Quit.</p>
@@ -563,7 +563,7 @@ hermes chirp studio --port 8792 --no-open</code></pre>
               <tr><td><code>profile list</code></td><td><code>hermes chirp profile list</code></td><td>Read-only. <code>default</code> plus saved profiles, with <code>*</code> on the effective one.</td></tr>
               <tr><td><code>profile use &lt;name&gt;</code></td><td><code>hermes chirp profile use night</code></td><td>Sets <code>active_profile</code>. Does not copy values into the base.</td></tr>
               <tr><td><code>profile save &lt;name&gt;</code></td><td><code>hermes chirp profile save desk</code></td><td>Snapshots the effective values of the eighteen <code>PROFILE_KEYS</code> under <code>&lt;name&gt;</code> and makes it active.</td></tr>
-              <tr><td><code>profile delete &lt;name&gt;</code></td><td><code>hermes chirp profile delete desk</code></td><td>Removes a saved profile; if it was active, <code>active_profile</code> returns to <code>default</code>. The CLI does not remove auto rules that name it; the Studio does.</td></tr>
+              <tr><td><code>profile delete &lt;name&gt;</code></td><td><code>hermes chirp profile delete desk</code></td><td>Removes a saved profile; if it was active, <code>active_profile</code> returns to <code>default</code>. Auto rules that name it are removed too, same as the Studio.</td></tr>
               <tr><td><code>profile duplicate &lt;src&gt; &lt;dst&gt;</code></td><td><code>hermes chirp profile duplicate night late</code></td><td>Deep-copies a saved profile to a new name; the active profile is unchanged.</td></tr>
               <tr><td><code>profile rename &lt;old&gt; &lt;new&gt;</code></td><td><code>hermes chirp profile rename late night-owl</code></td><td>Renames a saved profile and updates <code>active_profile</code> and any auto rules that named it.</td></tr>
               <tr><td><code>preset list</code></td><td><code>hermes chirp preset list</code></td><td>Read-only. Prints the built-in preset names.</td></tr>
@@ -737,7 +737,7 @@ on_stream_start  on_stream_end</code></pre>
         <div class="prose">
           <p>A profile is an overlay, not a copy. The base layer is always underneath; <code>default</code> means "use the base".</p>
           <p><code>profiles</code> is a dictionary of named objects. A profile saved by the CLI or Studio carries all eighteen <code>PROFILE_KEYS</code>; a hand-written partial object is also valid, because the engine does <code>merged.update(profile)</code> on read. Missing keys fall through to the base.</p>
-          <p>Using a profile sets <code>active_profile</code> and nothing else. Editing while it is active writes profile-scoped keys into that profile; the base stays untouched. <code>profile save</code> snapshots the effective values under a new name and makes it active. <code>profile delete</code> returns to <code>default</code> if the deleted profile was active; the CLI leaves auto rules that name it in place, while the Studio removes them.</p>
+          <p>Using a profile sets <code>active_profile</code> and nothing else. Editing while it is active writes profile-scoped keys into that profile; the base stays untouched. <code>profile save</code> snapshots the effective values under a new name and makes it active. <code>profile delete</code> returns to <code>default</code> if the deleted profile was active, and removes auto rules that name it — same as the Studio.</p>
           <p>Presets are built-in profiles: <code>focus</code>, <code>morning</code>, <code>day</code>, <code>evening</code>, <code>night</code>, <code>late-night</code>, <code>gaming</code>, <code>cinema</code>, <code>retro</code>, <code>lofi</code>, <code>robot</code>, <code>chipmunk</code>, <code>deep</code>, <code>presentation</code>, <code>quiet-tools</code>, <code>everything</code>, <code>max-fun</code>. <code>preset install &lt;name&gt;</code> expands one from <code>DEFAULTS</code> and saves the full snapshot.</p>
         </div>
 
@@ -968,7 +968,7 @@ on_stream_start  on_stream_end</code></pre>
           <table>
             <thead><tr><th scope="col">Path</th><th scope="col">What it is</th></tr></thead>
             <tbody>
-              <tr><td><code>plugin.yaml</code></td><td>Manifest: version, Windows gate, the thirty hooks, and the config schema.</td></tr>
+              <tr><td><code>plugin.yaml</code></td><td>Manifest: version, the thirty hooks, the config schema and the platform list.</td></tr>
               <tr><td><code>__init__.py</code></td><td>Registration, the <code>hermes chirp</code> CLI, the <code>/chirp</code> slash handler.</td></tr>
               <tr><td><code>chirp.py</code></td><td>Engine, player thread, hooks, rotation, memory bounds.</td></tr>
               <tr><td><code>chirp_dsp.py</code></td><td>Pure-stdlib morpher.</td></tr>
@@ -1081,10 +1081,10 @@ hermes chirp diagnostics --zip C:\temp\chirp.zip</code></pre>
 
         <h3>Player and cache</h3>
         <div class="prose">
-          <p>One daemon thread named <code>chirp-player</code>, one <code>queue.Queue(maxsize=8)</code>. <code>submit</code> uses <code>put_nowait</code>; a full queue drops the cue instead of growing. On Windows the thread calls <code>winsound.PlaySound(buf, SND_MEMORY | SND_NODEFAULT)</code> and falls back to a temp <code>.wav</code> with <code>SND_FILENAME</code>; on Linux and macOS it writes the temp WAV and runs <code>paplay</code>, <code>pw-play</code>, <code>aplay</code> or <code>afplay</code>. On the next <code>play()</code>, a dead thread is replaced.</p>
+          <p>One daemon thread named <code>chirp-player</code>, one <code>queue.Queue(maxsize=8)</code>. <code>submit</code> uses <code>put_nowait</code>; a full queue drops the cue instead of growing. On Windows the thread calls <code>winsound.PlaySound(buf, SND_MEMORY | SND_NODEFAULT)</code> and falls back to a temp <code>.wav</code> with <code>SND_FILENAME</code>; on Linux it writes the temp WAV and runs <code>paplay</code>, <code>pw-play</code>, <code>aplay</code> or <code>ffplay</code>; on macOS it runs <code>afplay</code>. On the next <code>play()</code>, a dead thread is replaced.</p>
           <ul>
-            <li>The cache key is the resolved file path, volume rounded to two decimals (stored ×100), <code>trim_ms</code>, the seven-field morph tuple, the humanise pitch offset, and the file's <code>mtime_ns</code> plus size.</li>
-            <li>The bound is 128 entries; the oldest insertion is evicted. The cache is cleared whenever the effective settings object changes.</li>
+            <li>The cache key is the resolved file path, <code>trim_ms</code>, the seven-field morph tuple, the play-time pitch offset, and the file's <code>mtime_ns</code> plus size. Volume is not in the key.</li>
+            <li>The bound is 32 decoded-PCM entries, evicted least-recently-used. Volume is applied per play, and a settings change does not clear the cache; an entry is re-read after a minute, so a same-stamp replace heals.</li>
             <li>Session maps (<code>_models</code>, <code>_sessions</code>) are capped at 512 entries with <code>_remember</code>.</li>
             <li>Settings and effective views are re-read at most once a second.</li>
           </ul>
@@ -1111,7 +1111,7 @@ py -3.11 -m ruff check __init__.py chirp.py chirp_dsp.py app tests tools --selec
 
       <footer class="foot">
         <p><b>chirp 0.28.0</b> · MIT · Windows · Linux · macOS · observer-only</p>
-        <p>One HTML file. The only assets it loads are the four screenshots beside it.</p>
+        <p>One HTML file. It loads the four screenshots beside it, plus the site's <code>/site-chrome.css</code> and <code>/site-chrome.js</code> when served from moddys.net.</p>
       </footer>
     </div>
   </main>

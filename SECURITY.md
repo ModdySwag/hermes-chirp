@@ -7,9 +7,9 @@ machine. It has no server, no account and no telemetry.
 
 Only two things, and only when you ask for them:
 
-- **The pack index and pack zips**, fetched when you open the sound-set library or run
-  `hermes chirp pack install`. The default index is this repository's `packs-v1` release; your own
-  `file://` or `http(s)://` index works too.
+- **The pack index and pack zips**, fetched when you open the sound-set library or install a pack from
+  the panel or Studio. The default index is this repository's `packs-v1` release; your own `file://` or
+  `http(s)://` index works too.
 - **Nothing else.** No usage data, no crash reports, no update check.
 
 The Studio (`hermes chirp studio`) binds `127.0.0.1` only and refuses any request without the token

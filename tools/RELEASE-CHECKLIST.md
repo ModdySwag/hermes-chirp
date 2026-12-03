@@ -1,4 +1,4 @@
-# chirp release checklist — 0.27.1
+# chirp release checklist — 0.28.0
 
 The publish order for a public build. Run it top to bottom and keep the outputs; every number it
 asks for goes into the release body.
@@ -7,7 +7,7 @@ asks for goes into the release body.
 
 - [ ] The owner has run the local Studio and the panel and said go.
 - [ ] `git status` is clean except for the release files being added.
-- [ ] The version is final: `plugin.yaml` `version: 0.27.1` (About and diagnostics read it).
+- [ ] The version is final: `plugin.yaml` `version: 0.28.0` (About and diagnostics read it).
 - [ ] `docs/screenshots/` holds current stills (`studio-sounds`, `studio-profiles`, `studio-settings`,
       `studio-packs`). Re-shoot if the UI changed.
 
@@ -19,7 +19,8 @@ app\.venv\Scripts\python.exe tools\gate.py
 py -3.11 -m ruff check __init__.py chirp.py chirp_dsp.py app tests tools --select F
 ```
 
-Pass: `PASS: all gates`; 97 tests attempted, 1 skipped when numpy is absent; ruff clean.
+Pass: `PASS: all gates`; 160 tests run, 0 skips with numpy 2.4.6 (one numpy-conditional test skips
+when numpy is absent); ruff clean.
 
 ## 2 · Secret and PII scrub
 
@@ -35,40 +36,57 @@ they carry the author's local paths.
 
 ## 3 · Artifacts
 
-```powershell
-# 32 pack zips + index. Only re-run if a pack folder changed: the zips are byte-stable, and this
-# command rewrites packs.json with the hashes it just produced.
-python tools\make-pack-index.py
+Do not rebuild the pack zips for a plugin release. `packs/packs.json` is the contract the installed
+panel verifies, and the `packs-v1` release is already published. Verify every zip against the index:
 
-# No custom source asset. The repo is the source, and GitHub generates the tag's own archive;
-# publishing a second ~43 MB zip duplicates 32 pack source folders (~38 MB of WAVs) for nobody.
-# The packs release below carries the downloadable packs.
+```powershell
+$idx = Get-Content packs\packs.json -Raw | ConvertFrom-Json
+foreach ($p in $idx.packs) {
+    $zip = Join-Path 'packs' $p.zip
+    $hash = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+    if ($hash -ne $p.sha256 -or (Get-Item $zip).Length -ne $p.bytes) {
+        Write-Error "MISMATCH: $($p.id)"
+    } else {
+        "ok: $($p.id)"
+    }
+}
 ```
 
-Record size + sha256 for every file that will be published:
+Pass: 32 `ok` lines and no mismatch. The index lists 32 packs; `packs-v1` carries those 32 zips plus
+`packs.json` — 33 assets. If a pack folder changed, cut a new packs tag; do not rewrite `packs-v1`
+and do not run `tools/make-pack-index.py` during a plugin release.
+
+No separate source zip: the repo is the source, and GitHub generates the tag's archive; a second
+~43 MB zip would duplicate the 32 pack source folders for nobody.
+
+Record the index size and sha256 for the release body:
 
 ```powershell
 Get-FileHash packs\packs.json -Algorithm SHA256
+(Get-Item packs\packs.json).Length
 Get-ChildItem packs\*.zip | Measure-Object Length -Sum
 ```
 
 ## 4 · GitHub (owner's word only)
 
 ```powershell
-gh repo view ModdySwag/hermes-chirp   # 404 = the name is free
-gh repo create ModdySwag/hermes-chirp --public --source . --push
+gh repo view ModdySwag/hermes-chirp || gh repo create ModdySwag/hermes-chirp --public --source . --push
 gh repo edit ModdySwag/hermes-chirp --homepage https://moddys.net/chirp/ --description "A sound layer for Hermes" --add-topic hermes --add-topic audio --add-topic plugin
 
-# the pack release the index points at (DEFAULT_INDEX_URL and packs.json base_url both say packs-v1)
-gh release create packs-v1 packs\*.zip packs\packs.json --title "chirp sound packs v1" --notes-file tools\RELEASE-PACKS.md
+# packs-v1 already exists. Leave it alone; only check that its assets match the index.
+gh release view packs-v1 --json assets --jq '.assets[].name'
+
+# first publication only, if packs-v1 is genuinely absent:
+# gh release create packs-v1 packs\*.zip packs\packs.json --title "chirp sound packs v1" --notes-file tools\RELEASE-PACKS.md
 
 # the plugin release itself — tag and notes only; GitHub attaches the source archive
-gh release create v0.27.1 --title "chirp 0.27.1" --notes-file docs\RELEASE-0.27.1.md
+gh release create v0.28.0 --title "chirp 0.28.0" --notes-file docs\RELEASE-0.28.0.md
 ```
 
-Pass: `gh release view packs-v1 --json assets` lists 33 assets (32 zips + `packs.json`);
-`gh release view v0.27.1` shows the release and tag `v0.27.1` exists (no assets by design — the tag archive is the source);
-both URLs in `packs.json` resolve.
+Pass: `gh release view packs-v1 --json assets` lists 33 assets (32 zips + `packs.json`), and every
+asset name matches the index; the local zips verified in step 3 carry the declared hashes.
+`gh release view v0.28.0` shows the release and tag `v0.28.0` exists (no assets by design — the tag
+archive is the source); both URLs in `packs.json` resolve.
 
 ## 5 · Prove the release
 
@@ -94,7 +112,8 @@ the guide is in this repo at `docs/guide/index.html`.
 
 ## 7 · Announce
 
-- [ ] Release body carries the asset table with `sha256:` values (from `gh api ... --jq '.assets[]'`).
+- [ ] The `packs-v1` release body carries the asset table with `sha256:` values (from
+      `gh api ... --jq '.assets[]'`); the `v0.28.0` body says the tag archive is the source.
 - [ ] README's install block points at the release and the guide.
 - [ ] No binary yet: the page says "install from source" and "release pending" — keep that honest
       until a signed build exists.
