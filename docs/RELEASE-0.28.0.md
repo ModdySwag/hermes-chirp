@@ -48,4 +48,4 @@ with the bird icon instead of **Python**: the installer registers a Start Menu
 shortcut carrying `AppUserModelID=Moddy.Chirp`, and the tray sets the same ID
 at startup.
 
-Tests: 160 run, 0 skips with numpy 2.4.6; one numpy-conditional test skips when numpy is absent. Gate PASS.
+Tests: 172 run, 0 skips with numpy 2.4.6; one numpy-conditional test skips when numpy is absent. Gate PASS.
