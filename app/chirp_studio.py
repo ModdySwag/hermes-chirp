@@ -410,6 +410,25 @@ def apply_settings(ctx: "StudioContext", body: dict) -> dict:
                     morphs.pop(sound, None)
                 else:
                     morphs[sound] = dict(cs.MORPH_PRESETS[morph_name])
+            params = body.get("sound_morph_params")
+            if isinstance(params, dict):
+                cleaned = {}
+                if "pitch" in params:
+                    cleaned["pitch"] = round(_clamp(params["pitch"], -24, 24), 2)
+                if "tape" in params:
+                    cleaned["tape"] = round(_clamp(params["tape"], 0.25, 4.0), 3)
+                if "crush" in params:
+                    cleaned["crush"] = int(_clamp(params["crush"], 3, 16))
+                if "echo" in params:
+                    cleaned["echo"] = round(_clamp(params["echo"], 0.0, 1.0), 3)
+                if "wobble" in params:
+                    cleaned["wobble"] = round(_clamp(params["wobble"], 0.0, 1.0), 3)
+                if "humanise" in params:
+                    cleaned["humanise"] = round(_clamp(params["humanise"], 0.0, 1.0), 3)
+                if "reverse" in params:
+                    cleaned["reverse"] = bool(params["reverse"])
+                if cleaned:
+                    target.setdefault("per_sound_morph", {})[sound] = cleaned
 
     if isinstance(body.get("morph"), dict):
         source = body["morph"]

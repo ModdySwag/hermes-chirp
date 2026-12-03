@@ -531,6 +531,20 @@
                 <p class="sub">Global morph: pitch, tape, crush, echo and wobble, applied in memory at play time. Per-cue presets stay in the inspector.</p></div>
             </div>
             <section class="card"><div class="card-in">
+              <div class="section-title">PER-CUE OVERRIDE</div>
+              <div class="setting"><div><b>Cue</b><span>One cue with its own morph; the rest keep the global settings</span></div>
+                <div class="ctl2"><select id="fxSound" aria-label="Cue for the morph override"></select></div></div>
+              <div class="controls" style="padding:0 16px 10px">
+                <div class="ctrl"><div class="row"><span class="k">PITCH</span><span class="v" id="fxSPitchVal">0 st</span></div><input id="fxSPitch" type="range" min="-24" max="24" step="1" value="0" style="width:100%" aria-label="Cue morph pitch"></div>
+                <div class="ctrl"><div class="row"><span class="k">TAPE</span><span class="v" id="fxSTapeVal">1.00×</span></div><input id="fxSTape" type="range" min="0.25" max="4" step="0.05" value="1" style="width:100%" aria-label="Cue morph tape"></div>
+                <div class="ctrl"><div class="row"><span class="k">CRUSH</span><span class="v" id="fxSCrushVal">16 bit</span></div><input id="fxSCrush" type="range" min="3" max="16" step="1" value="16" style="width:100%" aria-label="Cue morph crush"></div>
+                <div class="ctrl"><div class="row"><span class="k">ECHO</span><span class="v" id="fxSEchoVal">0%</span></div><input id="fxSEcho" type="range" min="0" max="1" step="0.05" value="0" style="width:100%" aria-label="Cue morph echo"></div>
+                <div class="ctrl"><div class="row"><span class="k">WOBBLE</span><span class="v" id="fxSWobbleVal">0%</span></div><input id="fxSWobble" type="range" min="0" max="1" step="0.05" value="0" style="width:100%" aria-label="Cue morph wobble"></div>
+              </div>
+              <div class="foot" style="padding:0 16px 14px"><button class="btn" id="fxSPreview">Preview cue</button><button class="btn ghost" id="fxSClear">Clear override</button></div>
+            </div></section>
+
+            <section class="card"><div class="card-in">
               <div class="section-title">GLOBAL MORPH</div>
               <div class="controls" style="padding:0 16px 10px">
                 <div class="ctrl"><div class="row"><span class="k">PITCH</span><span class="v" id="fxPitchVal">0 st</span></div><input id="fxPitch" type="range" min="-24" max="24" step="1" value="0" style="width:100%" aria-label="Morph pitch in semitones"></div>
@@ -1641,6 +1655,48 @@ document.querySelector("#fxReset").onclick = () => {
 document.querySelector("#fxPreview").onclick = () => preview(S.selected);
 document.querySelector('.nav button[data-page="effects"]').addEventListener("click", renderFx);
 renderFx();
+
+/* ---------- per-cue morph override ---------- */
+function fxOverrideValues(){
+  return {pitch: Number($("#fxSPitch").value), tape: Number($("#fxSTape").value),
+          crush: Number($("#fxSCrush").value), echo: Number($("#fxSEcho").value),
+          wobble: Number($("#fxSWobble").value)};
+}
+function fxOverrideLabel(){
+  $("#fxSPitchVal").textContent = $("#fxSPitch").value + " st";
+  $("#fxSTapeVal").textContent = Number($("#fxSTape").value).toFixed(2) + "×";
+  $("#fxSCrushVal").textContent = $("#fxSCrush").value + " bit";
+  $("#fxSEchoVal").textContent = Math.round(Number($("#fxSEcho").value) * 100) + "%";
+  $("#fxSWobbleVal").textContent = Math.round(Number($("#fxSWobble").value) * 100) + "%";
+}
+function renderFxOverride(){
+  const select = $("#fxSound");
+  if(!select.options.length){
+    select.innerHTML = sounds.map(s => `<option value="${s.id}">${s.id} — ${s.label}</option>`).join("");
+  }
+  const id = select.value || (sounds[0] && sounds[0].id) || "done";
+  const all = (S.per_sound_morph && typeof S.per_sound_morph === "object") ? S.per_sound_morph : {};
+  const m = (all[id] && typeof all[id] === "object") ? all[id] : {pitch: 0, tape: 1, crush: 16, echo: 0, wobble: 0};
+  $("#fxSPitch").value = m.pitch != null ? m.pitch : 0;
+  $("#fxSTape").value = m.tape != null ? m.tape : 1;
+  $("#fxSCrush").value = m.crush != null ? m.crush : 16;
+  $("#fxSEcho").value = m.echo != null ? m.echo : 0;
+  $("#fxSWobble").value = m.wobble != null ? m.wobble : 0;
+  fxOverrideLabel();
+}
+["fxSPitch", "fxSTape", "fxSCrush", "fxSEcho", "fxSWobble"].forEach(id => {
+  const el = document.querySelector("#" + id);
+  el.addEventListener("input", fxOverrideLabel);
+  el.addEventListener("change", () => commit({sound: $("#fxSound").value, sound_morph_params: fxOverrideValues()}));
+});
+document.querySelector("#fxSound").addEventListener("change", renderFxOverride);
+document.querySelector("#fxSClear").addEventListener("click", () => {
+  commit({sound: $("#fxSound").value, sound_morph: "clean"});
+  renderFxOverride();
+  toast("override cleared");
+});
+document.querySelector("#fxSPreview").addEventListener("click", () => preview($("#fxSound").value));
+renderFxOverride();
 
 /* ---------- boot ---------- */
 renderList(); renderProfiles(); renderRules(); paint(); setTheme("dark");
