@@ -82,6 +82,17 @@ MORPH_SLIDERS = [
     ("humanise", "HUMANISE", 0.0, 100.0, "ct"),
 ]
 
+#: One-click morpher characters (panel PRESETS + /chirp morph).
+MORPH_PRESETS = {
+    "clean": {"pitch": 0.0, "tape": 1.0, "crush": 16, "echo": 0.0, "wobble": 0.0, "humanise": 0.0, "reverse": False},
+    "chipmunk": {"pitch": 8.0, "tape": 1.25, "crush": 16, "echo": 0.0, "wobble": 0.0, "humanise": 15.0, "reverse": False},
+    "demon": {"pitch": -8.0, "tape": 0.8, "crush": 10, "echo": 0.3, "wobble": 0.2, "humanise": 0.0, "reverse": False},
+    "ghost": {"pitch": 3.0, "tape": 1.0, "crush": 16, "echo": 0.65, "wobble": 0.35, "humanise": 0.0, "reverse": True},
+    "lofi": {"pitch": 0.0, "tape": 0.9, "crush": 6, "echo": 0.15, "wobble": 0.2, "humanise": 10.0, "reverse": False},
+    "radio": {"pitch": 0.0, "tape": 1.0, "crush": 8, "echo": 0.25, "wobble": 0.0, "humanise": 0.0, "reverse": False},
+    "robot": {"pitch": 0.0, "tape": 1.0, "crush": 5, "echo": 0.0, "wobble": 0.5, "humanise": 0.0, "reverse": False},
+}
+
 #: Ready-made profiles, installed into the profile list with one click.
 PROFILE_PRESETS: dict[str, dict] = {
     "focus": {"volume": 0.45, "tool_sounds": True,

@@ -52,6 +52,21 @@ In a session:
 
 `hermes chirp volume 0.4` works from the shell too, and `hermes chirp list` prints the pack and the event map.
 
+Everything the panel can manage is also on the CLI:
+
+```bash
+hermes chirp profile list | use <name> | save <name> | delete <name>
+hermes chirp preset  list | install <name>
+hermes chirp pack    list | use <name> | new <name> | delete <name>
+hermes chirp event   list | add <hook> <sound> [--field F] [--regex R] [--cooldown-ms N] | remove <n>
+hermes chirp alert test
+hermes chirp diagnostics [--zip PATH]     # redacted settings, doctor, logs, tails
+hermes chirp trace on | off               # hook tracing to logs/chirp-trace.log
+hermes chirp stats                        # play counts from events.jsonl
+```
+
+Profile and pack commands edit the same `settings.json` the panel writes, so the two stay in sync.
+
 ## Control panel and tray
 
 `hermes chirp ui` opens the panel (or the tray, once its venv exists). The panel is a dark Tk window with every knob in one place:
