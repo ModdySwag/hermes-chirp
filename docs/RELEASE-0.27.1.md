@@ -25,6 +25,10 @@ running gateway within a second.
 `/api/pack/install`, `/api/pack/delete`, `/api/sound/file`. Sound ids are whitelisted and every number
 is clamped.
 
+**Desktop is on by default.** `surfaces` now ships as `cli,tui,desktop`. If a surface is
+still silent, `/chirp status` names the one you are on and `hermes chirp doctor` names it;
+`/chirp on desktop` (or `on telegram`) adds it without editing JSON.
+
 **Fixed while proving it.** The app grid could grow past the viewport, which pushed controls out of
 click range on short windows; the sidebar now scrolls instead of disappearing. Both were real layout
 bugs, not cosmetic ones.
