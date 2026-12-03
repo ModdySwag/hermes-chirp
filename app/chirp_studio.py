@@ -32,6 +32,8 @@ _HHMM = re.compile(r"^([01]?\d|2[0-3]):[0-5]\d$")
 _SURFACE = re.compile(r"^[a-z0-9_-]{1,24}$")
 #: Cap for a replaced cue; the shipped cues are well under 2 s of 16-bit mono.
 MAX_WAV_BYTES = 10 * 1024 * 1024
+MAX_BODY = 14 * 1024 * 1024   # base64 of a 10 MB WAV plus JSON overhead
+BODY_TIMEOUT = 20.0
 
 
 def _default_packs() -> list[str]:
@@ -430,6 +432,14 @@ def apply_sound_file(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
         return 400, {"error": f"WAV must be under {MAX_WAV_BYTES // (1024 * 1024)} MB"}
     if blob[:4] != b"RIFF" or blob[8:12] != b"WAVE":
         return 400, {"error": "not a RIFF/WAVE file"}
+    try:
+        import io
+        import wave
+        with wave.open(io.BytesIO(blob), "rb") as reader:
+            if reader.getnframes() <= 0 or reader.getframerate() <= 0:
+                raise ValueError("empty wav")
+    except Exception:
+        return 400, {"error": "the file is not a readable WAV"}
     name = re.sub(r"[^A-Za-z0-9._-]+", "-", str(body.get("filename") or f"{sound}.wav")).strip(".-")
     if not name.lower().endswith(".wav"):
         name += ".wav"
@@ -440,7 +450,9 @@ def apply_sound_file(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
         folder.mkdir(parents=True, exist_ok=True)
         (folder / name).write_bytes(blob)
     except OSError as exc:
-        return 500, {"error": f"could not write the file: {exc}"}
+        import logging
+        logging.getLogger("chirp.studio").warning("sound write failed: %s", exc)
+        return 500, {"error": "could not write the file; see the Studio log"}
     raw = _raw_file(ctx)
     profiles = raw.get("profiles") or {}
     active = str(raw.get("active_profile") or "default")
@@ -462,14 +474,23 @@ def delete_pack(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
     raw = _raw_file(ctx)
     if str(raw.get("pack") or "default") == name:
         return 409, {"error": "switch to another set before deleting this one"}
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", name):
+        return 400, {"error": "bad pack name"}
     root = ctx.user_packs_dir()
-    target = Path(root) / name if root else None
-    if target is None or not target.is_dir():
+    if not root:
         return 404, {"error": "no such installed pack"}
-    try:
-        shutil.rmtree(target)
-    except OSError as exc:
-        return 500, {"error": f"could not delete: {exc}"}
+    base = Path(root).resolve()
+    target = (base / name).resolve()
+    # containment: a name with separators must never reach a sibling or an ancestor
+    if target.parent != base:
+        return 400, {"error": "bad pack name"}
+    with ctx.pack_lock:
+        if not target.is_dir():
+            return 404, {"error": "no such installed pack"}
+        try:
+            shutil.rmtree(target)
+        except OSError:
+            return 500, {"error": "could not delete the pack; see the Studio log"}
     rotation = raw.get("pack_rotation")
     if isinstance(rotation, dict) and name in (rotation.get("packs") or []):
         rotation["packs"] = [item for item in rotation["packs"] if item != name]
@@ -526,8 +547,9 @@ def start_install(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
 
     def run() -> None:
         try:
-            folder = chirp_packs.install(entry, index["base_url"], Path(root),
-                                         progress=report, replace=replace)
+            with ctx.pack_lock:
+                folder = chirp_packs.install(entry, index["base_url"], Path(root),
+                                             progress=report, replace=replace)
             job.update(state="done", pct=100, message="installed", folder=str(folder))
         except Exception as exc:
             job.update(state="failed", message=str(exc))
@@ -548,6 +570,7 @@ class StudioContext:
         self.packs_roots = packs_roots or _default_packs_roots
         self.token = secrets.token_urlsafe(18)
         self.lock = threading.Lock()
+        self.pack_lock = threading.RLock()
         self.jobs: dict[str, dict] = {}
         self.index: dict | None = None
 
@@ -568,7 +591,13 @@ class _Handler(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
     def _authorized(self, token: str) -> bool:
-        return bool(token) and secrets.compare_digest(str(token), self.ctx.token)
+        # compare bytes: compare_digest raises TypeError on a non-ASCII str, which used to
+        # drop the connection with no response instead of answering 403
+        try:
+            given = str(token or "").encode("utf-8")
+        except Exception:
+            return False
+        return bool(given) and secrets.compare_digest(given, self.ctx.token.encode("utf-8"))
 
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
@@ -612,11 +641,29 @@ class _Handler(BaseHTTPRequestHandler):
         parsed = urllib.parse.urlparse(self.path)
         try:
             length = int(self.headers.get("Content-Length") or 0)
-            body = json.loads(self.rfile.read(length) or b"{}")
+        except (TypeError, ValueError):
+            self._send(400, {"error": "bad length"})
+            return
+        if length < 0 or length > MAX_BODY:
+            self._send(413, {"error": f"body must be under {MAX_BODY // (1024 * 1024)} MB"})
+            return
+        # without a deadline one client pins a handler thread forever, and the read happens
+        # before the token check, so this is reachable without a token
+        self.connection.settimeout(BODY_TIMEOUT)
+        try:
+            raw = self.rfile.read(length) if length else b"{}"
+        except (TimeoutError, OSError):
+            self._send(408, {"error": "body read timed out"})
+            return
+        try:
+            body = json.loads(raw or b"{}")
         except Exception:
             self._send(400, {"error": "bad json"})
             return
-        if not isinstance(body, dict) or not self._authorized(body.get("token", "")):
+        if not isinstance(body, dict):
+            self._send(400, {"error": "body must be a JSON object"})
+            return
+        if not self._authorized(body.get("token", "")):
             self._send(403, {"error": "bad token"})
             return
         if parsed.path == "/api/settings":

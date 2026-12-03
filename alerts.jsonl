@@ -1,0 +1,45 @@
+{"ts": "2026-12-03T14:44:32", "kind": "turn_failed", "severity": "error", "message": "turn ended with an error", "detail": ""}
+{"ts": "2026-12-03T14:44:32", "kind": "model_dropout", "severity": "warning", "message": "API error: x", "detail": "model=? retryable=None"}
+{"ts": "2026-12-03T14:44:32", "kind": "intervention", "severity": "warning", "message": "approval requested", "detail": "run it?"}
+{"ts": "2026-12-03T14:44:32", "kind": "turn_failed", "severity": "error", "message": "turn ended with an error", "detail": ""}
+{"ts": "2026-12-03T14:44:32", "kind": "model_dropout", "severity": "warning", "message": "API error: x", "detail": "model=? retryable=None"}
+{"ts": "2026-12-03T14:44:32", "kind": "intervention", "severity": "warning", "message": "approval requested", "detail": "run it?"}
+{"ts": "2026-12-03T14:44:32", "kind": "turn_failed", "severity": "error", "message": "turn ended with an error", "detail": ""}
+{"ts": "2026-12-03T14:44:32", "kind": "model_dropout", "severity": "warning", "message": "API error: x", "detail": "model=? retryable=None"}
+{"ts": "2026-12-03T14:44:32", "kind": "intervention", "severity": "warning", "message": "approval requested", "detail": "run it?"}
+{"ts": "2026-12-03T14:44:32", "kind": "turn_failed", "severity": "error", "message": "turn ended with an error", "detail": ""}
+{"ts": "2026-12-03T14:44:32", "kind": "model_dropout", "severity": "warning", "message": "API error: x", "detail": "model=? retryable=None"}
+{"ts": "2026-12-03T14:44:32", "kind": "intervention", "severity": "warning", "message": "approval requested", "detail": "run it?"}
+{"ts": "2026-12-03T14:44:32", "kind": "turn_failed", "severity": "error", "message": "turn ended with an error", "detail": ""}
+{"ts": "2026-12-03T14:44:32", "kind": "model_dropout", "severity": "warning", "message": "API error: x", "detail": "model=? retryable=None"}
+{"ts": "2026-12-03T14:44:32", "kind": "intervention", "severity": "warning", "message": "approval requested", "detail": "run it?"}
+{"ts": "2026-12-03T14:44:44", "kind": "turn_failed", "severity": "error", "message": "turn ended with an error", "detail": ""}
+{"ts": "2026-12-03T14:44:44", "kind": "model_dropout", "severity": "warning", "message": "API error: x", "detail": "model=? retryable=None"}
+{"ts": "2026-12-03T14:44:44", "kind": "intervention", "severity": "warning", "message": "approval requested", "detail": "run it?"}
+{"ts": "2026-12-03T14:44:44", "kind": "turn_failed", "severity": "error", "message": "turn ended with an error", "detail": ""}
+{"ts": "2026-12-03T14:44:44", "kind": "model_dropout", "severity": "warning", "message": "API error: x", "detail": "model=? retryable=None"}
+{"ts": "2026-12-03T14:44:44", "kind": "intervention", "severity": "warning", "message": "approval requested", "detail": "run it?"}
+{"ts": "2026-12-03T14:44:44", "kind": "turn_failed", "severity": "error", "message": "turn ended with an error", "detail": ""}
+{"ts": "2026-12-03T14:44:44", "kind": "model_dropout", "severity": "warning", "message": "API error: x", "detail": "model=? retryable=None"}
+{"ts": "2026-12-03T14:44:44", "kind": "intervention", "severity": "warning", "message": "approval requested", "detail": "run it?"}
+{"ts": "2026-12-03T14:44:44", "kind": "turn_failed", "severity": "error", "message": "turn ended with an error", "detail": ""}
+{"ts": "2026-12-03T14:44:44", "kind": "model_dropout", "severity": "warning", "message": "API error: x", "detail": "model=? retryable=None"}
+{"ts": "2026-12-03T14:44:44", "kind": "intervention", "severity": "warning", "message": "approval requested", "detail": "run it?"}
+{"ts": "2026-12-03T14:44:44", "kind": "turn_failed", "severity": "error", "message": "turn ended with an error", "detail": ""}
+{"ts": "2026-12-03T14:44:44", "kind": "model_dropout", "severity": "warning", "message": "API error: x", "detail": "model=? retryable=None"}
+{"ts": "2026-12-03T14:44:44", "kind": "intervention", "severity": "warning", "message": "approval requested", "detail": "run it?"}
+{"ts": "2026-12-03T14:44:55", "kind": "turn_failed", "severity": "error", "message": "turn ended with an error", "detail": ""}
+{"ts": "2026-12-03T14:44:55", "kind": "model_dropout", "severity": "warning", "message": "API error: x", "detail": "model=? retryable=None"}
+{"ts": "2026-12-03T14:44:55", "kind": "intervention", "severity": "warning", "message": "approval requested", "detail": "run it?"}
+{"ts": "2026-12-03T14:44:55", "kind": "turn_failed", "severity": "error", "message": "turn ended with an error", "detail": ""}
+{"ts": "2026-12-03T14:44:55", "kind": "model_dropout", "severity": "warning", "message": "API error: x", "detail": "model=? retryable=None"}
+{"ts": "2026-12-03T14:44:55", "kind": "intervention", "severity": "warning", "message": "approval requested", "detail": "run it?"}
+{"ts": "2026-12-03T14:44:55", "kind": "turn_failed", "severity": "error", "message": "turn ended with an error", "detail": ""}
+{"ts": "2026-12-03T14:44:55", "kind": "model_dropout", "severity": "warning", "message": "API error: x", "detail": "model=? retryable=None"}
+{"ts": "2026-12-03T14:44:55", "kind": "intervention", "severity": "warning", "message": "approval requested", "detail": "run it?"}
+{"ts": "2026-12-03T14:44:55", "kind": "turn_failed", "severity": "error", "message": "turn ended with an error", "detail": ""}
+{"ts": "2026-12-03T14:44:55", "kind": "model_dropout", "severity": "warning", "message": "API error: x", "detail": "model=? retryable=None"}
+{"ts": "2026-12-03T14:44:55", "kind": "intervention", "severity": "warning", "message": "approval requested", "detail": "run it?"}
+{"ts": "2026-12-03T14:44:55", "kind": "turn_failed", "severity": "error", "message": "turn ended with an error", "detail": ""}
+{"ts": "2026-12-03T14:44:55", "kind": "model_dropout", "severity": "warning", "message": "API error: x", "detail": "model=? retryable=None"}
+{"ts": "2026-12-03T14:44:55", "kind": "intervention", "severity": "warning", "message": "approval requested", "detail": "run it?"}
