@@ -588,10 +588,12 @@ class Panel:
     # ------------------------------------------------------------------- layout
 
     def _build(self) -> None:
+        self._dpi_scaling = self._apply_dpi_scaling()
         self.root.title("chirp — Hermes sounds")
         self.root.configure(bg=BG)
-        self.root.geometry("1180x780")
+        self.root.geometry(self._restore_geometry())
         self.root.minsize(1040, 660)
+        self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         self.root.option_add("*Font", ("Consolas", 10))
 
         style = ttk.Style(self.root)
@@ -650,7 +652,10 @@ class Panel:
         self._build_help()
         self._refresh_profiles()
         self._attach_tips(self.tabs, TIPS_MAP)
+        self._focus_rings(self.tabs)
         self._build_menubar()
+        self._bind_shortcuts()
+        self.root.bind("<Configure>", self._on_root_configure, add="+")
         for index, title in enumerate(TAB_TITLES):
             try:
                 self.tabs.tab(index, text=title)
@@ -672,24 +677,50 @@ class Panel:
         self._apply_ui_mode()
 
     def _apply_ui_mode(self) -> None:
-        advanced = str(self.settings.get("ui_mode", "simple")) == "advanced"
-        self.btn_mode.configure(text="ADVANCED ✓" if advanced else "SIMPLE ✓")
-        self.lbl_mode_help.configure(
-            text=("All sections visible — effects, custom sounds, events and scheduling."
-                  if advanced else
-                  "Turn sounds on/off, set volume, pick a profile. ADVANCED adds effects, custom sounds, events and scheduling."))
+        saved_advanced = str(self.settings.get("ui_mode", "simple")) == "advanced"
+        width = self.root.winfo_width()
+        narrow = width > 1 and width < 1100
+        advanced = saved_advanced and not narrow
+        self.btn_mode.configure(text="ADVANCED ✓" if saved_advanced else "SIMPLE ✓")
+        if saved_advanced and narrow:
+            help_text = "Window is narrow — advanced tabs return above 1100 px; showing simple."
+        elif advanced:
+            help_text = "All sections visible — effects, custom sounds, events and scheduling."
+        else:
+            help_text = ("Turn sounds on/off, set volume, pick a profile. "
+                         "ADVANCED adds effects, custom sounds, events and scheduling.")
+        self.lbl_mode_help.configure(text=help_text)
+        hidden = []
         for index, (frame, title) in enumerate(getattr(self, "_tab_meta", [])):
+            path = str(frame)
             is_advanced_tab = index in (1, 3, 4, 5)
+            try:
+                state = self.tabs.tab(path, "state")
+            except tk.TclError:
+                state = "hidden"
             if advanced or not is_advanced_tab:
-                try:
-                    self.tabs.add(frame, text=title)
-                except tk.TclError:
-                    pass
+                if state == "hidden":
+                    try:
+                        # Un-hide in place; `insert`/`add` leave the state hidden or reorder.
+                        self.tabs.tab(path, state="normal")
+                    except tk.TclError:
+                        try:
+                            self.tabs.add(frame, text=title)
+                        except tk.TclError:
+                            pass
             else:
-                try:
-                    self.tabs.hide(str(frame))
-                except tk.TclError:
-                    pass
+                hidden.append(index)
+                if state != "hidden":
+                    try:
+                        self.tabs.hide(path)
+                    except tk.TclError:
+                        pass
+        if hidden:
+            try:
+                if self.tabs.index(self.tabs.select()) in hidden:
+                    self.tabs.select(0)
+            except tk.TclError:
+                pass
 
     def _build_menubar(self) -> None:
         menubar = tk.Menu(self.root)
@@ -713,6 +744,113 @@ class Panel:
                      "Hover any control for an explanation; right-click a sound row for quick actions."))
         menubar.add_cascade(label="Help", menu=help_menu)
         self.root.configure(menu=menubar)
+
+    # ------------------------------------------------------------------ window
+
+    def _apply_dpi_scaling(self) -> float:
+        """Set Tk scaling from the real screen DPI (96 dpi gives the usual 1.333)."""
+        try:
+            dpi = float(self.root.winfo_fpixels("1i"))
+        except Exception:
+            return 1.0
+        factor = max(1.0, min(2.5, dpi / 72.0))
+        try:
+            self.root.tk.call("tk", "scaling", factor)
+        except Exception:
+            pass
+        return factor
+
+    def _restore_geometry(self) -> str:
+        """Saved window geometry when it is still on screen; otherwise the opening size."""
+        match = re.match(r"^(\d{3,5})x(\d{3,5})\+(-?\d+)\+(-?\d+)$",
+                         str(self.settings.get("window_geometry") or ""))
+        if match:
+            width, height, x, y = (int(part) for part in match.groups())
+            if width >= 1040 and height >= 660:
+                try:
+                    screen_w = self.root.winfo_screenwidth()
+                    screen_h = self.root.winfo_screenheight()
+                    if -50 < x < screen_w - 200 and -50 < y < screen_h - 200:
+                        return f"{width}x{height}+{x}+{y}"
+                except Exception:
+                    pass
+        return "1180x780"
+
+    def _save_geometry(self) -> None:
+        try:
+            self.settings["window_geometry"] = self.root.geometry()
+        except Exception:
+            pass
+
+    def _on_close(self) -> None:
+        self._save_geometry()
+        try:
+            self._flush_save()
+        except Exception:
+            pass
+        for attr in ("_save_timer", "_resize_after", "_pack_pump_id", "_alerts_after"):
+            pending = getattr(self, attr, None)
+            if pending is not None:
+                try:
+                    self.root.after_cancel(pending)
+                except Exception:
+                    pass
+                setattr(self, attr, None)
+        self.root.destroy()
+
+    def _on_root_configure(self, event=None) -> None:
+        if event is not None and getattr(event, "widget", None) is not self.root:
+            return
+        if not getattr(self, "_tab_meta", None):
+            return
+        pending = getattr(self, "_resize_after", None)
+        if pending is not None:
+            try:
+                self.root.after_cancel(pending)
+            except Exception:
+                pass
+        self._resize_after = self.root.after(160, self._apply_ui_mode)
+
+    def _focus_rings(self, container) -> None:
+        """Give keyboard focus a visible teal ring on the classic Tk controls."""
+        for widget in container.winfo_children():
+            try:
+                if widget.winfo_class() in {"Button", "Entry", "Checkbutton", "Spinbox",
+                                            "Listbox", "Text"}:
+                    widget.configure(highlightthickness=1, highlightcolor=ACCENT,
+                                     highlightbackground=ROW)
+                    if widget.winfo_class() not in {"Listbox", "Text"}:
+                        widget.configure(takefocus=True)
+            except Exception:
+                pass
+            self._focus_rings(widget)
+
+    def _bind_shortcuts(self) -> None:
+        for index in range(len(TAB_TITLES)):
+            self.root.bind_all(f"<Control-Key-{index + 1}>",
+                               self._shortcut(lambda i=index: self.tabs.select(i)))
+        self.root.bind_all("<F1>", self._shortcut(lambda: self.tabs.select(len(TAB_TITLES) - 1)))
+        self.root.bind_all("<Control-s>", self._shortcut(self._flush_save))
+        self.root.bind_all("<Control-t>", self._shortcut(self._test_all))
+        self.root.bind_all("<Control-m>", self._shortcut(self._toggle_enabled))
+
+    def _shortcut(self, action):
+        def run(_event=None):
+            try:
+                action()
+            except Exception:
+                _log(traceback.format_exc())
+            return "break"
+        return run
+
+    def _toggle_enabled(self) -> None:
+        value = not bool(self.settings.get("enabled", True))
+        try:
+            self.v_enabled.set(value)
+        except Exception:
+            pass
+        self._set("enabled", value)
+        self.status.configure(text="sound on" if value else "sound muted", fg=ACCENT)
 
     # --------------------------------------------------------------- tab: sounds
 
@@ -2190,6 +2328,9 @@ class Panel:
         tk.Label(path_row, text="WHERE SETTINGS LIVE", bg=PANEL, fg=DIM).pack(side="left")
         tk.Label(path_row, text=str(self.path), bg=PANEL, fg=TEXT,
                  font=("Consolas", 8)).pack(side="left", padx=8)
+        tk.Label(box, text="SHORTCUTS   Ctrl+1…8 tabs · F1 Help · Ctrl+T test all · "
+                           "Ctrl+M mute · Ctrl+S save",
+                 bg=PANEL, fg=DIM, font=("Consolas", 8)).pack(anchor="w", padx=14, pady=(0, 10))
 
     def _play_tour(self) -> None:
         """Narrate every sound once: name + event label, played in order."""
@@ -2235,7 +2376,7 @@ class Panel:
             self.lst_alerts.insert("end", f"{stamp}  [{entry.get('severity','info'):7s}] "
                                           f"{entry.get('kind','?'):13s} {entry.get('message','')}")
         try:
-            self.root.after(2500, self._refresh_alerts)
+            self._alerts_after = self.root.after(2500, self._refresh_alerts)
         except Exception:
             pass
 

@@ -52,7 +52,7 @@ PROFILE_KEYS = ("enabled", "volume", "min_gap_ms", "surfaces", "pack", "session_
 
 #: Keys that live at the top level only — never captured into a profile snapshot.
 GLOBAL_KEYS = ("profiles", "active_profile", "auto_profiles", "events", "monitor",
-               "alerts", "ui_mode", "pack_index_url")
+               "alerts", "ui_mode", "pack_index_url", "window_geometry")
 
 SOUNDS = [
     ("boot", "session start"),
