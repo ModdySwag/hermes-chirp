@@ -32,6 +32,7 @@ except Exception as exc:  # pragma: no cover - the tray is optional
 
 LOCK_PORT = 57321
 LOG = PLUGIN_DIR / "tray.log"
+TITLE = "chirp — Hermes sounds"
 CREATE_NO_WINDOW = 0x08000000
 DETACHED_PROCESS = 0x00000008
 
@@ -54,7 +55,8 @@ class Tray:
         self.path = PLUGIN_DIR / "settings.json"
         self.settings = cs.load(self.path)
         self.engine = engine_mod.Chirp(Ctx())
-        self.icon = pystray.Icon("chirp", self._image(), "chirp — Hermes sounds", self._menu())
+        self._title_timer: threading.Timer | None = None
+        self.icon = pystray.Icon("chirp", self._image(), TITLE, self._menu())
 
     # ------------------------------------------------------------------ assets
 
@@ -73,12 +75,15 @@ class Tray:
 
     def _menu(self) -> "pystray.Menu":
         sounds = [name for name, _ in cs.SOUNDS][:6]
-        test_items = [pystray.MenuItem(name, lambda _i, n=name: self._play(n)) for name in sounds]
+        test_items = [pystray.MenuItem(name, self._play_action(name)) for name in sounds]
         return pystray.Menu(
-            pystray.MenuItem("chirp: on", self._toggle, checked=lambda _i: bool(self.settings.get("enabled", True))),
+            pystray.MenuItem("chirp: on", self._toggle,
+                             checked=lambda _i: bool(self.settings.get("enabled", True))),
             pystray.Menu.SEPARATOR,
+            pystray.MenuItem("Profile", self._profile_menu()),
             pystray.MenuItem("Volume", pystray.Menu(
-                *[pystray.MenuItem(f"{pct}%", lambda _i, v=pct: self._volume(v), checked=self._is_volume(pct))
+                *[pystray.MenuItem(f"{pct}%", self._volume_action(pct),
+                                   checked=self._is_volume(pct))
                   for pct in (25, 50, 75, 100)]
             )),
             pystray.MenuItem("Test sound", pystray.Menu(*test_items)),
@@ -88,6 +93,50 @@ class Tray:
             pystray.MenuItem("Quit tray", self._quit),
         )
 
+    def _profile_menu(self) -> "pystray.Menu":
+        items = []
+        auto = cs.auto_profile_for(self.settings)
+        if auto and auto in (self.settings.get("profiles") or {}):
+            items.append(pystray.MenuItem(f"auto: {auto}", None, enabled=False))
+            items.append(pystray.Menu.SEPARATOR)
+        items.append(pystray.MenuItem("default", self._profile_action("default"),
+                                      checked=self._is_profile("default")))
+        for name in sorted(self.settings.get("profiles") or {}):
+            items.append(pystray.MenuItem(name, self._profile_action(name),
+                                          checked=self._is_profile(name)))
+        return pystray.Menu(*items)
+
+    # pystray rejects actions with more than two parameters, so bind data in closures.
+    def _play_action(self, name: str):
+        def play(_icon, _item):
+            self._play(name)
+        return play
+
+    def _volume_action(self, pct: int):
+        def set_volume(_icon, _item):
+            self._volume(pct)
+        return set_volume
+
+    def _profile_action(self, name: str):
+        def choose(_icon, _item):
+            self._profile(name)
+        return choose
+
+    def _active_profile(self) -> str:
+        auto = cs.auto_profile_for(self.settings)
+        if auto and auto in (self.settings.get("profiles") or {}):
+            return auto
+        return str(self.settings.get("active_profile") or "default")
+
+    def _is_profile(self, name: str):
+        return lambda _i: self._active_profile() == name
+
+    def _profile_signature(self, settings: dict | None = None):
+        data = settings if settings is not None else self.settings
+        return (tuple(sorted((data.get("profiles") or {}))),
+                str(data.get("active_profile") or "default"),
+                str(cs.auto_profile_for(data) or ""))
+
     def _is_volume(self, pct: int):
         return lambda _i: int(round(float(self.settings.get("volume", 0.6)) * 100)) == pct
 
@@ -96,6 +145,15 @@ class Tray:
     def _persist(self) -> None:
         cs.save(self.path, self.settings)
         self.engine._settings_at = -10.0
+
+    def _profile(self, name: str) -> None:
+        profiles = self.settings.get("profiles") or {}
+        if name != "default" and name not in profiles:
+            return
+        self.settings["active_profile"] = name
+        self._persist()
+        self.icon.update_menu()
+        _log(f"profile via tray: {name}")
 
     def _toggle(self, _icon, _item) -> None:
         self.settings["enabled"] = not bool(self.settings.get("enabled", True))
@@ -120,11 +178,61 @@ class Tray:
         end = now + timedelta(hours=1)
         self.settings["quiet_hours"] = {"from": now.strftime("%H:%M"), "to": end.strftime("%H:%M")}
         self._persist()
+        self._notify("Sounds are off for one hour", "chirp — panic")
+        self.icon.update_menu()
+
+    # ------------------------------------------------------------- notifications
+
+    def _toasts_allowed(self) -> bool:
+        """False when Windows notifications are off (Focus Assist / notification setting)."""
+        if os.name != "nt":
+            return True
         try:
-            self.icon.notify("Sounds are off for one hour", "chirp — panic")
+            import winreg
+
+            key = winreg.OpenKey(winreg.HKEY_CURRENT_USER,
+                                 r"SOFTWARE\Microsoft\Windows\CurrentVersion\Notifications\Settings")
+            try:
+                value, _kind = winreg.QueryValueEx(key, "NOC_GLOBAL_SETTING_TOASTS_ENABLED")
+                return bool(value)
+            finally:
+                winreg.CloseKey(key)
+        except FileNotFoundError:
+            return True
+        except Exception:
+            return True
+
+    def _notify(self, message: str, title: str) -> bool:
+        """Balloon when Windows allows it; otherwise flash the message in the tray tooltip."""
+        if self._toasts_allowed():
+            try:
+                self.icon.notify(message, title)
+                return True
+            except Exception as exc:
+                _log(f"balloon failed: {exc}")
+        _log(f"balloon suppressed; tray flash: {message}")
+        self._flash(message)
+        return False
+
+    def _flash(self, message: str) -> None:
+        if self._title_timer is not None:
+            try:
+                self._title_timer.cancel()
+            except Exception:
+                pass
+        try:
+            self.icon.title = f"chirp — {message}"
+        except Exception:
+            return
+        self._title_timer = threading.Timer(8.0, self._restore_title)
+        self._title_timer.daemon = True
+        self._title_timer.start()
+
+    def _restore_title(self) -> None:
+        try:
+            self.icon.title = TITLE
         except Exception:
             pass
-        self.icon.update_menu()
 
     def _panel(self, _icon=None, _item=None) -> None:
         pythonw = Path(sys.executable)
@@ -164,7 +272,15 @@ class Tray:
                     handle.seek(offset)
                     data = handle.read()
                     offset = handle.tell()
-                cfg = (cs.load(self.path).get("alerts") or {})
+                fresh = cs.load(self.path)
+                cfg = (fresh.get("alerts") or {})
+                if self._profile_signature(fresh) != self._profile_signature(self.settings):
+                    self.settings = fresh
+                    try:
+                        self.icon.menu = self._menu()
+                        self.icon.update_menu()
+                    except Exception as exc:
+                        _log(f"menu refresh: {exc}")
                 if not cfg.get("enabled", True) or not cfg.get("balloon", True):
                     continue
                 for line in data.decode("utf-8", "replace").splitlines():
@@ -176,8 +292,8 @@ class Tray:
                         continue
                     if not (cfg.get("kinds") or {}).get(entry.get("kind", ""), True):
                         continue
-                    self.icon.notify(str(entry.get("message") or "alert"),
-                                     f"chirp — {entry.get('kind', 'alert')}")
+                    self._notify(str(entry.get("message") or "alert"),
+                                 f"chirp — {entry.get('kind', 'alert')}")
             except Exception as exc:
                 _log(f"alert watcher: {exc}")
 
