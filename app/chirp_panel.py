@@ -260,6 +260,8 @@ class Panel:
         self.override_vars: dict[str, tk.DoubleVar] = {}
         self._muted = False
         self._save_timer = None
+        self._undo: dict | None = None
+        self._undo_timer = None
         self._pack_queue: queue.Queue = queue.Queue()
         self.dnd = DND_AVAILABLE and hasattr(root, "drop_target_register")
         self._drag_item: str | None = None
@@ -610,6 +612,8 @@ class Panel:
         tk.Label(header, text="  sound layer for Hermes", bg=BG, fg=DIM).pack(side="left", pady=(8, 0))
         self.status = tk.Label(header, text="", bg=BG, fg=DIM, font=("Consolas", 9))
         self.status.pack(side="right")
+        self.btn_undo = tk.Button(header, text="UNDO", command=self._undo_last, bg=PANEL,
+                                  fg=WARN, relief="flat", padx=8)
 
         bar = tk.Frame(self.root, bg=BG)
         bar.pack(fill="x", padx=14, pady=(2, 6))
@@ -789,7 +793,7 @@ class Panel:
             self._flush_save()
         except Exception:
             pass
-        for attr in ("_save_timer", "_resize_after", "_pack_pump_id", "_alerts_after"):
+        for attr in ("_save_timer", "_resize_after", "_pack_pump_id", "_alerts_after", "_undo_timer"):
             pending = getattr(self, attr, None)
             if pending is not None:
                 try:
@@ -1413,12 +1417,67 @@ class Panel:
         if not messagebox.askyesno("chirp", f"Delete profile '{name}'?"):
             return
         self._flush_save()
+        removed = copy.deepcopy((self.base.get("profiles") or {}).get(name))
         self.base.get("profiles", {}).pop(name, None)
         if str(self.base.get("active_profile") or "default") == name:
             self.base["active_profile"] = "default"
         cs.save(self.path, self.base)
         self._apply_to_ui()
-        self.status.configure(text=f"deleted profile: {name}", fg=ACCENT)
+        if removed is not None:
+            self._offer_undo({"kind": "profile", "name": name, "profile": removed},
+                             f"profile {name}")
+        else:
+            self.status.configure(text=f"deleted profile: {name}", fg=ACCENT)
+
+    # ------------------------------------------------------------------- undo
+
+    def _offer_undo(self, undo: dict, label: str) -> None:
+        """Keep the removed item in memory and show UNDO in the header for 12 s."""
+        self._undo = undo
+        if self._undo_timer is not None:
+            try:
+                self.root.after_cancel(self._undo_timer)
+            except Exception:
+                pass
+        self.btn_undo.configure(text=f"UNDO {label}")
+        if not self.btn_undo.winfo_manager():
+            self.btn_undo.pack(side="right", padx=(0, 8))
+        self.status.configure(text=f"deleted {label} — UNDO available", fg=WARN)
+        self._undo_timer = self.root.after(12000, self._clear_undo)
+
+    def _clear_undo(self) -> None:
+        self._undo = None
+        self._undo_timer = None
+        try:
+            self.btn_undo.pack_forget()
+        except Exception:
+            pass
+
+    def _undo_last(self) -> None:
+        undo = self._undo
+        if not undo:
+            return
+        self._clear_undo()
+        if undo["kind"] == "profile":
+            self.settings.setdefault("profiles", {})[undo["name"]] = copy.deepcopy(undo["profile"])
+            self._flush_save()
+            self._refresh_profiles()
+            self.status.configure(text=f"restored profile: {undo['name']}", fg=ACCENT)
+            return
+        if undo["kind"] == "sound":
+            target = Path(undo["custom_dir"]) / undo["name"]
+            try:
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.move(str(undo["trashed"]), str(target))
+            except OSError as exc:
+                self.status.configure(text=f"undo failed: {exc}", fg=WARN)
+                return
+            assign = self.settings.setdefault("assign", {})
+            for key, value in (undo.get("assign") or {}).items():
+                assign.setdefault(key, value)
+            self._save()
+            self._refresh_library()
+            self.status.configure(text=f"restored {undo['name']}", fg=ACCENT)
 
     def _export(self) -> None:
         target = filedialog.asksaveasfilename(defaultextension=".json", filetypes=[("JSON", "*.json")])
@@ -1533,16 +1592,26 @@ class Panel:
         name = self.lst_files.get(selection[0])
         if not messagebox.askyesno("chirp", f"Delete custom sound '{name}'?"):
             return
+        source = self.pack_dir / "custom" / name
+        trash = PLUGIN_DIR / "trash"
+        trashed = trash / f"{time.strftime('%Y%m%d-%H%M%S')}_{name}"
         try:
-            (self.pack_dir / "custom" / name).unlink()
-        except OSError:
-            pass
+            trash.mkdir(parents=True, exist_ok=True)
+            shutil.move(str(source), str(trashed))
+        except OSError as exc:
+            self.status.configure(text=f"delete failed: {exc}", fg=WARN)
+            return
         assign = self.settings.get("assign") or {}
-        for key, value in list(assign.items()):
-            if value in (name, f"custom/{name}"):
-                assign.pop(key, None)
+        removed_assign = {key: value for key, value in assign.items()
+                          if value in (name, f"custom/{name}")}
+        for key in removed_assign:
+            assign.pop(key, None)
         self._save()
         self._refresh_library()
+        if trashed.is_file():
+            self._offer_undo({"kind": "sound", "name": name, "trashed": str(trashed),
+                              "custom_dir": str(self.pack_dir / "custom"),
+                              "assign": copy.deepcopy(removed_assign)}, f"sound {name}")
 
     def _assign(self) -> None:
         sound = self.v_assign_sound.get()
