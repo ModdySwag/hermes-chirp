@@ -8,7 +8,7 @@ machine. It has no server, no account and no telemetry.
 Only two things, and only when you ask for them:
 
 - **The pack index and pack zips**, fetched when you open the sound-set library or install a pack from
-  the panel or Studio. The default index is this repository's `packs-v1` release; your own `file://` or
+  the panel or Studio. The default index is this repository's `packs-v2` release; your own `file://` or
   `http(s)://` index works too.
 - **Nothing else.** No usage data, no crash reports, no update check.
 

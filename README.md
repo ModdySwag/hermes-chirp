@@ -178,7 +178,7 @@ Settings live in `<plugin>\settings.json` (edit them with `hermes chirp config .
 | `volume` | `0.6` | applied to the samples in memory |
 | `surfaces` | `[cli, tui, desktop]` | platforms that get sound |
 | `pack` | `default` | folder under `sounds/`, or under `$HERMES_HOME/chirp-packs/` |
-| `pack_index_url` | `""` | pack library index for GET MORE PACKS; empty uses the GitHub `packs-v1` release index |
+| `pack_index_url` | `""` | pack library index for GET MORE PACKS; empty uses the GitHub `packs-v2` release index |
 | `session_sounds` | `true` | boot chime |
 | `turn_sounds` | `true` | prompt, done, error, stop |
 | `tool_sounds` | `true` | per-tool clicks |
@@ -213,10 +213,10 @@ OPTIONS → **GET MORE PACKS** reads a `packs.json` index, lists every pack with
 3. Extract only members under `<pack-id>/` (anything with `..`, an absolute path or a different root is refused).
 4. Move the finished folder into `$HERMES_HOME/chirp-packs/<pack-id>/`, which survives plugin updates, then switch the panel to it (and save `pack` for Hermes).
 
-The default index is the `packs-v1` GitHub release asset (`https://github.com/ModdySwag/hermes-chirp/releases/download/packs-v1/packs.json`); type any other `packs.json` URL (a local `file://` path or a dev server works) in the PACK LIBRARY field. Publishing instructions: `tools/RELEASE-PACKS.md`. The index shape is:
+The default index is the `packs-v2` GitHub release asset (`https://github.com/ModdySwag/hermes-chirp/releases/download/packs-v2/packs.json`); type any other `packs.json` URL (a local `file://` path or a dev server works) in the PACK LIBRARY field. Publishing instructions: `tools/RELEASE-PACKS.md`. The index shape is:
 
 ```json
-{"schema": 1, "base_url": "https://github.com/ModdySwag/hermes-chirp/releases/download/packs-v1/",
+{"schema": 1, "base_url": "https://github.com/ModdySwag/hermes-chirp/releases/download/packs-v2/",
  "packs": [{"id": "lofi-study", "title": "Lofi Study", "description": "...",
             "tags": ["lofi"], "zip": "lofi-study.zip", "bytes": 1304764, "sha256": "..."}]}
 ```

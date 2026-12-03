@@ -20,7 +20,7 @@ from pathlib import Path
 
 #: Where the published index lives once the owner uploads packs to a GitHub release.
 DEFAULT_INDEX_URL = ("https://github.com/ModdySwag/hermes-chirp/releases/download/"
-                     "packs-v1/packs.json")
+                     "packs-v2/packs.json")
 
 #: Sanity ceiling for a single pack zip (the biggest shipped pack is ~1.8 MB).
 MAX_PACK_BYTES = 64 * 1024 * 1024

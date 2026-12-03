@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "base_url": "https://github.com/ModdySwag/hermes-chirp/releases/download/packs-v1/",
+  "base_url": "https://github.com/ModdySwag/hermes-chirp/releases/download/packs-v2/",
   "packs": [
     {
       "id": "8bit-rpg",
@@ -14,8 +14,8 @@
         "game"
       ],
       "zip": "8bit-rpg.zip",
-      "bytes": 1061662,
-      "sha256": "24a1888837dcccd996a5613b8c218552f3730c91163e965c04a96863566766a1"
+      "bytes": 1026151,
+      "sha256": "1349745216617efefd77fffe68804f84d9549372e1e08cc558956cf3f62dd5b6"
     },
     {
       "id": "ambient-drone",
@@ -30,8 +30,8 @@
         "ui"
       ],
       "zip": "ambient-drone.zip",
-      "bytes": 1541977,
-      "sha256": "ec46d8582c1c72929c55b8e8a37b7f592d6ee13f8eafa88f7ed8158cf862f45f"
+      "bytes": 1550550,
+      "sha256": "3d66f6d48b4b933fa5dde238c8ca6eeee74f4cebd9cc14fae1344ab0f01f4779"
     },
     {
       "id": "arctic",
@@ -45,8 +45,8 @@
         "chimes"
       ],
       "zip": "arctic.zip",
-      "bytes": 1357964,
-      "sha256": "f885b5297b75e197ccd49d62bed3179dce616ce92e43891b3a7565582fbf56a5"
+      "bytes": 1358099,
+      "sha256": "230c2342aa47d20e83c4abcf820a26c96da0a7dc38886ba8f07776f6b2ff4a87"
     },
     {
       "id": "asmr-soft",
@@ -61,8 +61,8 @@
         "quiet"
       ],
       "zip": "asmr-soft.zip",
-      "bytes": 901635,
-      "sha256": "6261db9e6b0876d17b53f487f742a7613d3209ad8a3442c1b11fe76b71f7773f"
+      "bytes": 924314,
+      "sha256": "e32ad0c63057298ed7e0a8990488eadd8659b5b840d7b676e68655f178e1886a"
     },
     {
       "id": "chiptune",
@@ -76,8 +76,8 @@
         "retro"
       ],
       "zip": "chiptune.zip",
-      "bytes": 1034044,
-      "sha256": "6954edd5cdc8ec7dccccddea870320a75b7fcfdf3b602116f3bcdc2dd250a2b8"
+      "bytes": 1013435,
+      "sha256": "adc5c989035cfaa29bbc34b3b35578af56117ebec1e83664ce766e2c2b924cdd"
     },
     {
       "id": "clockwork",
@@ -91,8 +91,8 @@
         "music-box"
       ],
       "zip": "clockwork.zip",
-      "bytes": 1200477,
-      "sha256": "7564db5f6393e8caa50ddb989fb82d29711cc096ce2af18f58f5b9812586c642"
+      "bytes": 1199022,
+      "sha256": "5629e545b71d9219dc0818ec21c7fcc3d3a0e5edadb9f07b970c9fd11f67346f"
     },
     {
       "id": "country-folk",
@@ -107,8 +107,8 @@
         "acoustic"
       ],
       "zip": "country-folk.zip",
-      "bytes": 814980,
-      "sha256": "7209ebbd071ce824f2ac38cc0d269360995a6bdeaecad037771912d21808944f"
+      "bytes": 803797,
+      "sha256": "1cd427c1aa9dccc39a1bff045e2dca4a6868c185dd02359fc2ae32e645179c81"
     },
     {
       "id": "cyberpunk",
@@ -123,8 +123,8 @@
         "ui"
       ],
       "zip": "cyberpunk.zip",
-      "bytes": 1115261,
-      "sha256": "b2ba29d1b072af2903d4a6a316dd22be94f7ac21467e99179553524b7ba4427b"
+      "bytes": 1115336,
+      "sha256": "c327511d286bec300ccbf3a7a2dabe172fcad6e810eff3bf280f929d35df6fcc"
     },
     {
       "id": "desert",
@@ -138,8 +138,8 @@
         "earthy"
       ],
       "zip": "desert.zip",
-      "bytes": 1148302,
-      "sha256": "44b53503d545c1e08f59d5628db11a179b5f35c8b93ad9ae03aa3f02ce26ddb9"
+      "bytes": 1150688,
+      "sha256": "4dd301a6270df7b26162ac84006a6ff6120d6ee3557c8da35e2e450815107582"
     },
     {
       "id": "glitchcore",
@@ -154,8 +154,8 @@
         "noise"
       ],
       "zip": "glitchcore.zip",
-      "bytes": 550717,
-      "sha256": "30ca1f0d9e1217449080d01c4d124339ee5c6100b957207c544d38de8dab0f67"
+      "bytes": 530596,
+      "sha256": "3c5001361d484dd028cc6644ac868b3f9bc07ead44184ddba0df294f4609ed9a"
     },
     {
       "id": "haunted-house",
@@ -169,8 +169,8 @@
         "spooky"
       ],
       "zip": "haunted-house.zip",
-      "bytes": 1486637,
-      "sha256": "afb617a95190d5433392844ae13ec0d9149275f8b97f6e74a1ebbe44670d0af7"
+      "bytes": 1483985,
+      "sha256": "9888994423b005322b4fdf12864dc41597ca97df0ce83bb1383c3665b14f8808"
     },
     {
       "id": "heavy-metal",
@@ -185,8 +185,8 @@
         "loud"
       ],
       "zip": "heavy-metal.zip",
-      "bytes": 1109872,
-      "sha256": "28c662b67c7b5c0d926a076444522140c038c59dd93ea280cf13d5ef9e9500bb"
+      "bytes": 1060574,
+      "sha256": "46e0198e49779976af5f35192e5c11099ecf3bfc36fd089c419c0864dcb256d7"
     },
     {
       "id": "horror",
@@ -200,8 +200,8 @@
         "suspense"
       ],
       "zip": "horror.zip",
-      "bytes": 1809917,
-      "sha256": "f4401ab71a699e88b22722730f5f88feb5878a58bf51697670dfe97f55024803"
+      "bytes": 1808316,
+      "sha256": "38006fce4ab8728eef15da887e1e31b732581dcf398c1bdf7f691b95fc5765d1"
     },
     {
       "id": "hospital-clean",
@@ -216,8 +216,8 @@
         "sterile"
       ],
       "zip": "hospital-clean.zip",
-      "bytes": 670481,
-      "sha256": "4144cc267b69b76f9fe80877090a66d36d93c3fe235e49df39c0407128c72fa6"
+      "bytes": 653783,
+      "sha256": "1434d09f04e5c0ea8101eaec599b56347c8b7a20d3ac7f739e09a6ea064b1dea"
     },
     {
       "id": "industrial",
@@ -232,8 +232,8 @@
         "ui"
       ],
       "zip": "industrial.zip",
-      "bytes": 1458635,
-      "sha256": "27fd90efb79c2d7254800d344aae50b3fb31218fe435452f15e706fa785ed557"
+      "bytes": 1468370,
+      "sha256": "0899c43652525c89815733a4e6db7af1d6e07d6e9c6b92dfff9146564045a6ad"
     },
     {
       "id": "jazz-club",
@@ -247,8 +247,8 @@
         "lounge"
       ],
       "zip": "jazz-club.zip",
-      "bytes": 1247158,
-      "sha256": "0fcd41391c2863e61fb6e3d87f4a314af381809eba2bf35beecb84b12901a205"
+      "bytes": 1231199,
+      "sha256": "f3aebeea27eb3f3ecf9b447f3db9f0fb66aeed3fc1a89ec84642be0e45550a5e"
     },
     {
       "id": "kawaii",
@@ -263,8 +263,8 @@
         "ui"
       ],
       "zip": "kawaii.zip",
-      "bytes": 574877,
-      "sha256": "25f3efc4102feb4e42a73b85564363eca1744998ae78fa70c835816cd23a00fd"
+      "bytes": 572068,
+      "sha256": "77053dac4cfa2ce1f1adeec931624c41c71669f72ac816fd2e6c6d1810d90d0c"
     },
     {
       "id": "lofi-study",
@@ -278,8 +278,8 @@
         "warm"
       ],
       "zip": "lofi-study.zip",
-      "bytes": 1106889,
-      "sha256": "a73c415e7bdbf7bac500ffde5ab2cced52c373fa2a1bce19d470a7dbe1c21e2a"
+      "bytes": 1089184,
+      "sha256": "754db8e95035354c9429bd76fad60329421bddf3d3dd131fc23926564d063a8c"
     },
     {
       "id": "medieval-fantasy",
@@ -294,8 +294,8 @@
         "ui"
       ],
       "zip": "medieval-fantasy.zip",
-      "bytes": 1379006,
-      "sha256": "19ec38d1b37bcb8b742c739ca284b89153e4b96300612ebcfb03a692332dc81c"
+      "bytes": 1378968,
+      "sha256": "e08e08cc9b10a2e1e47522bf9805e7f2f2a0262841e1690087e91aaf521b23eb"
     },
     {
       "id": "nature-forest",
@@ -310,8 +310,8 @@
         "ui"
       ],
       "zip": "nature-forest.zip",
-      "bytes": 1545804,
-      "sha256": "31aa7e40a45816f0f05c5bb6276c1fdf09a9d7ffa449b0c37a43f562b394fd21"
+      "bytes": 1539111,
+      "sha256": "03771f21fecc920f5dcc800a59e761c7f5ee76bdc25b68ed88b28f9edadcf306"
     },
     {
       "id": "ocean",
@@ -326,8 +326,8 @@
         "ui"
       ],
       "zip": "ocean.zip",
-      "bytes": 1379778,
-      "sha256": "779154100c789e6b2c69642564be0362a6dbe16636edd0627ed854649360490a"
+      "bytes": 1389521,
+      "sha256": "084ede0081d2b11f8ab59e4d7da7c40168d921e89e874f04adacef0effa68303"
     },
     {
       "id": "orchestral-cinema",
@@ -341,8 +341,8 @@
         "score"
       ],
       "zip": "orchestral-cinema.zip",
-      "bytes": 1480675,
-      "sha256": "00a8b4451163c69004708cc617d0bf2eb44f34adb96ed5e0a66ff934fb3fe053"
+      "bytes": 1455823,
+      "sha256": "f5f751d6f59d63564d24515ef72ee2db4a96a67f2d112a0d8d7dedea4fe8e951"
     },
     {
       "id": "reggae",
@@ -357,8 +357,8 @@
         "warm"
       ],
       "zip": "reggae.zip",
-      "bytes": 1001789,
-      "sha256": "599d2a85e765674edd73a2222322239c333ef81ce2975fe5d91cda3ed91f2161"
+      "bytes": 1000184,
+      "sha256": "2d4d4d016f2d6b1c6c256f8a6af2a23a89d80c4ad60b83921e8f7e24bfa7bf1f"
     },
     {
       "id": "retro-arcade",
@@ -372,8 +372,8 @@
         "fanfare"
       ],
       "zip": "retro-arcade.zip",
-      "bytes": 1146479,
-      "sha256": "55328da0fb6a806c77caaf8d43597308d2aacb724d9c4419862fbeac6968685f"
+      "bytes": 1128657,
+      "sha256": "a146e31d820003fdac70907dd407c6e6e8ad56ed656444c08bb4541cfbf4869a"
     },
     {
       "id": "sci-fi",
@@ -387,8 +387,8 @@
         "futuristic"
       ],
       "zip": "sci-fi.zip",
-      "bytes": 1109878,
-      "sha256": "570c2de4fa5aed0f591155f707cc38848c493c43758b4caa99558818eef65ee5"
+      "bytes": 1088545,
+      "sha256": "91d2800bc097165d09df6372f0efb600bcd92272bdec6e93ff205acc9c1fcfb8"
     },
     {
       "id": "space-station",
@@ -403,8 +403,8 @@
         "ui"
       ],
       "zip": "space-station.zip",
-      "bytes": 1382289,
-      "sha256": "48ea77535b12f31865fe3fae593faafa3210a883b0b124de09a1cb65121b4d84"
+      "bytes": 1390633,
+      "sha256": "38f601b2c3eb23c3cf6a65a374e2b05bba3c34b90b6017529981f4005b6af297"
     },
     {
       "id": "steampunk",
@@ -419,8 +419,8 @@
         "ui"
       ],
       "zip": "steampunk.zip",
-      "bytes": 1520837,
-      "sha256": "8d2fd468c33134ad557dcac31b9b8edffe327271d349b0f3a85947e7b364b79a"
+      "bytes": 1507742,
+      "sha256": "2df5c9710d55fdb5592c1321dd01ff5dc5a41cc13722b6a6623d8ed0233bfb09"
     },
     {
       "id": "synthwave",
@@ -434,8 +434,8 @@
         "retro"
       ],
       "zip": "synthwave.zip",
-      "bytes": 1311325,
-      "sha256": "ec3f68bb2c6773e920bb440cfcb56cf9c2b823f84f7aff5855462814c8fa0f4b"
+      "bytes": 1286990,
+      "sha256": "99a8434ebf5bbde8d600ee2dbd0c4e5f8733c4e2c9c00a98259b8b401cf2da0e"
     },
     {
       "id": "tribal-percussion",
@@ -449,8 +449,8 @@
         "earthy"
       ],
       "zip": "tribal-percussion.zip",
-      "bytes": 1319073,
-      "sha256": "e3d54103a4604a209cd42515926c81c0bd6747a91a846b9abdfa4667127225ec"
+      "bytes": 1322827,
+      "sha256": "772f7a5c29227ac34e0ead86630d8f54bde6e09e158ef342ce69bb8fb0f19e22"
     },
     {
       "id": "underwater",
@@ -464,8 +464,8 @@
         "muffled"
       ],
       "zip": "underwater.zip",
-      "bytes": 1412707,
-      "sha256": "97b0673c638dd15d70499fd56584cb13495883b0b65114b09975a32be97ceeb9"
+      "bytes": 1414022,
+      "sha256": "871cc8619e9d699d80fa7c4742b3039c05b75e54804d36df11a9f1f6e5636add"
     },
     {
       "id": "vaporwave",
@@ -480,8 +480,8 @@
         "80s"
       ],
       "zip": "vaporwave.zip",
-      "bytes": 1190630,
-      "sha256": "91ca70e59f6831f5c74809274658eb5eac01366f6cf75a98b04337cc35086456"
+      "bytes": 1199140,
+      "sha256": "b71a780815715671c6d09588afa515027f67dbf3c7a0872e024fab94ea331be3"
     },
     {
       "id": "vinyl-hifi",
@@ -495,8 +495,8 @@
         "jazz"
       ],
       "zip": "vinyl-hifi.zip",
-      "bytes": 1371816,
-      "sha256": "8890552e46ddcaf032bbd62a3e55bb1b200ba173b32770100b2eec3cb94ff5ff"
+      "bytes": 1376554,
+      "sha256": "c3ebfb67aad0b84778e2aa4cf1557d865c5024f1a132892ac97c97ad91c7941b"
     }
   ]
 }
