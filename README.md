@@ -115,7 +115,7 @@ Remove-Item (Join-Path ([Environment]::GetFolderPath('Programs')) 'chirp.lnk') -
 
 ## Control panel and tray
 
-`hermes chirp ui` opens the panel (or the tray, once its venv exists). The panel is a dark Tk window with every knob in one place:
+`hermes chirp ui` opens the Studio in a WebView2 window on the live settings; `hermes chirp ui --tray` opens the tray, and tray → Control panel… opens the native Tk console. The panel is a dark Tk window with every knob in one place:
 
 ![chirp's native control panel](docs/screenshots/panel-sounds.png)
 

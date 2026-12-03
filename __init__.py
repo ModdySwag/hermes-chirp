@@ -82,8 +82,8 @@ def register(ctx) -> None:
 # `hermes chirp ...`
 # --------------------------------------------------------------------------- #
 
-def _launch_ui(web: bool = False) -> None:
-    """Open the control panel (or the tray, when its venv is installed) with no console window."""
+def _launch_ui(web: bool = True, tray: bool = False) -> None:
+    """Open the Studio window by default; --tray opens the tray instead."""
     import subprocess
 
     from .chirp import PLUGIN_DIR
@@ -97,14 +97,14 @@ def _launch_ui(web: bool = False) -> None:
         venv_python = app_dir / ".venv" / "bin" / "python"
         python = venv_python if venv_python.is_file() else Path(sys.executable)
         flags = 0
-    if web:
+    if web and not tray:
         webpanel = app_dir / "chirp_webpanel.py"
         if venv_python.is_file() and webpanel.is_file():
             subprocess.Popen([str(python), str(webpanel)], cwd=str(app_dir),
                              creationflags=flags, close_fds=True)
             print("opened chirp_webpanel.py")
             return
-        print("web panel needs the panel venv (app/.venv); opening the Tk panel")
+        print("web panel needs the panel venv (app/.venv); opening the desktop surfaces")
     target = app_dir / ("chirp_tray.py" if venv_python.is_file() else "chirp_panel.py")
     if not target.is_file():
         print(f"control panel not installed: {target}")
@@ -137,9 +137,11 @@ def _setup(sub) -> None:
         "--contrast", action="store_true", help="Print the panel palette contrast table.")
     volume = subs.add_parser("volume", help="Show or set master volume (0-1).")
     volume.add_argument("value", nargs="?")
-    ui = subs.add_parser("ui", help="Open the control panel or tray.")
+    ui = subs.add_parser("ui", help="Open the Studio window (or the tray).")
     ui.add_argument("--web", action="store_true",
-                    help="Open the Studio in a desktop window (WebView2) instead of the Tk panel.")
+                    help="Open the Studio window (the default).")
+    ui.add_argument("--tray", action="store_true",
+                    help="Open the tray instead of the Studio window.")
     studio = subs.add_parser("studio", help="Open the local web Studio (Phase 1).")
     studio.add_argument("--port", type=int, default=0)
     studio.add_argument("--no-open", action="store_true")
@@ -273,7 +275,7 @@ def _dispatch_locked(engine: Chirp, args, command: str) -> None:
     elif command == "volume":
         _volume_cmd(engine, getattr(args, "value", None))
     elif command == "ui":
-        _launch_ui(web=getattr(args, "web", False))
+        _launch_ui(tray=getattr(args, "tray", False))
     elif command == "studio":
         _studio_cmd(engine, args)
     elif command == "pet":
