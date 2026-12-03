@@ -406,9 +406,10 @@
               <div style="display:flex;justify-content:space-between;font:11px var(--mono);color:var(--dim);padding:7px 0;border-top:1px solid var(--line)"><span>engine</span><span id="inspEngine">demo</span></div>
             </div>
             <div class="foot">
-              <button class="btn small" style="flex:1" title="WAV replace lands with the Phase 2 editor" data-phase2>Replace WAV…</button>
+              <button class="btn small" style="flex:1" id="replaceWav" title="Swap this cue for your own WAV">Replace WAV…</button>
               <button class="btn small ghost" id="inspReset">Reset</button>
             </div>
+            <input type="file" id="wavFile" accept=".wav,audio/wav" hidden>
           </aside>
         </div>
       </section>
@@ -858,6 +859,12 @@ function renderPacks(){
     use.disabled = !!p.active || !S.live;
     use.dataset.usePack = p.name;
     ctl.appendChild(use);
+    if(S.live && p.name !== "default" && !p.active){
+      const del = document.createElement("button");
+      del.className = "btn small ghost"; del.textContent = "Delete"; del.style.marginLeft = "6px";
+      del.dataset.deletePack = p.name;
+      ctl.appendChild(del);
+    }
     row.append(left, ctl);
     rows.appendChild(row);
   });
@@ -1173,6 +1180,40 @@ $("#packRows").addEventListener("click", e=>{
 $("#libRows").addEventListener("click", e=>{
   const button = e.target.closest("button[data-install]");
   if(button) installPack(button.dataset.install, button);
+});
+$("#replaceWav").onclick = ()=>{
+  if(!S.live){ toast("WAV replace needs the live engine"); return; }
+  $("#wavFile").click();
+};
+$("#wavFile").onchange = async e=>{
+  const file = e.target.files && e.target.files[0];
+  if(!file) return;
+  const sound = cur().id;
+  try{
+    const buffer = await file.arrayBuffer();
+    const bytes = new Uint8Array(buffer);
+    let binary = "";
+    for(let i=0;i<bytes.length;i+=0x8000){
+      binary += String.fromCharCode.apply(null, bytes.subarray(i, i + 0x8000));
+    }
+    absorb(await call("/api/sound/file", {sound, filename:file.name, data:btoa(binary)}));
+    toast(`${sound} now plays ${file.name}`);
+  }catch(err){
+    toast("upload failed — a WAV under 10 MB");
+  }
+  e.target.value = "";
+};
+$("#packRows").addEventListener("click", e=>{
+  const button = e.target.closest("button[data-delete-pack]");
+  if(!button) return;
+  const name = button.dataset.deletePack;
+  if(!confirm(`Delete the installed set "${name}"? Its folder is removed.`)) return;
+  call("/api/pack/delete", {name}).then(state=>{
+    absorb(state);
+    if(S.library) S.library.packs = S.library.packs.map(p=>p.id===name ? {...p, installed:false} : p);
+    renderLibrary();
+    toast(`${name} deleted`);
+  }).catch(()=>toast("could not delete that set"));
 });
 $("#indexFetch").onclick = loadLibrary;
 $("#indexRefresh").onclick = loadLibrary;

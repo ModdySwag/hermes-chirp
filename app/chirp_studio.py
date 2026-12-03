@@ -7,9 +7,11 @@ pack library. No external deps.
 
 from __future__ import annotations
 
+import base64
 import json
 import re
 import secrets
+import shutil
 import threading
 import time
 import urllib.parse
@@ -28,6 +30,8 @@ GROUP = {
 VALID_SOUNDS = tuple(stem for stem, _label in cs.SOUNDS)
 _HHMM = re.compile(r"^([01]?\d|2[0-3]):[0-5]\d$")
 _SURFACE = re.compile(r"^[a-z0-9_-]{1,24}$")
+#: Cap for a replaced cue; the shipped cues are well under 2 s of 16-bit mono.
+MAX_WAV_BYTES = 10 * 1024 * 1024
 
 
 def _default_packs() -> list[str]:
@@ -410,6 +414,69 @@ def apply_auto_rules(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
     return 200, build_state(ctx)
 
 
+def apply_sound_file(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
+    """Store an uploaded WAV in the active pack's custom folder and assign it."""
+    sound = str(body.get("sound") or "")
+    if sound not in VALID_SOUNDS:
+        return 400, {"error": "unknown sound"}
+    data = body.get("data")
+    if not isinstance(data, str) or not data:
+        return 400, {"error": "no file data"}
+    try:
+        blob = base64.b64decode(data.split(",", 1)[-1], validate=True)
+    except Exception:
+        return 400, {"error": "file data is not valid base64"}
+    if len(blob) < 44 or len(blob) > MAX_WAV_BYTES:
+        return 400, {"error": f"WAV must be under {MAX_WAV_BYTES // (1024 * 1024)} MB"}
+    if blob[:4] != b"RIFF" or blob[8:12] != b"WAVE":
+        return 400, {"error": "not a RIFF/WAVE file"}
+    name = re.sub(r"[^A-Za-z0-9._-]+", "-", str(body.get("filename") or f"{sound}.wav")).strip(".-")
+    if not name.lower().endswith(".wav"):
+        name += ".wav"
+    if len(name) > 80:
+        name = name[-80:]
+    folder = Path(ctx.engine._pack_dir()) / "custom"
+    try:
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_bytes(blob)
+    except OSError as exc:
+        return 500, {"error": f"could not write the file: {exc}"}
+    raw = _raw_file(ctx)
+    profiles = raw.get("profiles") or {}
+    active = str(raw.get("active_profile") or "default")
+    target = profiles.get(active) if active != "default" and isinstance(profiles.get(active), dict) else raw
+    target.setdefault("assign", {})[sound] = name
+    _save(ctx, raw)
+    state = build_state(ctx)
+    state["assigned"] = {sound: name}
+    return 200, state
+
+
+def delete_pack(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
+    """Remove one installed user pack; never the shipped default or the active set."""
+    name = str(body.get("name") or "")
+    if not name:
+        return 400, {"error": "name required"}
+    if name == "default":
+        return 400, {"error": "the default pack is the base library"}
+    raw = _raw_file(ctx)
+    if str(raw.get("pack") or "default") == name:
+        return 409, {"error": "switch to another set before deleting this one"}
+    root = ctx.user_packs_dir()
+    target = Path(root) / name if root else None
+    if target is None or not target.is_dir():
+        return 404, {"error": "no such installed pack"}
+    try:
+        shutil.rmtree(target)
+    except OSError as exc:
+        return 500, {"error": f"could not delete: {exc}"}
+    rotation = raw.get("pack_rotation")
+    if isinstance(rotation, dict) and name in (rotation.get("packs") or []):
+        rotation["packs"] = [item for item in rotation["packs"] if item != name]
+        _save(ctx, raw)
+    return 200, build_state(ctx)
+
+
 def load_index(ctx: "StudioContext", url: str = "") -> dict:
     """Fetch and cache the pack index; annotate which packs are installed."""
     import chirp_packs
@@ -565,6 +632,14 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if parsed.path == "/api/pack/install":
             code, payload = start_install(self.ctx, body)
+            self._send(code, payload)
+            return
+        if parsed.path == "/api/pack/delete":
+            code, payload = delete_pack(self.ctx, body)
+            self._send(code, payload)
+            return
+        if parsed.path == "/api/sound/file":
+            code, payload = apply_sound_file(self.ctx, body)
             self._send(code, payload)
             return
         if parsed.path == "/api/play":

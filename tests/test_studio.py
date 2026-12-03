@@ -10,6 +10,7 @@ temp settings file, so the real settings.json and git tree are never touched.
 
 from __future__ import annotations
 
+import base64
 import hashlib
 import json
 import os
@@ -71,17 +72,18 @@ class StudioTests(unittest.TestCase):
         self.home = root / "home"
         self.home.mkdir()
 
+        self.settings_path = root / "settings.json"
+        self._seed({"volume": 0.6, "profiles": {"night": {"volume": 0.2, "pack": "default"}},
+                    "active_profile": "default", "auto_profiles": []})
+
         for patcher in (
-            mock.patch.dict(os.environ, {"HERMES_HOME": str(self.home)}),
+            mock.patch.dict(os.environ, {"HERMES_HOME": str(self.home),
+                                         "CHIRP_SETTINGS": str(self.settings_path)}),
             mock.patch.object(chirp, "PLUGIN_DIR", self.plugin),
             mock.patch.object(chirp, "SOUNDS_DIR", self.plugin / "sounds"),
         ):
             patcher.start()
             self.addCleanup(patcher.stop)
-
-        self.settings_path = root / "settings.json"
-        self._seed({"volume": 0.6, "profiles": {"night": {"volume": 0.2, "pack": "default"}},
-                    "active_profile": "default", "auto_profiles": []})
 
         self.engine = chirp.Chirp(_Ctx())
         self.ctx = chirp_studio.StudioContext(
@@ -348,6 +350,44 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(state["rotation"]["packs"], ["tiny"])
         self.assertEqual(state["rotation"]["next"], "tiny")
         self.assertEqual(state["rotation"]["count"], 1)
+
+    def test_wav_upload_assigns_the_cue(self) -> None:
+        blob = (self.pack / "boot.wav").read_bytes()
+        status, state = self._post("/api/sound/file", {
+            "sound": "boot", "filename": "my boot.wav",
+            "data": base64.b64encode(blob).decode("ascii")})
+        self.assertEqual(status, 200, state)
+        self.assertEqual(state["assigned"], {"boot": "my-boot.wav"})
+        self.assertTrue((self.pack / "custom" / "my-boot.wav").is_file())
+        self.assertEqual(self._disk()["assign"]["boot"], "my-boot.wav")
+        self.assertEqual(state["sounds"][0]["file"], "my-boot.wav")
+
+    def test_wav_upload_refuses_non_wav(self) -> None:
+        status, _body = self._post("/api/sound/file", {
+            "sound": "boot", "filename": "fake.wav",
+            "data": base64.b64encode(b"not a wav at all").decode("ascii")})
+        self.assertEqual(status, 400)
+        self.assertFalse((self.pack / "custom" / "fake.wav").exists())
+
+    def test_pack_delete_guards_and_removal(self) -> None:
+        status, body = self._post("/api/pack/install", {
+            "id": "tiny", "url": self._pack_library().as_uri()})
+        self.assertEqual(status, 200)
+        self.assertEqual(self._wait_job(body["job"]["id"])["state"], "done")
+
+        status, _body = self._post("/api/pack/delete", {"name": "default"})
+        self.assertEqual(status, 400)
+        _status, state = self._post("/api/settings", {"pack": "tiny"})
+        self.assertEqual(state["pack"], "tiny")
+        status, _body = self._post("/api/pack/delete", {"name": "tiny"})
+        self.assertEqual(status, 409)
+        _status, state = self._post("/api/settings", {"pack": "default"})
+        status, state = self._post("/api/pack/delete", {"name": "tiny"})
+        self.assertEqual(status, 200)
+        self.assertNotIn("tiny", state["packs"])
+        self.assertFalse((self.home / "chirp-packs" / "tiny").exists())
+        status, _body = self._post("/api/pack/delete", {"name": "tiny"})
+        self.assertEqual(status, 404)
 
     def test_page_is_served_with_the_hydration_hooks(self) -> None:
         with urllib.request.urlopen(self.base + "/", timeout=10) as response:
