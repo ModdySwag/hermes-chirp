@@ -14,6 +14,7 @@ for _entry in (str(REPO_ROOT), str(APP_DIR)):
         sys.path.insert(0, _entry)
 
 import chirp  # noqa: E402
+import chirp_diag  # noqa: E402
 import chirp_settings  # noqa: E402
 
 
@@ -113,6 +114,40 @@ class PaletteContrastTests(unittest.TestCase):
     def test_palette_carries_every_key_the_panel_draws(self) -> None:
         for key in ("bg", "panel", "row", "accent", "dim", "text", "warn"):
             self.assertIn(key, chirp_settings.PALETTE)
+
+
+class DottedConfigTests(unittest.TestCase):
+    def test_get_path_walks_nested_dicts(self) -> None:
+        data = {"alerts": {"context_pct": 55, "kinds": {"stall": False}}, "volume": 0.4}
+        self.assertEqual(chirp_settings.get_path(data, "alerts.context_pct"), 55)
+        self.assertFalse(chirp_settings.get_path(data, "alerts.kinds.stall"))
+        self.assertEqual(chirp_settings.get_path(data, "volume"), 0.4)
+        self.assertIsNone(chirp_settings.get_path(data, "alerts.missing"))
+
+    def test_set_path_creates_intermediate_objects(self) -> None:
+        data: dict = {}
+        chirp_settings.set_path(data, "alerts.context_pct", 60)
+        self.assertEqual(data, {"alerts": {"context_pct": 60}})
+        chirp_settings.set_path(data, "alerts.kinds.stall", False)
+        self.assertEqual(data["alerts"]["kinds"]["stall"], False)
+        with self.assertRaises(ValueError):
+            chirp_settings.set_path(data, "", 1)
+
+
+class DiagnosticsBundleTests(unittest.TestCase):
+    def test_redact_masks_credential_keys_recursively(self) -> None:
+        payload = {"api_key": "abc", "nested": {"auth_token": "xyz", "volume": 0.6},
+                   "items": [{"password": "p"}, {"ok": 1}]}
+        scrubbed = chirp_diag.redact(payload)
+        self.assertEqual(scrubbed["api_key"], "***")
+        self.assertEqual(scrubbed["nested"]["auth_token"], "***")
+        self.assertEqual(scrubbed["nested"]["volume"], 0.6)
+        self.assertEqual(scrubbed["items"][0]["password"], "***")
+        self.assertEqual(scrubbed["items"][1]["ok"], 1)
+
+    def test_tail_reports_a_missing_file_instead_of_raising(self) -> None:
+        text = chirp_diag.tail(Path(tempfile.gettempdir()) / "chirp-no-such-log.log", 5)
+        self.assertIn("(no chirp-no-such-log.log", text)
 
 
 if __name__ == "__main__":

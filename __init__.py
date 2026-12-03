@@ -11,7 +11,6 @@ import sys
 import tempfile
 import time
 import wave
-import zipfile
 from pathlib import Path
 
 from .chirp import Chirp, CUSTOM_HOOKS, PLUGIN_DIR, list_packs, user_packs_dir
@@ -21,6 +20,7 @@ _APP_DIR = Path(__file__).resolve().parent / "app"
 if str(_APP_DIR) not in sys.path:
     sys.path.append(str(_APP_DIR))
 import chirp_settings as cs  # noqa: E402
+import chirp_diag  # noqa: E402
 
 logger = logging.getLogger("chirp")
 
@@ -122,6 +122,12 @@ def _setup(sub) -> None:
     diag = subs.add_parser("diagnostics", help="Print a diagnostic bundle (optionally as a zip).")
     diag.add_argument("--zip", dest="zip_path", nargs="?", const="", default=None,
                       help="Write a zip; no path means next to the plugin.")
+    config = subs.add_parser("config", help="Read any settings key, or set one (dots allowed).")
+    config_subs = config.add_subparsers(dest="config_command")
+    config_get = config_subs.add_parser("get"); config_get.add_argument("key", nargs="?")
+    config_set = config_subs.add_parser("set")
+    config_set.add_argument("key")
+    config_set.add_argument("value")
 
     pack = subs.add_parser("pack", help="List, switch, create or delete sound packs.")
     pack_subs = pack.add_subparsers(dest="pack_command")
@@ -228,6 +234,8 @@ def _handle(args) -> None:
         _alert_cmd(engine, args)
     elif command == "diagnostics":
         _diagnostics_cmd(engine, getattr(args, "zip_path", None))
+    elif command == "config":
+        _config_cmd(args)
     elif command == "trace":
         _trace_cmd(args.state)
     elif command == "stats":
@@ -307,6 +315,57 @@ def _put_effective(settings: dict, key: str, value) -> None:
         profiles[name][key] = value
     else:
         settings[key] = value
+
+
+def _coerce_value(text: str):
+    """Parse a CLI value: booleans in plain words, JSON, else the raw string."""
+    lowered = str(text).strip().lower()
+    if lowered in {"on", "yes"}:
+        return True
+    if lowered in {"off", "no"}:
+        return False
+    try:
+        return json.loads(text)
+    except Exception:
+        return text
+
+
+def _put_path(settings: dict, key: str, value) -> str:
+    """Write a dotted key into the right layer; returns the layer name."""
+    root = str(key).split(".", 1)[0]
+    if root in cs.PROFILE_KEYS:
+        name = _active_name(settings)
+        profiles = settings.setdefault("profiles", {})
+        if name != "default" and isinstance(profiles.get(name), dict):
+            cs.set_path(profiles[name], key, value)
+            return name
+    cs.set_path(settings, key, value)
+    return "default"
+
+
+def _config_cmd(args) -> None:
+    sub = getattr(args, "config_command", None)
+    settings = _load_settings()
+    effective = cs.with_defaults(_effective_settings(settings))
+    if sub in (None, "get"):
+        key = getattr(args, "key", None)
+        if not key:
+            print(json.dumps(effective, indent=2, sort_keys=True))
+            return
+        value = cs.get_path(effective, key, None)
+        if value is None:
+            print(f"(unset) {key}")
+        else:
+            print(json.dumps(value, indent=2, sort_keys=True))
+        return
+    if sub == "set":
+        value = _coerce_value(args.value)
+        layer = _put_path(settings, args.key, value)
+        _save_settings(settings)
+        where = "active profile" if layer != "default" else "base"
+        print(f"{args.key} = {json.dumps(value)} ({where})")
+        return
+    print("usage: hermes chirp config get [key] | set <key> <value>")
 
 
 def _version() -> str:
@@ -523,70 +582,16 @@ def _alert_cmd(engine: Chirp, args) -> None:
     print("test alert written and played" if ok else "alert did not fire (alerts disabled?)")
 
 
-def _redacted_settings() -> dict:
-    secret = re.compile(r"key|token|secret|password", re.IGNORECASE)
-
-    def scrub(value):
-        if isinstance(value, dict):
-            return {str(k): ("***" if secret.search(str(k)) else scrub(v)) for k, v in value.items()}
-        if isinstance(value, list):
-            return [scrub(item) for item in value]
-        return value
-
-    return scrub(_load_settings())
-
-
-def _tail(path: Path, lines: int) -> str:
-    try:
-        return "\n".join(path.read_text(encoding="utf-8", errors="replace").splitlines()[-lines:])
-    except Exception as exc:
-        return f"(no {path.name}: {exc})"
-
-
-def _diagnostics_text(engine: Chirp) -> str:
-    import contextlib
-    import io
-
-    buffer = io.StringIO()
-    with contextlib.redirect_stdout(buffer):
-        _doctor(engine)
-    parts = [
-        f"chirp {_version()}  python {sys.version.split()[0]}",
-        f"plugin:   {PLUGIN_DIR}",
-        f"settings: {_settings_path()}",
-        "",
-        "== doctor ==",
-        buffer.getvalue().strip(),
-        "",
-        "== last alerts (10) ==",
-        _tail(PLUGIN_DIR / "alerts.jsonl", 10),
-        "",
-        "== last events (10) ==",
-        _tail(PLUGIN_DIR / "events.jsonl", 10),
-        "",
-        "== panel.log (40) ==",
-        _tail(PLUGIN_DIR / "panel.log", 40),
-        "",
-        "== tray.log (40) ==",
-        _tail(PLUGIN_DIR / "tray.log", 40),
-    ]
-    return "\n".join(parts)
-
-
 def _diagnostics_cmd(engine: Chirp, zip_path: str | None) -> None:
-    text = _diagnostics_text(engine)
+    settings = _load_settings()
+    text = chirp_diag.build_text(engine, PLUGIN_DIR, _settings_path(), _version(),
+                                 settings=settings)
     print(text)
     if zip_path is None:
         return
-    target = Path(zip_path) if zip_path else PLUGIN_DIR / f"chirp-diagnostics-{time.strftime('%Y%m%d-%H%M%S')}.zip"
-    target.parent.mkdir(parents=True, exist_ok=True)
-    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
-        archive.writestr("diagnostics.txt", text + "\n")
-        archive.writestr("settings-redacted.json", json.dumps(_redacted_settings(), indent=2) + "\n")
-        archive.writestr("alerts-tail.txt", _tail(PLUGIN_DIR / "alerts.jsonl", 50) + "\n")
-        archive.writestr("events-tail.txt", _tail(PLUGIN_DIR / "events.jsonl", 50) + "\n")
-        archive.writestr("panel-log.txt", _tail(PLUGIN_DIR / "panel.log", 200) + "\n")
-        archive.writestr("tray-log.txt", _tail(PLUGIN_DIR / "tray.log", 200) + "\n")
+    target = Path(zip_path) if zip_path else chirp_diag.default_zip_name(PLUGIN_DIR)
+    chirp_diag.write_zip(target, engine, PLUGIN_DIR, _settings_path(), _version(),
+                         settings=settings)
     print(f"\ndiagnostics zip: {target}")
 
 
@@ -743,45 +748,5 @@ def _slash(raw_args: str) -> str:
 
 
 def _doctor(engine: Chirp, contrast: bool = False) -> None:
-    problems = 0
-    try:
-        import winsound  # noqa: F401
-        print("  [ok] winsound available")
-    except Exception as exc:
-        problems += 1
-        print(f"  [!!] winsound unavailable: {exc}")
-
-    pack_dir = engine._pack_dir()
-    if pack_dir.is_dir():
-        print(f"  [ok] pack dir: {pack_dir}")
-    else:
-        problems += 1
-        print(f"  [!!] pack dir missing: {pack_dir}")
-
-    expected = ["boot", "prompt", "think", "done", "error", "model", "approval", "subagent",
-                "compact", "stop", "tool_term", "tool_write", "tool_read", "tool_net",
-                "tool_browser", "tool_generic"]
-    for stem in expected:
-        path = pack_dir / f"{stem}.wav"
-        if path.is_file():
-            print(f"  [ok] {stem}.wav ({_duration(path):.2f}s)")
-        else:
-            problems += 1
-            print(f"  [!!] missing {stem}.wav")
-
-    rows = cs.contrast_report()
-    failing = [row for row in rows if not row[3]]
-    for label, ratio, floor, _ok in failing:
-        problems += 1
-        print(f"  [!!] contrast {label}: {ratio:.2f}:1 (needs {floor:.1f}:1)")
-    if contrast:
-        print("  palette contrast (WCAG AA):")
-        for label, ratio, floor, ok in rows:
-            print(f"  [{'ok' if ok else '!!'}] {label}: {ratio:.2f}:1 (needs {floor:.1f}:1)")
-    elif not failing:
-        print(f"  [ok] palette contrast: {len(rows)}/{len(rows)} text pairs pass AA")
-
-    print(f"  config: enabled={engine._enabled()} volume={engine._volume():.2f} "
-          f"pack={engine._cfg('pack', 'default')!r} surfaces={engine._cfg('surfaces', ['cli', 'tui'])!r}")
-    print(f"  env kill switch: HERMES_CHIRP={os.environ.get('HERMES_CHIRP', '(unset)')}")
-    print("All good." if not problems else f"{problems} problem(s) found.")
+    for line in chirp_diag.doctor_lines(engine, contrast):
+        print(line)

@@ -65,6 +65,7 @@ hermes chirp pack    rotate [on|off|show|set <pack> ...]   # a new set each sess
 hermes chirp event   list | add <hook> <sound> [--field F] [--regex R] [--cooldown-ms N] | remove <n>
 hermes chirp alert test
 hermes chirp diagnostics [--zip PATH]     # redacted settings, doctor, logs, tails
+hermes chirp config get [key] | set <key> <value>   # dotted keys work: alerts.context_pct
 hermes chirp trace on | off               # hook tracing to logs/chirp-trace.log
 hermes chirp stats                        # play counts from events.jsonl
 ```
@@ -79,6 +80,7 @@ Profile and pack commands edit the same `settings.json` the panel writes, so the
 - THINKING TICK (opt-in): a soft tick when a reply starts streaming
 - one row per sound: on/off, level (a share of master), length (trim the WAV in milliseconds), gap (cooldown before that sound can repeat), and a play button
 - TEST ALL walks the pack; RESET returns to defaults
+- COPY DIAGNOSTICS puts a support summary on the clipboard; SAVE DIAGNOSTICS ZIP writes the same bundle as a file (`chirp-diagnostics-<time>.zip` next to the plugin)
 
 Every change is written to `settings.json` beside the plugin and picked up by the running gateway within a second — no restart.
 

@@ -172,6 +172,11 @@ def _merge(base: dict, extra: dict) -> dict:
     return out
 
 
+def with_defaults(data: dict) -> dict:
+    """A read view of sparse settings with the code defaults filled in."""
+    return _merge(DEFAULTS, data if isinstance(data, dict) else {})
+
+
 def load(path: Path | str | None = None) -> dict:
     path = Path(path) if path else default_settings_path()
     try:
@@ -280,6 +285,33 @@ def contrast_report() -> list[tuple[str, float, float, bool]]:
         ratio = contrast_ratio(PALETTE[fg_key], PALETTE[bg_key])
         rows.append((label, ratio, floor, ratio >= floor))
     return rows
+
+
+# ---------------------------------------------------------- dotted config keys
+
+def get_path(mapping: dict, key: str, default=None):
+    """Read a dotted key (`alerts.context_pct`) out of nested dicts."""
+    node = mapping
+    for part in str(key).split("."):
+        if not isinstance(node, dict) or part not in node:
+            return default
+        node = node[part]
+    return node
+
+
+def set_path(mapping: dict, key: str, value) -> None:
+    """Write a dotted key into nested dicts, creating intermediate objects."""
+    parts = [part for part in str(key).split(".") if part]
+    if not parts:
+        raise ValueError("empty config key")
+    node = mapping
+    for part in parts[:-1]:
+        child = node.get(part)
+        if not isinstance(child, dict):
+            child = {}
+            node[part] = child
+        node = child
+    node[parts[-1]] = value
 
 
 

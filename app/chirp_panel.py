@@ -40,6 +40,7 @@ sys.path.insert(0, str(HERE))
 import chirp as engine_mod  # noqa: E402
 import chirp_dsp  # noqa: E402
 import chirp_packs as cpacks  # noqa: E402
+import chirp_diag  # noqa: E402
 import chirp_settings as cs  # noqa: E402
 
 BG = cs.PALETTE["bg"]
@@ -128,6 +129,7 @@ TIPS_MAP = {
     "GET MORE PACKS": "Browse and download extra genre packs. They install into your Hermes folder, not the plugin, so updates keep them.",
     "PACK LIBRARY": "Where the pack index (packs.json) is read from. The hosted library is on moddys.net; a local folder or server works too.",
     "COPY DIAGNOSTICS": "Copy a support summary (versions, pack, doctor checks, recent logs) to the clipboard.",
+    "SAVE DIAGNOSTICS ZIP": "Write a support zip (doctor, redacted settings, log tails) next to the plugin and show its name in the status line.",
     "OPEN FOLDER": "Open the plugin folder in Explorer.",
     "RELOAD": "Re-read settings.json from disk.",
     "WHEN": "Pick the moment: a tool finishes, a skill is used, a subagent finishes, etc.",
@@ -1696,6 +1698,8 @@ class Panel:
                   relief="flat", padx=10).grid(row=2, column=3, sticky="w", padx=4)
         tk.Button(box, text="COPY DIAGNOSTICS", command=self._copy_diagnostics, bg=ROW, fg=TEXT,
                   relief="flat", padx=10).grid(row=2, column=4, sticky="w", padx=4)
+        tk.Button(box, text="SAVE DIAGNOSTICS ZIP", command=self._save_diagnostics_zip, bg=ROW, fg=TEXT,
+                  relief="flat", padx=10).grid(row=2, column=5, sticky="w", padx=4)
 
         tk.Label(box, text="PACKS", bg=PANEL, fg=ACCENT,
                  font=("Consolas", 11, "bold")).grid(row=3, column=0, sticky="w", padx=10, pady=6)
@@ -1858,6 +1862,16 @@ class Panel:
         self.root.clipboard_append(text)
         self.root.update_idletasks()
         self.status.configure(text=f"diagnostics copied ({len(text)} chars)", fg=ACCENT)
+
+    def _save_diagnostics_zip(self) -> None:
+        """Write the same support bundle the CLI produces, next to the plugin."""
+        try:
+            target = chirp_diag.default_zip_name(PLUGIN_DIR)
+            chirp_diag.write_zip(target, self.engine, PLUGIN_DIR, self.path,
+                                 _plugin_version(), settings=self.base)
+            self.status.configure(text=f"diagnostics zip: {target.name}", fg=ACCENT)
+        except Exception as exc:
+            self.status.configure(text=f"diagnostics zip failed: {exc}", fg=WARN)
 
     def _new_pack(self) -> None:
         name = _ask("New pack name", "pack")
