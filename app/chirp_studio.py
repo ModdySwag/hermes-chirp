@@ -1,19 +1,33 @@
-"""chirp studio — the local web surface (Phase 1).
+"""chirp studio — the local web surface.
 
 Serves the Studio UI on 127.0.0.1 with a one-time token and exposes the small API
-the page needs: read state, write a few settings, play a cue. No external deps.
+the page needs: read state, write settings, play a cue, manage profiles and the
+pack library. No external deps.
 """
 
 from __future__ import annotations
 
 import json
+import re
 import secrets
+import threading
+import time
 import urllib.parse
 import wave
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import chirp_settings as cs
+
+GROUP = {
+    "boot": "session", "prompt": "turn", "think": "turn", "done": "turn",
+    "error": "turn", "stop": "turn", "model": "model", "approval": "approval",
+    "subagent": "subagent", "compact": "compact",
+}
+
+VALID_SOUNDS = tuple(stem for stem, _label in cs.SOUNDS)
+_HHMM = re.compile(r"^([01]?\d|2[0-3]):[0-5]\d$")
+_SURFACE = re.compile(r"^[a-z0-9_-]{1,24}$")
 
 
 def _default_packs() -> list[str]:
@@ -25,13 +39,20 @@ def _default_packs() -> list[str]:
         return ["default"]
 
 
-GROUP = {
-    "boot": "session", "prompt": "turn", "think": "turn", "done": "turn",
-    "error": "turn", "stop": "turn", "model": "model", "approval": "approval",
-    "subagent": "subagent", "compact": "compact",
-}
+def _default_user_packs_dir():
+    try:
+        import chirp as engine_mod
+        return engine_mod.user_packs_dir()
+    except Exception:
+        return None
 
-VALID_SOUNDS = tuple(stem for stem, _label in cs.SOUNDS)
+
+def _default_packs_roots():
+    try:
+        import chirp as engine_mod
+        return engine_mod.packs_roots()
+    except Exception:
+        return []
 
 
 def _duration(path: Path) -> int:
@@ -62,6 +83,37 @@ def _active_profiles(raw: dict) -> tuple[str, str, str]:
     if auto == "default" or not isinstance(profiles.get(auto), dict):
         auto = ""
     return chosen, (auto or chosen), auto
+
+
+def _pack_rows(ctx: "StudioContext", state: dict) -> list[dict]:
+    active = str(state.get("pack") or "default")
+    roots = []
+    try:
+        roots = [Path(root) for root in (ctx.packs_roots() or [])]
+    except Exception:
+        roots = []
+    rows = []
+    for name in ctx.list_packs():
+        folder = None
+        for root in roots:
+            candidate = root / name
+            if candidate.is_dir():
+                folder = candidate
+                break
+        meta = {}
+        if folder is not None:
+            try:
+                data = json.loads((folder / "pack.json").read_text(encoding="utf-8"))
+                meta = data if isinstance(data, dict) else {}
+            except Exception:
+                meta = {}
+        rows.append({
+            "name": name,
+            "title": str(meta.get("title") or name.replace("-", " ").title()),
+            "cues": len(list(folder.glob("*.wav"))) if folder else 0,
+            "active": name == active,
+        })
+    return rows
 
 
 def build_state(ctx: "StudioContext") -> dict:
@@ -99,13 +151,18 @@ def build_state(ctx: "StudioContext") -> dict:
             "active": name == effective,
         }
 
+    alerts_in = state.get("alerts") if isinstance(state.get("alerts"), dict) else {}
+    quiet_in = state.get("quiet_hours") if isinstance(state.get("quiet_hours"), dict) else {}
+
     rotation_cfg = {}
     rotation_next = ""
     rotation_count = 0
+    rotation_packs = []
     try:
         rotation_cfg = ctx.engine.rotation_cfg(raw)
         rotation_next = ctx.engine.rotation_next_pack(raw) or ""
         rotation_count = len(ctx.engine._installed_rotation_packs(raw))
+        rotation_packs = [str(name) for name in (rotation_cfg.get("packs") or [])]
     except Exception:
         pass
 
@@ -120,13 +177,23 @@ def build_state(ctx: "StudioContext") -> dict:
         "profile_list": [_layer("default")] + [_layer(str(name)) for name in sorted(profiles)],
         "pack": str(state.get("pack") or "default"),
         "packs": ctx.list_packs(),
+        "pack_list": _pack_rows(ctx, state),
         "think": bool(state.get("think_sounds", False)),
         "surfaces": state.get("surfaces") or ["cli", "tui"],
         "min_gap": int(state.get("min_gap_ms", 90) or 0),
+        "quiet": {"from": str(quiet_in.get("from") or ""), "to": str(quiet_in.get("to") or "")},
+        "alerts": {
+            "enabled": bool(alerts_in.get("enabled", True)),
+            "balloon": bool(alerts_in.get("balloon", True)),
+            "context_pct": int(alerts_in.get("context_pct", 80) or 0),
+            "stall_min": int(alerts_in.get("stall_min", 5) or 0),
+            "repeat_min": int(alerts_in.get("repeat_min", 10) or 0),
+        },
         "rotation": {
             "enabled": bool(rotation_cfg.get("enabled")),
             "next": rotation_next,
             "count": rotation_count,
+            "packs": rotation_packs,
         },
         "auto_rules": [
             {"from": str(rule.get("from") or ""), "to": str(rule.get("to") or ""),
@@ -144,14 +211,26 @@ def _clamp(value, low: float, high: float) -> float:
         return low
 
 
-def apply_settings(ctx: "StudioContext", body: dict) -> dict:
-    """Apply the handful of Phase-1 updates, profile-aware, and bump the engine."""
+def _save(ctx: "StudioContext", raw: dict) -> None:
+    cs.save(ctx.settings_path, raw)
+    try:
+        ctx.engine._settings_at = -10.0
+        ctx.engine._effective_at = -10.0
+    except Exception:
+        pass
+
+
+def _raw_file(ctx: "StudioContext") -> dict:
     try:
         raw = json.loads(ctx.settings_path.read_text(encoding="utf-8"))
-        if not isinstance(raw, dict):
-            raw = {}
+        return raw if isinstance(raw, dict) else {}
     except Exception:
-        raw = {}
+        return {}
+
+
+def apply_settings(ctx: "StudioContext", body: dict) -> dict:
+    """Apply the Phase-1/2 updates, profile-aware, and bump the engine."""
+    raw = _raw_file(ctx)
     name = str(raw.get("active_profile") or "default")
     profiles = raw.setdefault("profiles", {})
     target = profiles[name] if name != "default" and isinstance(profiles.get(name), dict) else raw
@@ -162,6 +241,58 @@ def apply_settings(ctx: "StudioContext", body: dict) -> dict:
         target["enabled"] = bool(body["enabled"])
     if "think" in body:
         target["think_sounds"] = bool(body["think"])
+    if "min_gap" in body:
+        target["min_gap_ms"] = int(_clamp(body["min_gap"], 0, 5000))
+    if "surfaces" in body:
+        parts = re.split(r"[;,]", body["surfaces"]) if isinstance(body["surfaces"], str) else body["surfaces"]
+        clean: list[str] = []
+        if isinstance(parts, (list, tuple)):
+            for part in list(parts)[:12]:
+                text = str(part).strip().lower()
+                if text and _SURFACE.match(text) and text not in clean:
+                    clean.append(text)
+        target["surfaces"] = clean or ["cli", "tui"]
+    if isinstance(body.get("quiet"), dict):
+        quiet = body["quiet"]
+        start = str(quiet.get("from") or "").strip()
+        end = str(quiet.get("to") or "").strip()
+        if (not start and not end) or (_HHMM.match(start) and _HHMM.match(end)):
+            target["quiet_hours"] = {"from": start, "to": end}
+    if isinstance(body.get("alerts"), dict):
+        alerts_in = body["alerts"]
+        current = dict(cs.DEFAULTS.get("alerts") or {})
+        base_alerts = cs.with_defaults(raw).get("alerts")
+        if isinstance(base_alerts, dict):
+            current.update(base_alerts)
+        overlay = target.get("alerts") if target is not raw else None
+        if isinstance(overlay, dict):
+            current.update(overlay)
+        if "enabled" in alerts_in:
+            current["enabled"] = bool(alerts_in["enabled"])
+        if "balloon" in alerts_in:
+            current["balloon"] = bool(alerts_in["balloon"])
+        if "context_pct" in alerts_in:
+            current["context_pct"] = int(_clamp(alerts_in["context_pct"], 1, 100))
+        if "stall_min" in alerts_in:
+            current["stall_min"] = int(_clamp(alerts_in["stall_min"], 1, 1440))
+        if "repeat_min" in alerts_in:
+            current["repeat_min"] = int(_clamp(alerts_in["repeat_min"], 1, 1440))
+        target["alerts"] = current
+    if "pack" in body:
+        pack = str(body["pack"] or "")
+        if pack in ctx.list_packs():
+            target["pack"] = pack
+    if isinstance(body.get("rotation"), dict):
+        rotation = body["rotation"]
+        cfg = raw.setdefault("pack_rotation", {})
+        if not isinstance(cfg, dict):
+            cfg = {}
+            raw["pack_rotation"] = cfg
+        if "enabled" in rotation:
+            cfg["enabled"] = bool(rotation["enabled"])
+        if isinstance(rotation.get("packs"), list):
+            installed = ctx.list_packs()
+            cfg["packs"] = [str(item) for item in rotation["packs"] if str(item) in installed]
 
     sound = str(body.get("sound") or "")
     if sound and sound in VALID_SOUNDS:
@@ -187,24 +318,171 @@ def apply_settings(ctx: "StudioContext", body: dict) -> dict:
                 else:
                     morphs[sound] = dict(cs.MORPH_PRESETS[morph_name])
 
-    cs.save(ctx.settings_path, raw)
-    try:
-        ctx.engine._settings_at = -10.0
-        ctx.engine._effective_at = -10.0
-    except Exception:
-        pass
+    _save(ctx, raw)
     return build_state(ctx)
+
+
+def _clean_profile_name(value) -> str:
+    return " ".join(str(value or "").split())[:40]
+
+
+def apply_profile(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
+    """use / new / duplicate / delete a profile, with the panel's layer rules."""
+    raw = _raw_file(ctx)
+    profiles = raw.setdefault("profiles", {})
+    if not isinstance(profiles, dict):
+        profiles = {}
+        raw["profiles"] = profiles
+    action = str(body.get("action") or "")
+    name = _clean_profile_name(body.get("name"))
+    if action != "delete" and name.lower() == "default":
+        return 400, {"error": "'default' is the base layer and cannot be replaced"}
+
+    if action == "use":
+        target = name or "default"
+        if target != "default" and target not in profiles:
+            return 404, {"error": "no such profile"}
+        raw["active_profile"] = target
+    elif action in ("new", "duplicate"):
+        if not name:
+            return 400, {"error": "name required"}
+        if name in profiles:
+            return 409, {"error": "a profile with that name exists"}
+        if action == "duplicate":
+            source_name = _clean_profile_name(body.get("source")) or "default"
+            if source_name != "default" and source_name not in profiles:
+                return 404, {"error": "no such source profile"}
+            source = profiles.get(source_name) if source_name != "default" else None
+            if isinstance(source, dict):
+                snapshot = json.loads(json.dumps(source))
+            else:
+                snapshot = _layer_snapshot(ctx)
+        else:
+            snapshot = _layer_snapshot(ctx)
+        profiles[name] = snapshot
+        if action == "new":
+            raw["active_profile"] = name
+    elif action == "delete":
+        if not name:
+            return 400, {"error": "name required"}
+        if name not in profiles:
+            return 404, {"error": "no such profile"}
+        profiles.pop(name, None)
+        if str(raw.get("active_profile") or "default") == name:
+            raw["active_profile"] = "default"
+        rules = [rule for rule in (raw.get("auto_profiles") or [])
+                 if not (isinstance(rule, dict) and str(rule.get("profile") or "") == name)]
+        raw["auto_profiles"] = rules
+    else:
+        return 400, {"error": "unknown action"}
+
+    _save(ctx, raw)
+    return 200, build_state(ctx)
+
+
+def _layer_snapshot(ctx: "StudioContext") -> dict:
+    """The effective profile keys right now, ready to become a saved overlay."""
+    state = build_state(ctx)
+    snapshot = {key: state.get(key) for key in cs.PROFILE_KEYS if key in state}
+    return json.loads(json.dumps(snapshot))
+
+
+def apply_auto_rules(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
+    raw = _raw_file(ctx)
+    rules_in = body.get("rules")
+    if not isinstance(rules_in, list):
+        return 400, {"error": "rules must be a list"}
+    profiles = raw.get("profiles") if isinstance(raw.get("profiles"), dict) else {}
+    clean = []
+    for rule in rules_in[:24]:
+        if not isinstance(rule, dict):
+            continue
+        start = str(rule.get("from") or "").strip()
+        end = str(rule.get("to") or "").strip()
+        profile = _clean_profile_name(rule.get("profile"))
+        if not (_HHMM.match(start) and _HHMM.match(end) and profile):
+            continue
+        if profile != "default" and profile not in profiles:
+            continue
+        clean.append({"from": start, "to": end, "profile": profile})
+    raw["auto_profiles"] = clean
+    _save(ctx, raw)
+    return 200, build_state(ctx)
+
+
+def load_index(ctx: "StudioContext", url: str = "") -> dict:
+    """Fetch and cache the pack index; annotate which packs are installed."""
+    import chirp_packs
+    url = str(url or "").strip() or chirp_packs.DEFAULT_INDEX_URL
+    with ctx.lock:
+        cached = ctx.index
+    index = None
+    if cached and cached.get("url") == url and time.monotonic() - cached.get("at", 0) < 300:
+        index = cached.get("index")
+    if not isinstance(index, dict):
+        index = chirp_packs.fetch_index(url)
+        with ctx.lock:
+            ctx.index = {"url": url, "at": time.monotonic(), "index": index}
+    installed = set(ctx.list_packs())
+    packs = [dict(entry, installed=entry["id"] in installed) for entry in index["packs"]]
+    return {"url": url, "base_url": index["base_url"], "packs": packs}
+
+
+def start_install(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
+    """Kick off a background pack install and return its job record."""
+    import chirp_packs
+    pack_id = str(body.get("id") or "")
+    if not pack_id:
+        return 400, {"error": "id required"}
+    try:
+        index = load_index(ctx, body.get("url"))
+    except Exception as exc:
+        return 502, {"error": str(exc)}
+    entry = next((item for item in index["packs"] if item["id"] == pack_id), None)
+    if entry is None:
+        return 404, {"error": "pack not in the index"}
+    root = ctx.user_packs_dir()
+    if not root:
+        return 503, {"error": "no user pack folder configured"}
+    replace = bool(body.get("replace"))
+
+    job_id = secrets.token_hex(4)
+    job = {"id": job_id, "pack": pack_id, "state": "running", "pct": 0, "message": "starting"}
+    with ctx.lock:
+        ctx.jobs[job_id] = job
+        while len(ctx.jobs) > 20:
+            ctx.jobs.pop(next(iter(ctx.jobs)))
+
+    def report(done: int, total: int) -> None:
+        job["pct"] = int(100 * done / total) if total else 0
+        job["message"] = (f"{done // 1024} KB" + (f" / {total // 1024} KB" if total else ""))
+
+    def run() -> None:
+        try:
+            folder = chirp_packs.install(entry, index["base_url"], Path(root),
+                                         progress=report, replace=replace)
+            job.update(state="done", pct=100, message="installed", folder=str(folder))
+        except Exception as exc:
+            job.update(state="failed", message=str(exc))
+
+    threading.Thread(target=run, daemon=True, name=f"chirp-pack-{pack_id}").start()
+    return 200, {"job": dict(job)}
 
 
 class StudioContext:
     def __init__(self, engine, settings_path: Path, html_path: Path, version: str,
-                 list_packs=None):
+                 list_packs=None, user_packs_dir=None, packs_roots=None):
         self.engine = engine
         self.settings_path = Path(settings_path)
         self.html_path = Path(html_path)
         self.version = version
         self.list_packs = list_packs or _default_packs
+        self.user_packs_dir = user_packs_dir or _default_user_packs_dir
+        self.packs_roots = packs_roots or _default_packs_roots
         self.token = secrets.token_urlsafe(18)
+        self.lock = threading.Lock()
+        self.jobs: dict[str, dict] = {}
+        self.index: dict | None = None
 
 
 class _Handler(BaseHTTPRequestHandler):
@@ -242,6 +520,25 @@ class _Handler(BaseHTTPRequestHandler):
                 return
             self._send(200, build_state(self.ctx))
             return
+        if parsed.path == "/api/pack/index":
+            if not self._authorized((query.get("token") or [""])[0]):
+                self._send(403, {"error": "bad token"})
+                return
+            try:
+                self._send(200, load_index(self.ctx, (query.get("url") or [""])[0]))
+            except Exception as exc:
+                self._send(502, {"error": str(exc)})
+            return
+        if parsed.path == "/api/pack/job":
+            if not self._authorized((query.get("token") or [""])[0]):
+                self._send(403, {"error": "bad token"})
+                return
+            job = self.ctx.jobs.get((query.get("id") or [""])[0])
+            if job is None:
+                self._send(404, {"error": "no such job"})
+                return
+            self._send(200, dict(job))
+            return
         self._send(404, {"error": "not found"})
 
     def do_POST(self):
@@ -257,6 +554,18 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if parsed.path == "/api/settings":
             self._send(200, apply_settings(self.ctx, body))
+            return
+        if parsed.path == "/api/profile":
+            code, payload = apply_profile(self.ctx, body)
+            self._send(code, payload)
+            return
+        if parsed.path == "/api/auto_profile":
+            code, payload = apply_auto_rules(self.ctx, body)
+            self._send(code, payload)
+            return
+        if parsed.path == "/api/pack/install":
+            code, payload = start_install(self.ctx, body)
+            self._send(code, payload)
             return
         if parsed.path == "/api/play":
             sound = str(body.get("sound") or "")

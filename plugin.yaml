@@ -1,5 +1,5 @@
 name: chirp
-version: 0.26.0
+version: 0.27.0
 description: "Sound effects for Hermes: a chime on boot, a tick when a prompt is sent, per-tool clicks, a completion sting, an error buzz and a warp chirp when the model changes. Ships with an earshot-rendered pack; any folder of WAVs can be dropped in."
 author: Moddy
 license: MIT

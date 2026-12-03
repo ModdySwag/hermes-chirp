@@ -14,7 +14,7 @@ import time
 import wave
 from pathlib import Path
 
-from .chirp import Chirp, CUSTOM_HOOKS, PLUGIN_DIR, list_packs, user_packs_dir
+from .chirp import Chirp, CUSTOM_HOOKS, PLUGIN_DIR, list_packs, packs_roots, user_packs_dir
 
 #: The settings schema module lives in app/ (shared with the panel).
 _APP_DIR = Path(__file__).resolve().parent / "app"
@@ -110,7 +110,7 @@ def _studio_cmd(engine, args) -> None:
 
     ctx = chirp_studio.StudioContext(
         engine, _settings_path(), PLUGIN_DIR / "app" / "studio.html", _version(),
-        list_packs=list_packs)
+        list_packs=list_packs, user_packs_dir=user_packs_dir, packs_roots=packs_roots)
     chirp_studio.serve(ctx, port=getattr(args, "port", 0),
                        open_browser=not getattr(args, "no_open", False))
 

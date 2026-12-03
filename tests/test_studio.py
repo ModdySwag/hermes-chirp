@@ -10,15 +10,19 @@ temp settings file, so the real settings.json and git tree are never touched.
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import sys
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
+import urllib.parse
 import urllib.request
 import wave
+import zipfile
 from pathlib import Path
 from unittest import mock
 
@@ -97,7 +101,8 @@ class StudioTests(unittest.TestCase):
 
     def _get(self, path: str, token: str | None = None) -> dict:
         token = self.ctx.token if token is None else token
-        with urllib.request.urlopen(f"{self.base}{path}?token={token}", timeout=10) as response:
+        sep = "&" if "?" in path else "?"
+        with urllib.request.urlopen(f"{self.base}{path}{sep}token={token}", timeout=10) as response:
             return json.loads(response.read())
 
     def _post(self, path: str, body: dict, token: str | None = None) -> tuple[int, dict]:
@@ -130,7 +135,7 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(boot["gap"], 220)
         self.assertEqual(boot["morph"], "clean")
         self.assertEqual(boot["file"], "boot.wav")
-        self.assertEqual(state["rotation"], {"enabled": False, "next": "", "count": 0})
+        self.assertEqual(state["rotation"], {"enabled": False, "next": "", "count": 0, "packs": []})
         self.assertEqual(state["auto_rules"], [])
         night = next(p for p in state["profile_list"] if p["name"] == "night")
         self.assertAlmostEqual(night["volume"], 0.2)
@@ -209,6 +214,140 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(state["auto"], "night")
         self.assertAlmostEqual(state["volume"], 0.2)
         self.assertEqual(state["auto_rules"][0]["profile"], "night")
+
+    def test_settings_phase2_fields(self) -> None:
+        _status, state = self._post("/api/settings", {
+            "min_gap": 200, "surfaces": "cli, tui, local",
+            "quiet": {"from": "23:00", "to": "06:00"},
+            "alerts": {"context_pct": 70}})
+        self.assertEqual(state["min_gap"], 200)
+        self.assertEqual(state["surfaces"], ["cli", "tui", "local"])
+        self.assertEqual(state["quiet"], {"from": "23:00", "to": "06:00"})
+        self.assertEqual(state["alerts"]["context_pct"], 70)
+        saved = self._disk()
+        self.assertEqual(saved["min_gap_ms"], 200)
+        self.assertEqual(saved["surfaces"], ["cli", "tui", "local"])
+        self.assertEqual(saved["quiet_hours"], {"from": "23:00", "to": "06:00"})
+        self.assertEqual(saved["alerts"]["context_pct"], 70)
+        self.assertIn("kinds", saved["alerts"])
+
+        _status, state = self._post("/api/settings", {
+            "quiet": {"from": "99:99", "to": "nope"}, "surfaces": ["BAD SURFACE!", "cli"],
+            "pack": "does-not-exist"})
+        self.assertEqual(state["quiet"], {"from": "23:00", "to": "06:00"})
+        self.assertEqual(state["surfaces"], ["cli"])
+        self.assertEqual(state["pack"], "default")
+
+    def test_profile_lifecycle(self) -> None:
+        status, state = self._post("/api/profile", {"action": "new", "name": "work"})
+        self.assertEqual(status, 200)
+        self.assertIn("work", state["profiles"])
+        self.assertEqual(state["active_profile"], "work")
+        self.assertAlmostEqual(self._disk()["profiles"]["work"]["volume"], 0.6)
+
+        status, state = self._post("/api/profile", {
+            "action": "duplicate", "name": "copy", "source": "night"})
+        self.assertEqual(status, 200)
+        self.assertAlmostEqual(self._disk()["profiles"]["copy"]["volume"], 0.2)
+        self.assertEqual(state["active_profile"], "work")
+
+        status, _body = self._post("/api/profile", {"action": "new", "name": "copy"})
+        self.assertEqual(status, 409)
+        status, _body = self._post("/api/profile", {"action": "new", "name": "default"})
+        self.assertEqual(status, 400)
+
+        _status, state = self._post("/api/profile", {"action": "use", "name": "night"})
+        self.assertEqual(state["active_profile"], "night")
+        self.assertEqual(state["profile"], "night")
+
+        status, _body = self._post("/api/auto_profile", {
+            "rules": [{"from": "23:00", "to": "06:00", "profile": "night"}]})
+        self.assertEqual(status, 200)
+        self.assertEqual(len(self._disk()["auto_profiles"]), 1)
+
+        status, state = self._post("/api/profile", {"action": "delete", "name": "night"})
+        self.assertEqual(status, 200)
+        self.assertNotIn("night", state["profiles"])
+        self.assertEqual(self._disk()["active_profile"], "default")
+        self.assertEqual(self._disk()["auto_profiles"], [])
+        status, _body = self._post("/api/profile", {"action": "delete", "name": "night"})
+        self.assertEqual(status, 404)
+
+    def test_auto_rules_are_validated(self) -> None:
+        status, state = self._post("/api/auto_profile", {"rules": [
+            {"from": "23:00", "to": "06:00", "profile": "night"},
+            {"from": "99:99", "to": "06:00", "profile": "night"},
+            {"from": "08:00", "to": "09:00", "profile": "missing"},
+            "not a rule",
+        ]})
+        self.assertEqual(status, 200)
+        self.assertEqual(state["auto_rules"], [{"from": "23:00", "to": "06:00", "profile": "night"}])
+        status, _body = self._post("/api/auto_profile", {"rules": "nope"})
+        self.assertEqual(status, 400)
+
+    def _pack_library(self, pack_id: str = "tiny") -> Path:
+        lib = Path(self._tmp.name) / "library"
+        lib.mkdir(exist_ok=True)
+        zip_path = lib / f"{pack_id}.zip"
+        with zipfile.ZipFile(zip_path, "w") as archive:
+            for stem, _label in cs.SOUNDS:
+                archive.write(self.pack / f"{stem}.wav", f"{pack_id}/{stem}.wav")
+        blob = zip_path.read_bytes()
+        index = {"schema": 1, "base_url": lib.as_uri().rstrip("/") + "/",
+                 "packs": [{"id": pack_id, "title": "Tiny", "zip": f"{pack_id}.zip",
+                            "bytes": len(blob), "sha256": hashlib.sha256(blob).hexdigest()}]}
+        index_path = lib / "packs.json"
+        index_path.write_text(json.dumps(index), encoding="utf-8")
+        return index_path
+
+    def _wait_job(self, job_id: str) -> dict:
+        state: dict = {}
+        for _ in range(200):
+            state = self._get(f"/api/pack/job?id={job_id}")
+            if state.get("state") != "running":
+                break
+            time.sleep(0.05)
+        return state
+
+    def test_pack_index_install_use_and_rotation(self) -> None:
+        state = self._get("/api/state")
+        self.assertEqual([row["name"] for row in state["pack_list"]], ["default"])
+        self.assertTrue(state["pack_list"][0]["active"])
+        self.assertEqual(state["pack_list"][0]["cues"], 16)
+
+        index_path = self._pack_library()
+        index = self._get("/api/pack/index?url=" + urllib.parse.quote(index_path.as_uri(), safe=""))
+        self.assertEqual(index["packs"][0]["id"], "tiny")
+        self.assertFalse(index["packs"][0]["installed"])
+
+        status, body = self._post("/api/pack/install", {
+            "id": "tiny", "url": index_path.as_uri()})
+        self.assertEqual(status, 200)
+        job = self._wait_job(body["job"]["id"])
+        self.assertEqual(job["state"], "done", job)
+        self.assertTrue((self.home / "chirp-packs" / "tiny").is_dir())
+
+        status, body = self._post("/api/pack/install", {
+            "id": "tiny", "url": index_path.as_uri()})
+        duplicate = self._wait_job(body["job"]["id"])
+        self.assertEqual(duplicate["state"], "failed")
+
+        state = self._get("/api/state")
+        self.assertIn("tiny", state["packs"])
+        tiny = next(row for row in state["pack_list"] if row["name"] == "tiny")
+        self.assertEqual(tiny["cues"], 16)
+        self.assertFalse(tiny["active"])
+
+        _status, state = self._post("/api/settings", {"pack": "tiny"})
+        self.assertEqual(state["pack"], "tiny")
+        self.assertTrue(next(row for row in state["pack_list"] if row["name"] == "tiny")["active"])
+
+        _status, state = self._post("/api/settings", {
+            "rotation": {"enabled": True, "packs": ["tiny", "missing"]}})
+        self.assertTrue(state["rotation"]["enabled"])
+        self.assertEqual(state["rotation"]["packs"], ["tiny"])
+        self.assertEqual(state["rotation"]["next"], "tiny")
+        self.assertEqual(state["rotation"]["count"], 1)
 
     def test_page_is_served_with_the_hydration_hooks(self) -> None:
         with urllib.request.urlopen(self.base + "/", timeout=10) as response:
