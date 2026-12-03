@@ -398,5 +398,33 @@ class StudioTests(unittest.TestCase):
         self.assertIn("/api/play", page)
 
 
+    def test_pack_delete_refuses_a_pack_used_by_a_profile(self) -> None:
+        custom = self.home / "chirp-packs" / "custom"
+        custom.mkdir(parents=True)
+        self._seed({"pack": "default", "active_profile": "night",
+                    "profiles": {"night": {"pack": "custom"}}})
+        code, payload = self._post("/api/pack/delete", {"name": "custom"})
+        self.assertEqual(code, 409)
+        self.assertIn("profile 'night'", payload["error"])
+        self.assertTrue(custom.is_dir())
+
+    def test_new_profile_snapshot_keeps_every_profile_key(self) -> None:
+        code, _state = self._post("/api/profile", {"action": "new", "name": "copy"})
+        self.assertEqual(code, 200)
+        snapshot = self._disk()["profiles"]["copy"]
+        self.assertEqual(set(snapshot), set(cs.PROFILE_KEYS))
+
+    def test_unreadable_settings_is_never_overwritten(self) -> None:
+        broken = '{ not valid json'
+        self.settings_path.write_text(broken, encoding="utf-8")
+        code, payload = self._post("/api/settings", {"volume": 0.3})
+        self.assertEqual(code, 500)
+        self.assertIn("refusing to overwrite", payload["error"])
+        self.assertEqual(self.settings_path.read_text(encoding="utf-8"), broken)
+        code, _payload = self._post("/api/profile", {"action": "use", "name": "default"})
+        self.assertEqual(code, 500)
+        self.assertEqual(self.settings_path.read_text(encoding="utf-8"), broken)
+
+
 if __name__ == "__main__":
     unittest.main()

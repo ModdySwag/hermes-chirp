@@ -217,6 +217,11 @@ def _clamp(value, low: float, high: float) -> float:
         return low
 
 
+
+class SettingsUnreadable(RuntimeError):
+    """settings.json exists but cannot be read; handlers must refuse, never write over it."""
+
+
 def _save(ctx: "StudioContext", raw: dict) -> None:
     cs.save(ctx.settings_path, raw)
     try:
@@ -228,11 +233,17 @@ def _save(ctx: "StudioContext", raw: dict) -> None:
 
 def _raw_file(ctx: "StudioContext") -> dict:
     try:
-        raw = json.loads(ctx.settings_path.read_text(encoding="utf-8"))
-    except Exception:
+        text = ctx.settings_path.read_text(encoding="utf-8")
+    except FileNotFoundError:
         return {}
+    except OSError as exc:
+        raise SettingsUnreadable(f"settings.json could not be read: {exc}") from exc
+    try:
+        raw = json.loads(text or "{}")
+    except json.JSONDecodeError as exc:
+        raise SettingsUnreadable("settings.json is not valid JSON; refusing to overwrite it") from exc
     if not isinstance(raw, dict):
-        return {}
+        raise SettingsUnreadable("settings.json is not a JSON object; refusing to overwrite it")
     # wrong-shaped keys must not crash a handler later (profile UI, alerts, morphs)
     for key in ("profiles", "alerts", "per_sound", "per_sound_morph", "morph", "surface_volume"):
         if key in raw and not isinstance(raw[key], dict):
@@ -396,10 +407,14 @@ def apply_profile(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
 
 
 def _layer_snapshot(ctx: "StudioContext") -> dict:
-    """The effective profile keys right now, ready to become a saved overlay."""
-    state = build_state(ctx)
-    snapshot = {key: state.get(key) for key in cs.PROFILE_KEYS if key in state}
-    return json.loads(json.dumps(snapshot))
+    """Every profile key from the layer that is playing, defaults filled."""
+    raw = cs.load(ctx.settings_path)
+    merged = dict(raw)
+    name = cs.auto_profile_for(raw) or str(raw.get("active_profile") or "default")
+    profile = (raw.get("profiles") or {}).get(name)
+    if name != "default" and isinstance(profile, dict):
+        merged.update(profile)
+    return json.loads(json.dumps(cs.snapshot(merged)))
 
 
 def apply_auto_rules(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
@@ -483,6 +498,9 @@ def delete_pack(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
     raw = _raw_file(ctx)
     if str(raw.get("pack") or "default") == name:
         return 409, {"error": "switch to another set before deleting this one"}
+    for profile_name, profile in (raw.get("profiles") or {}).items():
+        if isinstance(profile, dict) and str(profile.get("pack") or "") == name:
+            return 409, {"error": f"profile '{profile_name}' uses this set; switch that profile first"}
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", name):
         return 400, {"error": "bad pack name"}
     root = ctx.user_packs_dir()
@@ -614,6 +632,13 @@ class _Handler(BaseHTTPRequestHandler):
             return False
         return bool(given) and secrets.compare_digest(given, self.ctx.token.encode("utf-8"))
 
+    def _run(self, fn, *args):
+        """Run a settings handler; an unreadable file is a 500, never a silent wipe."""
+        try:
+            return fn(*args)
+        except SettingsUnreadable as exc:
+            return 500, {"error": str(exc)}
+
     def do_GET(self):
         parsed = urllib.parse.urlparse(self.path)
         query = urllib.parse.parse_qs(parsed.query)
@@ -629,7 +654,8 @@ class _Handler(BaseHTTPRequestHandler):
             if not self._authorized((query.get("token") or [""])[0]):
                 self._send(403, {"error": "bad token"})
                 return
-            self._send(200, build_state(self.ctx))
+            code, payload = self._run(lambda: (200, build_state(self.ctx)))
+            self._send(code, payload)
             return
         if parsed.path == "/api/pack/index":
             if not self._authorized((query.get("token") or [""])[0]):
@@ -682,26 +708,27 @@ class _Handler(BaseHTTPRequestHandler):
             self._send(403, {"error": "bad token"})
             return
         if parsed.path == "/api/settings":
-            self._send(200, apply_settings(self.ctx, body))
+            code, payload = self._run(lambda: (200, apply_settings(self.ctx, body)))
+            self._send(code, payload)
             return
         if parsed.path == "/api/profile":
-            code, payload = apply_profile(self.ctx, body)
+            code, payload = self._run(apply_profile, self.ctx, body)
             self._send(code, payload)
             return
         if parsed.path == "/api/auto_profile":
-            code, payload = apply_auto_rules(self.ctx, body)
+            code, payload = self._run(apply_auto_rules, self.ctx, body)
             self._send(code, payload)
             return
         if parsed.path == "/api/pack/install":
-            code, payload = start_install(self.ctx, body)
+            code, payload = self._run(start_install, self.ctx, body)
             self._send(code, payload)
             return
         if parsed.path == "/api/pack/delete":
-            code, payload = delete_pack(self.ctx, body)
+            code, payload = self._run(delete_pack, self.ctx, body)
             self._send(code, payload)
             return
         if parsed.path == "/api/sound/file":
-            code, payload = apply_sound_file(self.ctx, body)
+            code, payload = self._run(apply_sound_file, self.ctx, body)
             self._send(code, payload)
             return
         if parsed.path == "/api/play":
