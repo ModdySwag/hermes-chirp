@@ -336,15 +336,29 @@ class Chirp:
         self._settings_at = now
         path = Path(os.environ.get("CHIRP_SETTINGS") or (PLUGIN_DIR / "settings.json"))
         try:
-            self._settings_cache = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
-        except Exception:
-            # Preserve a broken file for recovery instead of silently forgetting the setup.
+            raw = path.read_text(encoding="utf-8-sig") if path.is_file() else "{}"
+            data = json.loads(raw or "{}")
+            if not isinstance(data, dict):
+                data = {}
+            # a wrong-shaped key must not crash a hook later: drop anything of the wrong type
+            for key in ("profiles", "alerts", "per_sound", "per_sound_morph", "morph",
+                        "surface_volume"):
+                if key in data and not isinstance(data[key], dict):
+                    data.pop(key, None)
+            for key in ("auto_profiles", "events"):
+                if key in data and not isinstance(data[key], list):
+                    data.pop(key, None)
+            self._settings_cache = data
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            # a genuinely broken document is kept aside; a transient read error is not
             try:
                 stamp = time.strftime("%Y%m%d-%H%M%S")
                 path.replace(path.with_suffix(path.suffix + f".corrupt-{stamp}"))
             except OSError:
                 pass
             self._settings_cache = {}
+        except OSError:
+            return self._settings_cache or {}
         return self._settings_cache
 
     def _effective(self) -> dict:
@@ -621,9 +635,11 @@ class Chirp:
                 return Path(home) / "logs" / "chirp-trace.log"
             return PLUGIN_DIR / "chirp-trace.log"
 
-    def play(self, sound: str, *, platform: str | None = None, force: bool = False,
+    def play(self, sound: str, *, platform: str | None = None,
+             surface: str | None = None, force: bool = False,
              event: str = "manual", detail: str = "", ignore_quiet: bool = False) -> bool:
         """Queue *sound* for playback.  Returns True when it was accepted."""
+        platform = platform or surface
         try:
             sc = self._sound_cfg(sound)
             if not force:
@@ -808,7 +824,11 @@ class Chirp:
                             detail=",".join(sorted(kwargs.keys()))[:160])
             except Exception:
                 pass
-            return callback(**kwargs)
+            try:
+                return callback(**kwargs)
+            except Exception as exc:  # a hook must never raise into Hermes
+                logger.debug("chirp: hook %s failed: %s", hook_name, exc)
+                return None
 
         wrapper.__name__ = f"chirp_{hook_name}"
         return wrapper
@@ -973,7 +993,14 @@ def _read_trimmed(path: Path, trim_ms: int = 0) -> tuple[bytes, int]:
         rate = reader.getframerate() or 44100
         channels = reader.getnchannels()
         width = reader.getsampwidth()
-        frames = reader.readframes(reader.getnframes())
+        # a crafted WAV can declare a 4 GiB data chunk in a 100-byte file; bound by the
+        # real payload so readframes cannot allocate it
+        try:
+            payload = max(0, path.stat().st_size - 44)
+        except OSError:
+            payload = 0
+        limit = payload // max(1, int(channels) * int(width))
+        frames = reader.readframes(min(reader.getnframes(), limit))
     if width != 2:
         return b"", rate  # 24/32-bit files are not playable through this path
     if channels > 1 and frames:
