@@ -40,14 +40,15 @@ they carry the author's local paths.
 # command rewrites packs.json with the hashes it just produced.
 python tools\make-pack-index.py
 
-# source artifact — tracked files only, never a folder zip
-git archive --format=zip -9 --prefix=chirp-0.27.1/ -o dist\chirp-0.27.1-source.zip HEAD
+# No custom source asset. The repo is the source, and GitHub generates the tag's own archive;
+# publishing a second ~43 MB zip duplicates 32 pack source folders (~38 MB of WAVs) for nobody.
+# The packs release below carries the downloadable packs.
 ```
 
 Record size + sha256 for every file that will be published:
 
 ```powershell
-Get-FileHash packs\packs.json,dist\chirp-0.27.1-source.zip -Algorithm SHA256
+Get-FileHash packs\packs.json -Algorithm SHA256
 Get-ChildItem packs\*.zip | Measure-Object Length -Sum
 ```
 
@@ -61,12 +62,13 @@ gh repo edit ModdySwag/hermes-chirp --homepage https://moddys.net/chirp/ --descr
 # the pack release the index points at (DEFAULT_INDEX_URL and packs.json base_url both say packs-v1)
 gh release create packs-v1 packs\*.zip packs\packs.json --title "chirp sound packs v1" --notes-file tools\RELEASE-PACKS.md
 
-# the plugin release itself
-gh release create v0.27.1 dist\chirp-0.27.1-source.zip --title "chirp 0.27.1" --notes-file docs\RELEASE-0.27.1.md
+# the plugin release itself — tag and notes only; GitHub attaches the source archive
+gh release create v0.27.1 --title "chirp 0.27.1" --notes-file docs\RELEASE-0.27.1.md
 ```
 
 Pass: `gh release view packs-v1 --json assets` lists 33 assets (32 zips + `packs.json`);
-`gh release view v0.27.1 --json assets` lists the source zip; both URLs in `packs.json` resolve.
+`gh release view v0.27.1` shows the release and tag `v0.27.1` exists (no assets by design — the tag archive is the source);
+both URLs in `packs.json` resolve.
 
 ## 5 · Prove the release
 
