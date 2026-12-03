@@ -771,6 +771,34 @@ def diagnostics(ctx: "StudioContext", as_zip: bool) -> tuple[bytes, str, str]:
     return (text + "\n").encode("utf-8"), f"chirp-diagnostics-{stamp}.txt", "text/plain; charset=utf-8"
 
 
+def _save_download(ctx: "StudioContext", blob: bytes, name: str) -> tuple[int, dict]:
+    """Write a generated file where the user will find it, without a browser download.
+
+    pywebview's WebView2 cancels downloads unless a handler is set, so the Studio
+    saves beside Downloads (falling back to the settings folder) and reports the path.
+    """
+    for folder in (Path.home() / "Downloads", ctx.settings_path.parent):
+        try:
+            folder.mkdir(parents=True, exist_ok=True)
+            target = folder / name
+            target.write_bytes(blob)
+            return 200, {"path": str(target)}
+        except OSError:
+            continue
+    return 500, {"error": "could not save the file"}
+
+
+def save_diagnostics(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
+    kind = str(body.get("kind") or "zip")
+    blob, name, _content_type = diagnostics(ctx, kind == "zip")
+    return _save_download(ctx, blob, name)
+
+
+def save_settings_export(ctx: "StudioContext") -> tuple[int, dict]:
+    blob, name = settings_export(ctx)
+    return _save_download(ctx, blob, name)
+
+
 def open_folder(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
     """Reveal one of the known folders in the desktop file manager."""
     which = str(body.get("which") or "")
@@ -1426,6 +1454,14 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if parsed.path == "/api/pack/delete":
             code, payload = self._run(delete_pack, self.ctx, body)
+            self._send(code, payload)
+            return
+        if parsed.path == "/api/settings/export/save":
+            code, payload = self._run(save_settings_export, self.ctx)
+            self._send(code, payload)
+            return
+        if parsed.path == "/api/diagnostics/save":
+            code, payload = self._run(save_diagnostics, self.ctx, body)
             self._send(code, payload)
             return
         if parsed.path == "/api/settings/import":

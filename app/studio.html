@@ -2376,8 +2376,8 @@ const COMMANDS = {
     call("/api/state").then(st => { absorb(st); toast("settings reloaded from disk"); })
       .catch(() => toast("engine offline — reload failed"));
   },
-  export(){ download("/api/settings/export"); },
-  diagZip(){ download("/api/diagnostics?zip=1"); },
+  export(){ saveFile("/api/settings/export/save", "settings export"); },
+  diagZip(){ saveFile("/api/diagnostics/save", "diagnostics zip"); },
   async diagCopy(){
     try{
       const res = await fetch("/api/diagnostics?token=" + encodeURIComponent(TOKEN), {cache:"no-store"});
@@ -2404,12 +2404,12 @@ const COMMANDS = {
     document.querySelector("#aboutClose").focus();
   },
 };
-function download(path){
-  const url = path + (path.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(TOKEN);
-  const a = document.createElement("a");
-  a.href = url; a.download = "";
-  document.body.appendChild(a); a.click(); a.remove();
-  toast("download started — check the browser's downloads");
+async function saveFile(path, label){
+  if(!S.live){ toast("saving needs the live engine"); return; }
+  try{
+    const r = await call(path, {});
+    toast(`${label} saved to ${r.path}`);
+  }catch(e){ toast(`could not save the ${label}`); }
 }
 async function openFolder(which){
   if(!S.live){ toast("folders need the live engine"); return; }

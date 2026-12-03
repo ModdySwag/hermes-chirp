@@ -782,5 +782,21 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(status, 400)
 
 
+    def test_save_endpoints_write_real_files(self) -> None:
+        with mock.patch.object(Path, "home", return_value=self.home):
+            status, body = self._post("/api/diagnostics/save", {"kind": "zip"})
+        self.assertEqual(status, 200, body)
+        target = Path(body["path"])
+        self.assertTrue(target.is_file())
+        self.assertEqual(target.parent, self.home / "Downloads")
+        with zipfile.ZipFile(target) as bundle:
+            self.assertIn("diagnostics.txt", bundle.namelist())
+        with mock.patch.object(Path, "home", return_value=self.home):
+            status, body = self._post("/api/settings/export/save", {})
+        self.assertEqual(status, 200, body)
+        exported = json.loads(Path(body["path"]).read_text(encoding="utf-8"))
+        self.assertIn("chirp-export", exported)
+
+
 if __name__ == "__main__":
     unittest.main()
