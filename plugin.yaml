@@ -1,5 +1,5 @@
 name: chirp
-version: 0.7.1
+version: 0.10.0
 description: "Sound effects for Hermes: a chime on boot, a tick when a prompt is sent, per-tool clicks, a completion sting, an error buzz and a warp chirp when the model changes. Ships with an earshot-rendered pack; any folder of WAVs can be dropped in."
 author: Moddy
 license: MIT
@@ -59,6 +59,11 @@ config_schema:
     default: default
     label: Sound pack
     description: "Folder under the plugin's sounds/ dir, or under $HERMES_HOME/chirp-packs/."
+  pack_index_url:
+    type: str
+    default: ""
+    label: Pack library URL
+    description: "Where the panel reads packs.json to download more packs. Empty uses the hosted moddys.net library."
   session_sounds:
     type: bool
     default: true

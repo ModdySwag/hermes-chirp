@@ -1,0 +1,221 @@
+"""Pack library: read the remote index, download zips, verify, then install safely.
+
+Kept free of Tkinter so the whole download/verify/extract path is testable offline.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import tempfile
+import urllib.error
+import urllib.request
+import zipfile
+from pathlib import Path
+
+#: Where the published index lives once the owner uploads packs to moddys.net.
+DEFAULT_INDEX_URL = "https://moddys.net/chirp/packs/packs.json"
+
+#: Sanity ceiling for a single pack zip (the biggest shipped pack is ~1.5 MB).
+MAX_PACK_BYTES = 64 * 1024 * 1024
+
+_CHUNK = 64 * 1024
+
+
+class PackError(Exception):
+    """Anything that makes a pack unusable: bad index, hash mismatch, unsafe zip."""
+
+
+def fetch_index(url: str, timeout: float = 15.0) -> dict:
+    """Fetch and validate packs.json. Accepts http(s):// and file:// URLs."""
+    if not str(url).lower().startswith(("http://", "https://", "file://")):
+        raise PackError(f"unsupported library URL: {url}")
+    try:
+        with urllib.request.urlopen(str(url), timeout=timeout) as response:
+            raw = response.read()
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        raise PackError(f"could not read the pack library: {exc}") from exc
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
+        raise PackError(f"pack library is not valid JSON: {exc}") from exc
+    return validate_index(data)
+
+
+def validate_index(data) -> dict:
+    """Check shape and normalise one index into {schema, base_url, packs: [...]}."""
+    if not isinstance(data, dict):
+        raise PackError("pack library must be a JSON object")
+    if int(data.get("schema", 0) or 0) != 1:
+        raise PackError(f"unsupported pack library schema: {data.get('schema')!r}")
+    base_url = str(data.get("base_url") or "").strip()
+    if not base_url:
+        raise PackError("pack library has no base_url")
+    packs = data.get("packs")
+    if not isinstance(packs, list):
+        raise PackError("pack library has no packs list")
+    entries = []
+    seen = set()
+    for raw in packs:
+        if not isinstance(raw, dict):
+            continue
+        pack_id = str(raw.get("id") or "").strip()
+        if not pack_id or pack_id in seen:
+            continue
+        seen.add(pack_id)
+        try:
+            size = int(raw.get("bytes") or 0)
+        except (TypeError, ValueError):
+            size = 0
+        sha = str(raw.get("sha256") or "").strip().lower()
+        zip_name = str(raw.get("zip") or f"{pack_id}.zip").strip()
+        tags = raw.get("tags") if isinstance(raw.get("tags"), list) else []
+        entries.append({
+            "id": pack_id,
+            "title": str(raw.get("title") or pack_id.replace("-", " ").title()),
+            "description": str(raw.get("description") or ""),
+            "tags": [str(tag) for tag in tags],
+            "zip": zip_name,
+            "bytes": max(0, size),
+            "sha256": sha,
+        })
+    if not entries:
+        raise PackError("pack library lists no usable packs")
+    return {"schema": 1, "base_url": base_url.rstrip("/") + "/", "packs": entries}
+
+
+def pack_url(base_url: str, entry: dict) -> str:
+    return str(base_url).rstrip("/") + "/" + str(entry["zip"]).lstrip("/")
+
+
+def download(entry: dict, base_url: str, dest: Path, progress=None,
+             timeout: float = 30.0) -> Path:
+    """Download one pack zip, checking size and sha256 as it lands."""
+    url = pack_url(base_url, entry)
+    if not url.lower().startswith(("http://", "https://", "file://")):
+        raise PackError(f"unsupported pack URL: {url}")
+    expected_bytes = int(entry.get("bytes") or 0)
+    if expected_bytes > MAX_PACK_BYTES:
+        raise PackError(f"pack declares an implausible size ({expected_bytes} bytes)")
+    digest = hashlib.sha256()
+    written = 0
+    dest.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as response, open(dest, "wb") as handle:
+            while True:
+                chunk = response.read(_CHUNK)
+                if not chunk:
+                    break
+                written += len(chunk)
+                if written > MAX_PACK_BYTES:
+                    raise PackError("pack download exceeded the size limit")
+                digest.update(chunk)
+                handle.write(chunk)
+                if progress:
+                    progress(written, expected_bytes)
+    except (urllib.error.URLError, OSError, ValueError) as exc:
+        dest.unlink(missing_ok=True)
+        raise PackError(f"download failed: {exc}") from exc
+    if expected_bytes and written != expected_bytes:
+        dest.unlink(missing_ok=True)
+        raise PackError(f"size mismatch: expected {expected_bytes}, got {written}")
+    expected_sha = str(entry.get("sha256") or "").lower()
+    if not expected_sha:
+        dest.unlink(missing_ok=True)
+        raise PackError("index entry has no sha256; refusing an unverifiable pack")
+    if digest.hexdigest() != expected_sha:
+        dest.unlink(missing_ok=True)
+        raise PackError("sha256 mismatch; the download was corrupted or tampered with")
+    return dest
+
+
+def _member_target(root: Path, member: str, pack_id: str) -> Path:
+    """Resolve one zip member under root/pack_id, rejecting anything that escapes it."""
+    name = member.replace("\\", "/")
+    if name.startswith("/") or ":" in name.split("/")[0]:
+        raise PackError(f"zip member has an absolute path: {member}")
+    parts = [part for part in name.split("/") if part not in ("", ".")]
+    if any(part == ".." for part in parts):
+        raise PackError(f"zip member escapes the pack folder: {member}")
+    if not parts or parts[0] != pack_id:
+        raise PackError(f"zip member outside '{pack_id}/': {member}")
+    target = root.joinpath(*parts)
+    resolved = target.resolve()
+    if root.resolve() != resolved and root.resolve() not in resolved.parents:
+        raise PackError(f"zip member escapes the staging folder: {member}")
+    return target
+
+
+def extract(zip_path: Path, staging: Path, entry: dict) -> Path:
+    """Extract a pack zip into staging/<id>, refusing traversal and junk archives."""
+    pack_id = str(entry["id"])
+    try:
+        with zipfile.ZipFile(zip_path) as archive:
+            bad = archive.testzip()
+            if bad:
+                raise PackError(f"zip is corrupt at member {bad}")
+            for info in archive.infolist():
+                if info.is_dir():
+                    continue
+                target = _member_target(staging, info.filename, pack_id)
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with archive.open(info) as source, open(target, "wb") as sink:
+                    shutil.copyfileobj(source, sink)
+    except zipfile.BadZipFile as exc:
+        raise PackError(f"not a zip file: {exc}") from exc
+    root = staging / pack_id
+    wavs = list(root.glob("*.wav"))
+    if not wavs:
+        raise PackError(f"pack '{pack_id}' contains no WAV files")
+    return root
+
+
+def install(entry: dict, base_url: str, packs_root: Path, progress=None,
+            replace: bool = False) -> Path:
+    """Download, verify and install one pack under packs_root/<id>; returns its folder."""
+    packs_root = Path(packs_root)
+    pack_id = str(entry["id"])
+    if not pack_id or "/" in pack_id or "\\" in pack_id or ".." in pack_id:
+        raise PackError(f"bad pack id: {pack_id!r}")
+    target = packs_root / pack_id
+    if target.exists() and not replace:
+        raise PackError(f"pack '{pack_id}' is already installed")
+    packs_root.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(prefix="chirp-pack-") as tmp:
+        tmp_path = Path(tmp)
+        zip_path = download(entry, base_url, tmp_path / f"{pack_id}.zip", progress=progress)
+        extracted = extract(zip_path, tmp_path / "unpacked", entry)
+        if target.exists():
+            shutil.rmtree(target)
+        shutil.move(str(extracted), str(target))
+    return target
+
+
+def installed_ids(packs_root: Path) -> set[str]:
+    """Pack folders currently present in a packs root."""
+    root = Path(packs_root)
+    if not root.is_dir():
+        return set()
+    return {path.name for path in root.iterdir()
+            if path.is_dir() and not path.name.startswith("_") and any(path.glob("*.wav"))}
+
+
+def read_pack_meta(folder: Path) -> dict:
+    """pack.json beside a pack's WAVs, when present."""
+    meta_path = Path(folder) / "pack.json"
+    try:
+        data = json.loads(meta_path.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def human_size(num_bytes: int) -> str:
+    size = float(num_bytes or 0)
+    for unit in ("B", "KB", "MB", "GB"):
+        if size < 1024 or unit == "GB":
+            return f"{size:.1f} {unit}" if unit != "B" else f"{int(size)} B"
+        size /= 1024
+    return f"{size:.1f} GB"

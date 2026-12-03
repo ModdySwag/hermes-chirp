@@ -8,11 +8,13 @@ from __future__ import annotations
 
 import json
 import os
+import queue
 import re
 import shutil
 import socket
 import subprocess
 import sys
+import threading
 import time
 import traceback
 import wave
@@ -32,9 +34,11 @@ except Exception:  # the panel still works without it
 HERE = Path(__file__).resolve().parent
 PLUGIN_DIR = HERE.parent
 sys.path.insert(0, str(PLUGIN_DIR))
+sys.path.insert(0, str(HERE))
 
 import chirp as engine_mod  # noqa: E402
 import chirp_dsp  # noqa: E402
+import chirp_packs as cpacks  # noqa: E402
 import chirp_settings as cs  # noqa: E402
 
 BG = "#0a0f12"
@@ -115,8 +119,10 @@ TIPS_MAP = {
     "QUIET HOURS": "Mute window (HH:MM to HH:MM). Leave empty to disable. Alert sounds ignore this.",
     "SURFACE VOLUME": "Per-surface volume multipliers, e.g. cli=1.0, tui=0.8.",
     "TOOLS": "Utility actions.",
-    "PACKS": "Create a new pack by copying the default one.",
-    "DUPLICATE SOUND SET": "Duplicate the default pack so you can edit it.",
+    "PACKS": "Sound sets. Duplicate one to edit it, or download more from the pack library.",
+    "DUPLICATE SOUND SET": "Duplicate the pack you are using so you can edit it without touching the original.",
+    "GET MORE PACKS": "Browse and download extra genre packs. They install into your Hermes folder, not the plugin, so updates keep them.",
+    "PACK LIBRARY": "Where the pack index (packs.json) is read from. The hosted library is on moddys.net; a local folder or server works too.",
     "OPEN FOLDER": "Open the plugin folder in Explorer.",
     "RELOAD": "Re-read settings.json from disk.",
     "WHEN": "Pick the moment: a tool finishes, a skill is used, a subagent finishes, etc.",
@@ -240,6 +246,7 @@ class Panel:
         self.override_vars: dict[str, tk.DoubleVar] = {}
         self._muted = False
         self._save_timer = None
+        self._pack_queue: queue.Queue = queue.Queue()
         self.dnd = DND_AVAILABLE and hasattr(root, "drop_target_register")
         self._drag_item: str | None = None
         self._build()
@@ -430,7 +437,7 @@ class Panel:
     def _drop_on_pack(self, event):
         for path in self._drop_paths(event):
             if path.is_dir():
-                target = engine_mod.SOUNDS_DIR / path.name
+                target = engine_mod.user_packs_dir() / path.name
                 if target.exists():
                     self.status.configure(text=f"pack '{path.name}' already exists", fg=WARN)
                     return "break"
@@ -439,9 +446,8 @@ class Panel:
                 except Exception as exc:
                     self.status.configure(text=f"pack copy failed: {exc}", fg=WARN)
                     return "break"
-                self.settings["pack"] = path.name
-                self.v_pack.set(path.name)
-                self._save()
+                self._refresh_pack_choices()
+                self._use_pack(path.name)
                 self.status.configure(text=f"installed pack {path.name}", fg=ACCENT)
                 return "break"
         return "break"
@@ -671,11 +677,12 @@ class Panel:
             "surfaces", [p.strip() for p in self.v_surfaces.get().split(",") if p.strip()] or ["cli"]))
 
         _label(master, "SOUND SET").grid(row=1, column=6, padx=(12, 2), sticky="w", pady=(0, 6))
-        packs = sorted(p.name for p in engine_mod.SOUNDS_DIR.iterdir() if p.is_dir()) or ["default"]
         self.v_pack = tk.StringVar(value=str(self.settings.get("pack", "default")))
-        tk.OptionMenu(master, self.v_pack, *packs, command=lambda _v: self._set("pack", self.v_pack.get())).configure(
-            bg=ROW, fg=TEXT, activebackground=PANEL, activeforeground=ACCENT, relief="flat",
-            highlightthickness=0, width=12)
+        self.cmb_pack = tk.OptionMenu(master, self.v_pack, *(engine_mod.list_packs() or ["default"]),
+                                      command=self._use_pack)
+        self.cmb_pack.configure(bg=ROW, fg=TEXT, activebackground=PANEL, activeforeground=ACCENT,
+                                relief="flat", highlightthickness=0, width=14)
+        self.cmb_pack.grid(row=1, column=7, sticky="w", padx=(0, 10), pady=(0, 6))
 
         head = tk.Frame(tab, bg=BG)
         head.pack(fill="x", pady=(6, 0))
@@ -871,6 +878,26 @@ class Panel:
     def _set(self, key: str, value) -> None:
         self.settings[key] = value
         self._save()
+
+    def _use_pack(self, name: str) -> None:
+        """Switch the playing pack: save it, re-read the engine, reload durations and rows."""
+        name = str(name or "default")
+        self.settings["pack"] = name
+        self.v_pack.set(name)
+        self._flush_save()  # the engine reads the file, so write now rather than after the debounce
+        self.pack_dir = self.engine._pack_dir()
+        self.durations = {sound: self._duration(sound) for sound, _ in cs.SOUNDS}
+        self._render_rows()
+        self._refresh_volume_labels()
+        self.status.configure(text=f"sound set: {name}", fg=ACCENT)
+
+    def _refresh_pack_choices(self) -> None:
+        """Rebuild the SOUND SET dropdown from every packs root."""
+        names = engine_mod.list_packs() or ["default"]
+        menu = self.cmb_pack["menu"]
+        menu.delete(0, "end")
+        for name in names:
+            menu.add_command(label=name, command=tk._setit(self.v_pack, name, self._use_pack))
 
     # ---------------------------------------------------------------- tab: morph
 
@@ -1355,7 +1382,9 @@ class Panel:
         tk.Label(box, text="PACKS", bg=PANEL, fg=ACCENT,
                  font=("Consolas", 11, "bold")).grid(row=3, column=0, sticky="w", padx=10, pady=6)
         tk.Button(box, text="DUPLICATE SOUND SET", command=self._new_pack, bg=ROW, fg=TEXT,
-                  relief="flat", padx=10).grid(row=3, column=1, columnspan=2, sticky="w", padx=4)
+                  relief="flat", padx=10).grid(row=3, column=1, sticky="w", padx=4)
+        tk.Button(box, text="GET MORE PACKS", command=self._open_pack_browser, bg=ROW, fg=ACCENT,
+                  relief="flat", padx=10).grid(row=3, column=2, sticky="w", padx=4)
         drop_label = tk.Label(box, text="⤓  drop a pack folder here to install it", bg=ROW, fg=DIM,
                               padx=10, pady=6, font=("Consolas", 9))
         drop_label.grid(row=4, column=0, columnspan=4, sticky="w", padx=10, pady=(0, 10))
@@ -1384,15 +1413,321 @@ class Panel:
         name = _ask("New pack name", "pack")
         if not name:
             return
-        target = engine_mod.SOUNDS_DIR / name
+        name = re.sub(r"[^A-Za-z0-9._-]+", "-", name).strip("-") or "pack"
+        target = engine_mod.user_packs_dir() / name
         if target.exists():
             messagebox.showerror("chirp", "pack already exists")
             return
-        shutil.copytree(engine_mod.SOUNDS_DIR / "default", target)
-        self.settings["pack"] = name
-        self.v_pack.set(name)
-        self._save()
+        source = self.pack_dir if self.pack_dir.is_dir() else engine_mod.SOUNDS_DIR / "default"
+        try:
+            shutil.copytree(source, target)
+        except Exception as exc:
+            messagebox.showerror("chirp", f"could not duplicate the pack: {exc}")
+            return
+        self._refresh_pack_choices()
+        self._use_pack(name)
         self.status.configure(text=f"created pack {name}", fg=ACCENT)
+
+    # ------------------------------------------------------------ pack library
+
+    def _pack_library_url(self) -> str:
+        return str(self.settings.get("pack_index_url") or "").strip() or cpacks.DEFAULT_INDEX_URL
+
+    def _open_pack_browser(self) -> None:
+        """Browse the hosted pack index and install selected packs into the user packs root."""
+        existing = getattr(self, "_packs_win", None)
+        if existing is not None:
+            try:
+                alive = bool(existing.winfo_exists())
+            except tk.TclError:
+                alive = False
+            if alive:
+                existing.deiconify()
+                existing.lift()
+                existing.focus_force()
+                return
+
+        win = tk.Toplevel(self.root)
+        self._packs_win = win
+        self._pack_index = None
+        self._pack_rows = {}
+        busy = bool(getattr(self, "_packs_busy", False))
+        win.title("chirp — pack library")
+        win.configure(bg=BG)
+        win.geometry("780x580")
+        win.minsize(660, 480)
+        win.columnconfigure(0, weight=1)
+        win.rowconfigure(2, weight=1)
+
+        head = tk.Frame(win, bg=BG)
+        head.grid(row=0, column=0, sticky="ew", padx=14, pady=(12, 4))
+        tk.Label(head, text="MORE SOUND PACKS", bg=BG, fg=ACCENT,
+                 font=("Consolas", 14, "bold")).pack(side="left")
+        tk.Label(head, text="  download, verify and install into your Hermes folder",
+                 bg=BG, fg=DIM, font=("Consolas", 9)).pack(side="left", pady=(4, 0))
+
+        url_row = tk.Frame(win, bg=BG)
+        url_row.grid(row=1, column=0, sticky="ew", padx=14, pady=(0, 8))
+        tk.Label(url_row, text="PACK LIBRARY", bg=BG, fg=DIM).pack(side="left")
+        self._v_pack_url = tk.StringVar(value=self._pack_library_url())
+        tk.Entry(url_row, textvariable=self._v_pack_url, bg=ROW, fg=TEXT,
+                 insertbackground=TEXT, relief="flat").pack(side="left", fill="x", expand=True, padx=8)
+        self._btn_refresh_packs = tk.Button(url_row, text="REFRESH", command=self._load_pack_index,
+                                            bg=ROW, fg=ACCENT, relief="flat", padx=10)
+        self._btn_refresh_packs.pack(side="right")
+
+        tree_frame = tk.Frame(win, bg=BG)
+        tree_frame.grid(row=2, column=0, sticky="nsew", padx=14)
+        tree_frame.columnconfigure(0, weight=1)
+        tree_frame.rowconfigure(0, weight=1)
+        style = ttk.Style(win)
+        style.configure("Chirp.Treeview", background=ROW, fieldbackground=ROW, foreground=TEXT,
+                        rowheight=22, borderwidth=1)
+        style.configure("Chirp.Treeview.Heading", background=PANEL, foreground=DIM, relief="flat")
+        style.map("Chirp.Treeview", background=[("selected", "#17434a")],
+                  foreground=[("selected", TEXT)])
+        self._pack_tree = ttk.Treeview(tree_frame, style="Chirp.Treeview", show="headings",
+                                       selectmode="extended",
+                                       columns=("pack", "size", "status"))
+        for column, title, width, anchor in (("pack", "PACK", 300, "w"),
+                                             ("size", "SIZE", 90, "e"),
+                                             ("status", "STATUS", 130, "w")):
+            self._pack_tree.heading(column, text=title, anchor=anchor)
+            self._pack_tree.column(column, width=width, anchor=anchor, stretch=column == "pack")
+        bar = ttk.Scrollbar(tree_frame, orient="vertical", command=self._pack_tree.yview)
+        self._pack_tree.configure(yscrollcommand=bar.set)
+        self._pack_tree.grid(row=0, column=0, sticky="nsew")
+        bar.grid(row=0, column=1, sticky="ns")
+        self._pack_tree.bind("<<TreeviewSelect>>", lambda _e: self._pack_detail())
+        self._pack_tree.bind("<Double-1>", lambda _e: self._install_selected_packs())
+
+        self._pack_detail_label = tk.Label(win, text=" ", bg=BG, fg=DIM, justify="left",
+                                           anchor="w", wraplength=730, font=("Consolas", 9))
+        self._pack_detail_label.grid(row=3, column=0, sticky="ew", padx=16, pady=(6, 4))
+
+        self._pack_progress = ttk.Progressbar(win, mode="determinate", maximum=100)
+        self._pack_progress.grid(row=4, column=0, sticky="ew", padx=14)
+
+        foot = tk.Frame(win, bg=BG)
+        foot.grid(row=5, column=0, sticky="ew", padx=14, pady=12)
+        self._pack_status_label = tk.Label(foot, text="", bg=BG, fg=DIM,
+                                           font=("Consolas", 9), anchor="w")
+        self._pack_status_label.pack(side="left")
+        tk.Button(foot, text="CLOSE", command=win.destroy, bg=ROW, fg=TEXT,
+                  relief="flat", padx=12).pack(side="right", padx=(8, 0))
+        self._btn_install_packs = tk.Button(foot, text="INSTALL SELECTED",
+                                            command=self._install_selected_packs,
+                                            bg=ROW, fg=ACCENT, relief="flat", padx=12)
+        self._btn_install_packs.pack(side="right")
+
+        win.protocol("WM_DELETE_WINDOW", win.destroy)
+        self._attach_tips(win, TIPS_MAP)
+        previous = getattr(self, "_pack_pump_id", None)
+        if previous is not None:
+            try:
+                self.root.after_cancel(previous)
+            except Exception:
+                pass
+        self._pack_pump_id = self.root.after(120, self._pack_pump)
+        if busy:
+            self._set_pack_busy(True)
+            self._pack_status("still working — progress will show here…")
+            self._pack_progress_set(0)
+        else:
+            self._load_pack_index()
+
+    def _pack_widgets_alive(self) -> bool:
+        win = getattr(self, "_packs_win", None)
+        try:
+            return win is not None and win.winfo_exists()
+        except tk.TclError:
+            return False
+
+    def _post_pack(self, job) -> None:
+        """Queue a UI job from a worker thread; Tk itself is only touched on the main thread."""
+        self._pack_queue.put(job)
+
+    def _pack_pump(self) -> None:
+        """Main-thread poller: run queued pack jobs, keep polling while the dialog exists."""
+        while True:
+            try:
+                job = self._pack_queue.get_nowait()
+            except queue.Empty:
+                break
+            try:
+                job()
+            except Exception:
+                _log(traceback.format_exc())
+        if self._pack_widgets_alive():
+            self._pack_pump_id = self.root.after(120, self._pack_pump)
+
+    def _pack_status(self, text: str, warn: bool = False) -> None:
+        if self._pack_widgets_alive():
+            self._pack_status_label.configure(text=text, fg=WARN if warn else DIM)
+
+    def _pack_progress_set(self, pct: int | None) -> None:
+        if not self._pack_widgets_alive():
+            return
+        if pct is None:
+            self._pack_progress.stop()
+            self._pack_progress.configure(mode="indeterminate")
+            self._pack_progress.start(12)
+        else:
+            self._pack_progress.stop()
+            self._pack_progress.configure(mode="determinate", value=max(0, min(100, pct)))
+
+    def _pack_detail(self) -> None:
+        if not self._pack_widgets_alive():
+            return
+        selection = self._pack_tree.selection()
+        if not selection:
+            self._pack_detail_label.configure(text=" ")
+            return
+        entry = self._pack_rows.get(selection[0])
+        if not entry:
+            return
+        tags = ", ".join(entry.get("tags") or [])
+        detail = entry.get("description") or ""
+        if tags:
+            detail = f"{detail}   [{tags}]" if detail else f"[{tags}]"
+        self._pack_detail_label.configure(text=detail)
+
+    def _set_pack_busy(self, busy: bool) -> None:
+        self._packs_busy = busy
+        if not self._pack_widgets_alive():
+            return
+        state = "disabled" if busy else "normal"
+        self._btn_install_packs.configure(state=state)
+        self._btn_refresh_packs.configure(state=state)
+
+    def _load_pack_index(self) -> None:
+        if getattr(self, "_packs_busy", False) or not self._pack_widgets_alive():
+            return
+        url = self._v_pack_url.get().strip() or cpacks.DEFAULT_INDEX_URL
+        self.settings["pack_index_url"] = url
+        self._save()
+        self._set_pack_busy(True)
+        self._pack_status("reading the library…")
+        self._pack_progress_set(None)
+        threading.Thread(target=self._index_worker, args=(url,), daemon=True).start()
+
+    def _index_worker(self, url: str) -> None:
+        try:
+            index = cpacks.fetch_index(url)
+        except Exception as exc:
+            message = str(exc) if isinstance(exc, cpacks.PackError) else f"unexpected error: {exc}"
+            self._post_pack(lambda: self._index_failed(message))
+            return
+        self._post_pack(lambda: self._index_loaded(index))
+
+    def _index_failed(self, message: str) -> None:
+        if not self._pack_widgets_alive():
+            return
+        self._set_pack_busy(False)
+        self._pack_progress_set(0)
+        self._pack_status(message, warn=True)
+
+    def _index_loaded(self, index: dict) -> None:
+        if not self._pack_widgets_alive():
+            return
+        self._pack_index = index
+        installed = set(engine_mod.list_packs())
+        self._pack_rows = {entry["id"]: entry for entry in index["packs"]}
+        self._pack_tree.delete(*self._pack_tree.get_children())
+        first_available = ""
+        for entry in index["packs"]:
+            status = "✓ installed" if entry["id"] in installed else "available"
+            self._pack_tree.insert("", "end", iid=entry["id"],
+                                   values=(entry["title"], cpacks.human_size(entry["bytes"]), status))
+            if not first_available and entry["id"] not in installed:
+                first_available = entry["id"]
+        self._set_pack_busy(False)
+        self._pack_progress_set(0)
+        count = len(index["packs"])
+        self._pack_status(f"{count} packs in the library · {len(installed & set(self._pack_rows))} installed")
+        if first_available:
+            self._pack_tree.selection_set(first_available)
+            self._pack_tree.see(first_available)
+        self._pack_detail()
+
+    def _install_selected_packs(self) -> None:
+        if getattr(self, "_packs_busy", False) or not self._pack_widgets_alive():
+            return
+        selected = [pack_id for pack_id in self._pack_tree.selection() if pack_id in self._pack_rows]
+        if not selected:
+            self._pack_status("select one or more packs first", warn=True)
+            return
+        installed = set(engine_mod.list_packs())
+        entries = [self._pack_rows[pack_id] for pack_id in selected]
+        replacing = [entry for entry in entries if entry["id"] in installed]
+        if replacing:
+            names = ", ".join(entry["title"] for entry in replacing[:4])
+            more = "" if len(replacing) <= 4 else f" (+{len(replacing) - 4} more)"
+            if not messagebox.askyesno("chirp", f"Already installed: {names}{more}.\nReplace with a fresh download?",
+                                       parent=self._packs_win):
+                entries = [entry for entry in entries if entry["id"] not in installed]
+        if not entries:
+            self._pack_status("nothing to install")
+            return
+        base_url = str(self._pack_index.get("base_url")) if self._pack_index else ""
+        if not base_url:
+            self._pack_status("library not loaded; press REFRESH", warn=True)
+            return
+        self._set_pack_busy(True)
+        self._pack_progress_set(0)
+        self._pack_status(f"installing {len(entries)} pack(s)…")
+        threading.Thread(target=self._install_worker, args=(entries, base_url), daemon=True).start()
+
+    def _install_worker(self, entries: list[dict], base_url: str) -> None:
+        total = max(1, len(entries))
+        last_pct = [-1]
+
+        for number, entry in enumerate(entries, start=1):
+            def progress(done: int, expected: int, number=number, entry=entry) -> None:
+                fraction = (done / expected) if expected else 0.0
+                pct = int(100 * (number - 1 + max(0.0, min(1.0, fraction))) / total)
+                if pct != last_pct[0]:
+                    last_pct[0] = pct
+                    self._post_pack(lambda value=pct: self._pack_progress_set(value))
+
+            self._post_pack(lambda n=number, e=entry:
+                            self._pack_status(f"downloading {e['title']} ({n}/{total})…"))
+            try:
+                cpacks.install(entry, base_url, engine_mod.user_packs_dir(),
+                               progress=progress, replace=True)
+            except Exception as exc:
+                message = str(exc) if isinstance(exc, cpacks.PackError) else f"unexpected error: {exc}"
+                self._post_pack(lambda text=message, title=entry["title"]:
+                                self._install_failed(title, text))
+                return
+        self._post_pack(lambda: self._install_done([entry["id"] for entry in entries]))
+
+    def _install_failed(self, title: str, message: str) -> None:
+        if not self._pack_widgets_alive():
+            return
+        self._set_pack_busy(False)
+        self._pack_progress_set(0)
+        self._pack_status(f"{title}: {message}", warn=True)
+
+    def _install_done(self, installed_ids: list[str]) -> None:
+        if not self._pack_widgets_alive():
+            return
+        self._set_pack_busy(False)
+        self._pack_progress_set(100)
+        installed = set(engine_mod.list_packs())
+        for entry_id, entry in self._pack_rows.items():
+            status = "✓ installed" if entry_id in installed else "available"
+            try:
+                self._pack_tree.set(entry_id, "status", status)
+            except tk.TclError:
+                pass
+        self._refresh_pack_choices()
+        played = installed_ids[-1] if installed_ids else ""
+        if played:
+            self._use_pack(played)
+        self._pack_status(f"installed {len(installed_ids)} pack(s)"
+                          + (f" — now playing {played} (saved for Hermes)" if played else ""))
+        self.root.after(1600, lambda: self._pack_progress_set(0))
 
     # ------------------------------------------------------------------ refresh
 
@@ -1746,6 +2081,7 @@ class Panel:
             self.v_volume.set(float(self.settings.get("volume", 0.6)) * 100)
             self.v_gap.set(int(self.settings.get("min_gap_ms", 90)))
             self.v_surfaces.set(",".join(self.settings.get("surfaces", ["cli", "tui"])))
+            self._refresh_pack_choices()
             self.v_pack.set(str(self.settings.get("pack", "default")))
             morph = self.settings.get("morph") or {}
             for key, var in self.morph_vars.items():

@@ -42,6 +42,37 @@ logger = logging.getLogger("chirp")
 PLUGIN_DIR = Path(__file__).resolve().parent
 SOUNDS_DIR = PLUGIN_DIR / "sounds"
 
+
+def user_packs_dir() -> Path:
+    """A user-writable packs root that survives plugin updates (the shipped sounds/ dir does not)."""
+    home = os.environ.get("HERMES_HOME") or ""
+    if home:
+        return Path(home) / "chirp-packs"
+    # No HERMES_HOME (tray autostart): the plugin sits at <profile>/plugins/chirp,
+    # so use the profile root the gateway will use for the same setting.
+    return PLUGIN_DIR.parents[1] / "chirp-packs"
+
+
+def packs_roots() -> list[Path]:
+    """Every folder that can hold packs, user-installed first."""
+    return [user_packs_dir(), SOUNDS_DIR]
+
+
+def list_packs() -> list[str]:
+    """Pack folder names across every packs root, alphabetically."""
+    names: set[str] = set()
+    for root in packs_roots():
+        try:
+            if not root.is_dir():
+                continue
+            for path in root.iterdir():
+                if path.is_dir() and not path.name.startswith("_") and any(path.glob("*.wav")):
+                    names.add(path.name)
+        except OSError:
+            continue
+    return sorted(names)
+
+
 #: Exact tool-name -> sound stem.
 TOOL_SOUNDS = {
     "terminal": "tool_term",
@@ -222,7 +253,7 @@ class Chirp:
         if now - self._settings_at < 1.0:
             return self._settings_cache
         self._settings_at = now
-        path = PLUGIN_DIR / "settings.json"
+        path = Path(os.environ.get("CHIRP_SETTINGS") or (PLUGIN_DIR / "settings.json"))
         try:
             self._settings_cache = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
         except Exception:
@@ -360,12 +391,8 @@ class Chirp:
 
     def _pack_dir(self) -> Path:
         pack = str(self._cfg("pack", "default") or "default").strip()
-        candidates: list[Path] = []
-        home = os.environ.get("HERMES_HOME") or ""
-        if home:
-            candidates.append(Path(home) / "chirp-packs" / pack)
-        candidates.append(SOUNDS_DIR / pack)
-        for candidate in candidates:
+        for root in packs_roots():
+            candidate = root / pack
             if candidate.is_dir():
                 return candidate
         return SOUNDS_DIR / "default"

@@ -95,7 +95,7 @@ Settings file: `<plugin>\settings.json` (overlaid on `plugins.entries.chirp.sett
 
 **Alerts** — the ALERTS tab lists everything worth intervening on: model dropouts / API errors, the context window filling past a threshold (settable %), turns that stall past N minutes, approvals and human-input requests, and failed turns. Each kind can be toggled; alerts are rate-limited per kind (REPEAT MIN) and written to `alerts.jsonl`, and the tray raises a balloon for warnings/errors. Alert sounds use `error`/`approval` and deliberately ignore quiet hours.
 
-**Options** — quiet hours (mute window; empty disables), per-surface volume (`cli=1.0, tui=0.8`), open-folder, reload, and NEW PACK (copies the default pack so you can edit it).
+**Options** — quiet hours (mute window; empty disables), per-surface volume (`cli=1.0, tui=0.8`), open-folder, reload, DUPLICATE SOUND SET (copies the current pack so you can edit it), and GET MORE PACKS (browse and download genre packs).
 
 **Events — bind anything Hermes emits.** The EVENTS tab lists observer hooks chirp listens to but does not act on by itself: `post_tool_call`, `pre_verify`, `pre/post_auxiliary_call`, `on_session_open/reset/finalize/delete`, `on_skill_lifecycle`, `subagent_stop`, `agent_loop_stopped`, `post_approval_response`, `on_human_input_request/resolved`, `kanban_task_completed/blocked`, `post_curator_run`, `on_stream_start/end`. Add a binding: pick a hook, a field (`tool_name`, `command`, `aux_task`, `model`, `skill`, `task_id`, `status`, `reason`, `surface`, `platform`, or any), an optional regex, a sound, and a cooldown. The right-hand **live monitor** records every firing (hook + scalar fields) to `events.jsonl`, so you can watch what your setup actually emits and then bind what you want.
 
@@ -111,6 +111,7 @@ Settings live under `plugins.entries.chirp.settings` (edit them with `hermes plu
 | `volume` | `0.6` | applied to the samples in memory |
 | `surfaces` | `[cli, tui]` | platforms that get sound |
 | `pack` | `default` | folder under `sounds/`, or under `$HERMES_HOME/chirp-packs/` |
+| `pack_index_url` | `""` | pack library index for GET MORE PACKS; empty uses the hosted moddys.net library |
 | `session_sounds` | `true` | boot chime |
 | `turn_sounds` | `true` | prompt, done, error, stop |
 | `tool_sounds` | `true` | per-tool clicks |
@@ -130,6 +131,25 @@ $HERMES_HOME/chirp-packs/<pack>/
 ```
 
 then set `pack: <pack>`. Missing files fall back to `tool_generic.wav`, and playback simply stays quiet when a file is absent.
+
+### Get more packs
+
+OPTIONS → **GET MORE PACKS** reads a `packs.json` index, lists every pack with its size and installed state, and installs the ones you select:
+
+1. Download to a temp file, checking the declared size as it lands.
+2. Verify the SHA-256 from the index; a mismatch deletes the download and says so.
+3. Extract only members under `<pack-id>/` (anything with `..`, an absolute path or a different root is refused).
+4. Move the finished folder into `$HERMES_HOME/chirp-packs/<pack-id>/`, which survives plugin updates, then switch the panel to it (and save `pack` for Hermes).
+
+The default index is `https://moddys.net/chirp/packs/packs.json`; type any other `packs.json` URL (a local `file://` path or a dev server works) in the PACK LIBRARY field. The index shape is:
+
+```json
+{"schema": 1, "base_url": "https://moddys.net/chirp/packs/",
+ "packs": [{"id": "lofi-study", "title": "Lofi Study", "description": "...",
+            "tags": ["lofi"], "zip": "lofi-study.zip", "bytes": 1304764, "sha256": "..."}]}
+```
+
+Build or refresh it with `python tools/make-pack-index.py --base-url <url>`; the zips sit next to it.
 
 ## How the default pack was made
 

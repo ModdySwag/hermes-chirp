@@ -17,6 +17,7 @@ DEFAULTS: dict[str, Any] = {
     "min_gap_ms": 90,
     "surfaces": ["cli", "tui"],
     "pack": "default",
+    "pack_index_url": "",
     "session_sounds": True,
     "turn_sounds": True,
     "tool_sounds": True,
