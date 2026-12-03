@@ -589,5 +589,75 @@ class StudioTests(unittest.TestCase):
         self.assertEqual(state["per_sound_morph"]["done"]["pitch"], -3)
 
 
+    # -------------------------------------------------------------- custom events
+
+    def test_events_payload_lists_presets_hooks_and_monitor(self) -> None:
+        payload = self._get("/api/events")
+        self.assertEqual(payload["bindings"], [])
+        self.assertTrue(payload["presets"])
+        labels = {preset["label"] for preset in payload["presets"]}
+        self.assertIn("a specific tool finishes", labels)
+        self.assertIn("post_tool_call", payload["hooks"])
+        self.assertIn("tool_name", payload["fields"])
+        self.assertEqual(payload["sounds"], [stem for stem, _ in cs.SOUNDS])
+        self.assertEqual(payload["recent"], [])
+        self.assertTrue(payload["monitor"])
+
+    def test_events_add_validates_and_roundtrips(self) -> None:
+        self._put_custom("airhorn.wav")
+        bindings = [
+            {"hook": "post_tool_call", "field": "tool_name", "regex": "^terminal$",
+             "sound": "tool_term", "cooldown_ms": 250, "enabled": True,
+             "label": "a specific tool finishes", "detail": "terminal"},
+            {"hook": "not_a_hook", "sound": "done"},
+            {"hook": "subagent_stop", "regex": "([", "sound": "done"},
+            {"hook": "on_stream_start", "sound": "airhorn.wav"},
+            {"hook": "on_session_open", "sound": "labelled", "enabled": False,
+             "label": "a session opens"},
+        ]
+        status, payload = self._post("/api/events", {"bindings": bindings})
+        self.assertEqual(status, 200, payload)
+        kept = payload["bindings"]
+        self.assertEqual(len(kept), 3)
+        self.assertEqual(kept[0]["regex"], "^terminal$")
+        self.assertEqual(kept[0]["cooldown_ms"], 250)
+        self.assertEqual(kept[1]["sound"], "airhorn.wav")
+        self.assertEqual(kept[1]["hook"], "on_stream_start")
+        self.assertFalse(kept[2]["enabled"])
+        self.assertTrue(kept[2]["label"])            # the label survives, the unknown sound becomes a cue
+        self.assertEqual(self._disk()["events"], kept)
+        status, _body = self._post("/api/events", {"bindings": "nope"})
+        self.assertEqual(status, 400)
+
+    def test_event_monitor_reads_and_clears(self) -> None:
+        log = self.plugin / "events.jsonl"
+        log.write_text("\n".join([
+            json.dumps({"ts": "2026-12-03T10:00:00", "hook": "post_tool_call",
+                        "fields": {"tool_name": "terminal"}}),
+            "{ not json",
+            json.dumps({"ts": "2026-12-03T10:00:09", "hook": "subagent_stop", "fields": {}}),
+        ]) + "\n", encoding="utf-8")
+        payload = self._get("/api/events")
+        self.assertEqual([row["hook"] for row in payload["recent"]],
+                         ["subagent_stop", "post_tool_call"])
+        self.assertEqual(payload["recent"][1]["fields"], {"tool_name": "terminal"})
+        status, body = self._post("/api/events/clear", {})
+        self.assertEqual(status, 200)
+        self.assertTrue(body["ok"])
+        self.assertEqual(log.read_text(encoding="utf-8"), "")
+
+    def test_custom_wav_is_reachable_by_name(self) -> None:
+        self._put_custom("airhorn.wav")
+        self.assertEqual(self.engine._stem_path("airhorn.wav").name, "airhorn.wav")
+        self.assertEqual(self.engine._stem_path("airhorn").parent.name, "custom")
+
+    def test_monitor_toggle_is_a_global_key(self) -> None:
+        status, _state = self._post("/api/settings", {"monitor": False})
+        self.assertEqual(status, 200)
+        self.assertFalse(self._disk()["monitor"])
+        payload = self._get("/api/events")
+        self.assertFalse(payload["monitor"])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -60,23 +60,7 @@ HOVER = cs.PALETTE["hover"]
 LOG = PLUGIN_DIR / "panel.log"
 
 #: Plain-language event picker: (label, hook, match field, hint, default value)
-EVENT_PRESETS = [
-    ("a tool finishes", "post_tool_call", "", "", ""),
-    ("a specific tool finishes", "post_tool_call", "tool_name", "tool name, e.g. terminal", "terminal"),
-    ("a skill is used", "on_skill_lifecycle", "skill", "skill name", ""),
-    ("a subagent finishes", "subagent_stop", "", "", ""),
-    ("a reply starts streaming", "on_stream_start", "", "", ""),
-    ("a reply finishes streaming", "on_stream_end", "", "", ""),
-    ("a session opens", "on_session_open", "", "", ""),
-    ("a session is reset", "on_session_reset", "", "", ""),
-    ("a session is finalized", "on_session_finalize", "", "", ""),
-    ("an approval is answered", "post_approval_response", "", "", ""),
-    ("Hermes asks you a question", "on_human_input_request", "", "", ""),
-    ("a kanban task completes", "kanban_task_completed", "", "", ""),
-    ("a kanban task blocks", "kanban_task_blocked", "", "", ""),
-    ("a curator run finishes", "post_curator_run", "", "", ""),
-    ("a turn is interrupted", "agent_loop_stopped", "", "", ""),
-]
+EVENT_PRESETS = engine_mod.EVENT_PRESETS
 HOOK_LABELS = {hook: label for label, hook, *_rest in EVENT_PRESETS}
 
 #: Friendly tab names (order must match the build order).

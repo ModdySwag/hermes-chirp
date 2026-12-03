@@ -155,6 +155,26 @@ CUSTOM_HOOKS = (
 EVENT_FIELDS = ("tool_name", "command", "aux_task", "model", "skill", "task_id",
                 "status", "reason", "surface", "platform")
 
+#: The plain-language WHEN presets shared by the Tk panel and the Studio.
+#: (label, hook, field, hint, default detail)
+EVENT_PRESETS = [
+    ("a tool finishes", "post_tool_call", "", "", ""),
+    ("a specific tool finishes", "post_tool_call", "tool_name", "tool name, e.g. terminal", "terminal"),
+    ("a skill is used", "on_skill_lifecycle", "skill", "skill name", ""),
+    ("a subagent finishes", "subagent_stop", "", "", ""),
+    ("a reply starts streaming", "on_stream_start", "", "", ""),
+    ("a reply finishes streaming", "on_stream_end", "", "", ""),
+    ("a session opens", "on_session_open", "", "", ""),
+    ("a session is reset", "on_session_reset", "", "", ""),
+    ("a session is finalized", "on_session_finalize", "", "", ""),
+    ("an approval is answered", "post_approval_response", "", "", ""),
+    ("Hermes asks you a question", "on_human_input_request", "", "", ""),
+    ("a kanban task completes", "kanban_task_completed", "", "", ""),
+    ("a kanban task blocks", "kanban_task_blocked", "", "", ""),
+    ("a curator run finishes", "post_curator_run", "", "", ""),
+    ("a turn is interrupted", "agent_loop_stopped", "", "", ""),
+]
+
 
 def _truthy_env(name: str, default: str = "") -> str:
     return (os.environ.get(name) or default).strip().lower()
@@ -505,7 +525,12 @@ class Chirp:
                 if candidate.is_file():
                     return candidate
         path = pack / f"{sound}.wav"
-        return path if path.is_file() else pack / "tool_generic.wav"
+        if path.is_file():
+            return path
+        # a custom WAV named directly (event bindings, CLI) plays from the library
+        name = sound if sound.lower().endswith(".wav") else f"{sound}.wav"
+        custom = pack / "custom" / name
+        return custom if custom.is_file() else pack / "tool_generic.wav"
 
     def _cfg(self, key: str, default):
         overlay = self._effective()

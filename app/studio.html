@@ -169,6 +169,21 @@
                  border-radius:6px;padding:1px 5px;white-space:nowrap}
   .wavrow .none{font-size:10.5px;color:var(--dim)}
   .btn:disabled,.play:disabled{opacity:.45;cursor:default}
+  /* custom events */
+  .setting input[type=text],.setting input[type=number]{height:30px;border-radius:7px;border:1px solid var(--line);
+       background:var(--panel2);padding:0 8px;font-size:11.5px;color:var(--ink);width:150px}
+  .evrow{display:grid;grid-template-columns:34px minmax(0,1fr) 34px 34px;align-items:center;gap:10px;
+         padding:0 16px;height:56px;border-bottom:1px solid var(--line)}
+  .evrow:last-child{border-bottom:0}
+  .evrow .who{min-width:0}
+  .evrow .who b{display:block;font-size:12.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .evrow .who span{display:block;font-size:10.5px;color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .mon{display:grid;grid-template-columns:46px minmax(0,1fr);gap:9px;padding:8px 18px;border-bottom:1px solid var(--line)}
+  .mon:last-child{border-bottom:0}
+  .mon .t{font:10.5px var(--mono);color:var(--dim)}
+  .mon .w{min-width:0}
+  .mon .w b{display:block;font-size:11.5px;font-weight:600;color:var(--muted)}
+  .mon .w span{display:block;font:10.5px var(--mono);color:var(--dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
   @media (max-width:900px){.wavrow{grid-template-columns:minmax(120px,1fr) 66px 36px}.wavrow .size,.wavrow .chips{display:none}}
   .play{width:30px;height:30px;border-radius:8px;display:grid;place-items:center;color:var(--accent);
         background:color-mix(in oklab,var(--accent) 9%,transparent);border:1px solid color-mix(in oklab,var(--accent) 22%,transparent)}
@@ -328,7 +343,7 @@
       <button role="menuitem" data-cmd="theme">Toggle theme</button>
       <button role="menuitem" data-cmd="page:effects">Effects</button>
       <button role="menuitem" data-cmd="page:library">My sounds</button>
-      <button role="menuitem" disabled>Custom events<span class="soon">SOON</span></button>
+      <button role="menuitem" data-cmd="page:events">Custom events</button>
     </div>
   </div>
   <div class="menu" data-menu="tools">
@@ -405,6 +420,10 @@
       <button data-page="library" aria-label="My sounds">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 5h3l2 11h10l2-8H8"/><circle cx="10" cy="19" r="1.4"/><circle cx="17" cy="19" r="1.4"/></svg>
         <span>My sounds</span><span class="count" id="libCount">0</span>
+      </button>
+      <button data-page="events" aria-label="Custom events">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></svg>
+        <span>Custom events</span><span class="count" id="eventsCount">0</span>
       </button>
       <button data-page="settings" aria-label="Settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
@@ -612,6 +631,59 @@
         </div>
       </section>
 
+      <!-- CUSTOM EVENTS -->
+      <section class="page" id="page-events" aria-labelledby="evTitle">
+        <div class="head">
+          <div>
+            <div class="eyebrow">AUTOMATION</div>
+            <h2 id="evTitle">Anything Hermes does, a sound.</h2>
+            <p>Bindings run beside the lifecycle hooks. Pick when it happens and what to play; the monitor shows what Hermes emits right now.</p>
+          </div>
+          <div class="actions"><button class="btn" id="evRefresh">Refresh</button></div>
+        </div>
+        <div class="layout">
+          <div class="col">
+            <section class="card" aria-label="My triggers">
+              <div class="filters">
+                <div class="grow" style="margin-left:0"><span id="evSummary">0 triggers</span></div>
+                <span style="color:var(--dim);font-size:11px">checked in order · first match wins</span>
+              </div>
+              <div id="evList"></div>
+            </section>
+            <section class="card"><div class="card-in" style="padding:0">
+              <div class="section-title" style="padding:14px 16px 0">ADD A TRIGGER</div>
+              <div class="setting"><div><b>When</b><span>What Hermes is doing</span></div>
+                <div class="ctl2"><select id="evWhen" aria-label="When it happens"></select></div></div>
+              <div class="setting" id="evNameRow"><div><b>Name</b><span id="evNameHint">tool name, e.g. terminal</span></div>
+                <div class="ctl2"><input type="text" id="evName" aria-label="Name to match" placeholder="terminal"></div></div>
+              <div class="setting"><div><b>Play</b><span>A cue or one of your own files</span></div>
+                <div class="ctl2"><select id="evSound" aria-label="Sound to play"></select></div></div>
+              <div class="setting"><div><b>Advanced</b><span>Raw hook, match field, regex and cooldown</span></div>
+                <div class="ctl2"><input type="checkbox" id="evAdvanced" aria-label="Advanced trigger"></div></div>
+              <div id="evAdvancedBox" style="display:none">
+                <div class="setting"><div><b>Hook</b><span>The raw lifecycle hook</span></div>
+                  <div class="ctl2"><select id="evHook" aria-label="Hook"></select></div></div>
+                <div class="setting"><div><b>Field</b><span>Which value the regex sees</span></div>
+                  <div class="ctl2"><select id="evField" aria-label="Match field"></select></div></div>
+                <div class="setting"><div><b>Match</b><span>Regex — empty matches anything</span></div>
+                  <div class="ctl2"><input type="text" id="evRegex" aria-label="Match regex"></div></div>
+                <div class="setting"><div><b>Cooldown</b><span>Milliseconds between firings</span></div>
+                  <div class="ctl2"><input type="number" id="evCool" min="0" max="60000" step="100" value="500" aria-label="Cooldown ms"></div></div>
+              </div>
+              <div class="foot" style="padding:10px 16px 14px"><button class="btn" id="evTest">Test sound</button><button class="btn primary" id="evAdd">Add trigger</button></div>
+            </div></section>
+          </div>
+          <aside class="card insp" aria-label="Live monitor">
+            <div class="top-in"><div class="kind">LIVE MONITOR</div><h3>What Hermes is doing</h3><div class="sub" id="evMonSub">waiting for events</div></div>
+            <div id="evMonitor" style="max-height:520px;overflow:auto"></div>
+            <div class="foot">
+              <label style="display:flex;align-items:center;gap:8px;flex:1;font-size:11.5px;color:var(--muted)"><input type="checkbox" id="evRecord"> Record events</label>
+              <button class="btn small ghost" id="evClear">Clear</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+
       <!-- MY SOUNDS -->
       <section class="page" id="page-library" aria-labelledby="libTitle">
         <div class="head">
@@ -795,7 +867,7 @@ const S = {
   packs:[], pack:"default", packList:[], volume:60, enabled:true, think:false,
   surfaces:["cli","tui","desktop"], rotation:{enabled:false,next:"",count:0,packs:[]}, autoRules:[],
   minGap:90, quiet:{from:"",to:""}, alerts:{context_pct:80,stall_min:5,repeat_min:10}, library:null,
-  mySounds:null, libSel:null, morph:null, perSoundMorph:{}
+  mySounds:null, libSel:null, morph:null, perSoundMorph:{}, events:null
 };
 let sounds = DEMO_SOUNDS.map(s=>({...s,trim:0,gap:220,morph:"clean",file:`${s.id}.wav`}));
 let testRun = 0;
@@ -1416,8 +1488,10 @@ function go(page){
   $$(".page").forEach(p=>p.classList.toggle("on", p.id==="page-"+page));
   $$(".nav button[data-page]").forEach(b=>b.setAttribute("aria-current", b.dataset.page===page?"page":"false"));
   $("#crumb").textContent = page==="packs" ? "Sound sets"
-    : page==="library" ? "My sounds" : page[0].toUpperCase()+page.slice(1);
+    : page==="library" ? "My sounds"
+    : page==="events" ? "Custom events" : page[0].toUpperCase()+page.slice(1);
   $(".scroll").scrollTop = 0;
+  if(page==="events") loadEvents();
 }
 
 function setTheme(theme){
@@ -1652,6 +1726,243 @@ $("#alertCtx").onchange = e=>commit({alerts:{context_pct:Number(e.target.value)}
 $("#alertStall").onchange = e=>commit({alerts:{stall_min:Number(e.target.value)}});
 $("#alertRepeat").onchange = e=>commit({alerts:{repeat_min:Number(e.target.value)}});
 
+/* ---------- custom events ---------- */
+function evPreset(){
+  const ev = S.events;
+  if(!ev || !ev.presets || !ev.presets.length) return null;
+  return ev.presets[Number($("#evWhen").value)] || ev.presets[0];
+}
+
+function evSentence(b){
+  const label = (S.events && S.events.labels && S.events.labels[b.hook]) || b.hook || "?";
+  const detail = b.detail || (b.field && b.regex ? b.regex : "");
+  return detail ? `when ${label} (${detail})` : `when ${label}`;
+}
+
+function fillEventForm(){
+  const ev = S.events; if(!ev) return;
+  const when = $("#evWhen");
+  if(!when.options.length){
+    (ev.presets||[]).forEach((p, i)=>{
+      const o = document.createElement("option"); o.value = String(i); o.textContent = p.label; when.appendChild(o);
+    });
+  }
+  const soundSel = $("#evSound");
+  const choices = [...(ev.sounds||[]), ...(ev.custom||[])];
+  const same = soundSel.options.length === choices.length && choices.every((c,i)=>soundSel.options[i] && soundSel.options[i].value===c);
+  if(!same){
+    soundSel.innerHTML = "";
+    choices.forEach(c=>{
+      const o = document.createElement("option"); o.value = c; o.textContent = c; soundSel.appendChild(o);
+    });
+  }
+  const hook = $("#evHook");
+  if(!hook.options.length){
+    (ev.hooks||[]).forEach(h=>{
+      const o = document.createElement("option"); o.value = h; o.textContent = h; hook.appendChild(o);
+    });
+  }
+  const field = $("#evField");
+  if(!field.options.length){
+    ["(any)", ...(ev.fields||[])].forEach(f=>{
+      const o = document.createElement("option"); o.value = f==="(any)" ? "" : f; o.textContent = f; field.appendChild(o);
+    });
+  }
+  syncWhenRow();
+}
+
+function syncWhenRow(){
+  const p = evPreset();
+  const row = $("#evNameRow"), hint = $("#evNameHint"), name = $("#evName");
+  if(!p || !row) return;
+  if(p.field){
+    row.style.display = "";
+    hint.textContent = p.hint || p.field;
+    name.placeholder = p.default || p.field;
+    name.disabled = false;
+    if(!name.value && p.default) name.value = p.default;
+  } else {
+    row.style.display = "none";
+    name.value = "";
+    name.disabled = true;
+  }
+}
+
+function renderMonitor(){
+  const box = $("#evMonitor"); if(!box) return;
+  const ev = S.events;
+  const lines = (ev && ev.recent) || [];
+  $("#evMonSub").textContent = !ev ? "not connected"
+    : (!ev.monitor ? "recording is off" : (lines.length ? `${lines.length} recent` : "waiting for events"));
+  $("#evRecord").checked = !!(ev && ev.monitor);
+  box.innerHTML = "";
+  if(!lines.length){
+    const empty = document.createElement("div");
+    empty.style.cssText = "padding:18px;color:var(--dim);font-size:11.5px";
+    empty.textContent = ev && ev.monitor ? "Nothing recorded yet. Run a tool or send a turn." : "Recording is off — tick Record events.";
+    box.appendChild(empty);
+    return;
+  }
+  lines.forEach(entry=>{
+    const row = document.createElement("div"); row.className = "mon";
+    const time = document.createElement("span"); time.className = "t"; time.textContent = String(entry.ts || "").slice(11, 19) || "--:--:--";
+    const who = document.createElement("div"); who.className = "w";
+    const verb = document.createElement("b");
+    verb.textContent = (ev.labels && ev.labels[entry.hook]) || entry.hook || "?";
+    const fields = document.createElement("span");
+    fields.textContent = Object.entries(entry.fields || {}).map(([k,v])=>`${k}=${v}`).join(" ") || "—";
+    who.append(verb, fields);
+    row.append(time, who);
+    box.appendChild(row);
+  });
+}
+
+function renderEvents(){
+  const box = $("#evList"); if(!box) return;
+  const ev = S.events;
+  const rows = (ev && ev.bindings) || [];
+  $("#eventsCount").textContent = String(rows.length);
+  $("#evSummary").textContent = `${rows.length} trigger${rows.length===1?"":"s"}`;
+  box.innerHTML = "";
+  if(!rows.length){
+    const empty = document.createElement("div");
+    empty.style.cssText = "padding:26px 16px;color:var(--dim);font-size:12px";
+    empty.textContent = S.live ? "No triggers yet — pick WHEN and PLAY below, then Add trigger."
+                               : "Open this page from the running Studio to edit triggers.";
+    box.appendChild(empty);
+  }
+  rows.forEach((b, i)=>{
+    const row = document.createElement("div"); row.className = "evrow";
+    const sw = document.createElement("button");
+    sw.className = "switch"; sw.setAttribute("role", "switch");
+    sw.setAttribute("aria-checked", String(b.enabled !== false));
+    sw.setAttribute("aria-label", `Enable ${evSentence(b)}`);
+    sw.dataset.toggle = String(i);
+    const who = document.createElement("div"); who.className = "who";
+    const title = document.createElement("b"); title.textContent = evSentence(b);
+    const sub = document.createElement("span");
+    sub.textContent = `→ ${b.sound}${b.cooldown_ms ? " · " + b.cooldown_ms + " ms cooldown" : ""}`;
+    who.append(title, sub);
+    const play = document.createElement("button");
+    play.className = "play"; play.dataset.play = String(i); play.setAttribute("aria-label", `Test ${b.sound}`);
+    play.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+    const del = document.createElement("button");
+    del.className = "play"; del.dataset.del = String(i); del.setAttribute("aria-label", "Delete trigger");
+    del.style.color = "var(--danger)";
+    del.innerHTML = '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M6 6l12 12M18 6 6 18"/></svg>';
+    row.append(sw, who, play, del);
+    box.appendChild(row);
+  });
+  renderMonitor();
+  fillEventForm();
+}
+
+async function loadEvents(){
+  if(!S.live) return;
+  try{
+    S.events = await call("/api/events");
+    renderEvents();
+  }catch(e){ /* polling must stay quiet */ }
+}
+
+async function saveEvents(bindings){
+  if(!S.live){ toast("triggers need the live engine"); return; }
+  try{
+    S.events = await call("/api/events", {bindings});
+    renderEvents();
+    toast("triggers saved");
+  }catch(e){ toast("could not save the triggers"); }
+}
+
+function playSoundByName(name){
+  if(!name) return;
+  if(S.events && (S.events.sounds||[]).includes(name)) return preview(name);
+  call("/api/sound/audition", {name}).then(r=>toast(r.ok?`playing ${name}`:`${name} could not play`))
+    .catch(()=>toast("engine offline"));
+}
+
+function reEscape(text){
+  const BS = String.fromCharCode(92);
+  const special = new Set((".*+?^${}()|[]" + BS).split(""));
+  let out = "";
+  for(const ch of text) out += special.has(ch) ? BS + ch : ch;
+  return out;
+}
+
+function eventFromForm(){
+  if($("#evAdvanced").checked){
+    return {
+      hook: $("#evHook").value,
+      field: $("#evField").value,
+      regex: $("#evRegex").value.trim(),
+      sound: $("#evSound").value,
+      cooldown_ms: Number($("#evCool").value) || 0,
+      enabled: true
+    };
+  }
+  const p = evPreset(); if(!p) return null;
+  const detail = p.field ? $("#evName").value.trim() : "";
+  const binding = {hook:p.hook, field:p.field, sound:$("#evSound").value,
+                   cooldown_ms:500, enabled:true, label:p.label};
+  if(detail){
+    binding.regex = "^" + reEscape(detail) + "$";
+    binding.detail = detail;
+  }
+  return binding;
+}
+
+$("#evWhen").addEventListener("change", syncWhenRow);
+$("#evAdvanced").addEventListener("change", ()=>{
+  $("#evAdvancedBox").style.display = $("#evAdvanced").checked ? "" : "none";
+});
+$("#evAdd").onclick = ()=>{
+  const binding = eventFromForm();
+  if(!binding){ toast("pick a moment first"); return; }
+  if(binding.hook === undefined || binding.hook === ""){ toast("pick a hook first"); return; }
+  saveEvents([...((S.events && S.events.bindings) || []), binding]);
+};
+$("#evTest").onclick = ()=>playSoundByName($("#evSound").value);
+$("#evRefresh").onclick = ()=>{ loadEvents(); toast("monitor refreshed"); };
+$("#evClear").onclick = ()=>{
+  if(!S.live){ toast("the monitor needs the live engine"); return; }
+  call("/api/events/clear", {}).then(()=>{ loadEvents(); toast("monitor cleared"); })
+    .catch(()=>toast("could not clear the monitor"));
+};
+$("#evRecord").onchange = ()=>{
+  const on = $("#evRecord").checked;
+  if(S.events) S.events.monitor = on;
+  commit({monitor:on});
+  renderMonitor();
+  toast(on ? "recording events" : "recording paused");
+};
+$("#evList").addEventListener("click", e=>{
+  const button = e.target.closest("button");
+  if(!button) return;
+  const rows = [...((S.events && S.events.bindings) || [])];
+  if(button.dataset.toggle !== undefined){
+    const i = Number(button.dataset.toggle);
+    rows[i] = {...rows[i], enabled: !(rows[i].enabled !== false)};
+    saveEvents(rows);
+    return;
+  }
+  if(button.dataset.play !== undefined){
+    playSoundByName(rows[Number(button.dataset.play)].sound);
+    return;
+  }
+  if(button.dataset.del !== undefined){
+    const i = Number(button.dataset.del);
+    if(!confirm(`Delete the trigger "${evSentence(rows[i])}"?`)) return;
+    rows.splice(i, 1);
+    saveEvents(rows);
+  }
+});
+setInterval(()=>{
+  if(!S.live || S.page !== "events") return;
+  const active = document.activeElement;
+  if(active && active.closest && active.closest("#page-events input, #page-events select")) return;
+  loadEvents();
+}, 2500);
+
 /* ---------- my sounds wiring ---------- */
 $("#libList").addEventListener("click", e=>{
   const row = e.target.closest(".wavrow"); if(!row) return;
@@ -1696,8 +2007,8 @@ $("#libClear").onclick = ()=>assignLibFile($("#libCue").value, true);
 
 /* ---------- command palette ---------- */
 const commands = [
-  ["Go to Sounds","page","sounds"],["Go to My sounds","page","library"],["Go to Profiles","page","profiles"],
-  ["Go to Settings","page","settings"],
+  ["Go to Sounds","page","sounds"],["Go to My sounds","page","library"],["Go to Custom events","page","events"],
+  ["Go to Profiles","page","profiles"],["Go to Settings","page","settings"],
   ["Mute all sounds","act","mute"],["Test all cues","act","test"],["Toggle theme","act","theme"],
   ["Add a WAV to My sounds","act","addwav"],["Open pack library","act","packs"]
 ];
@@ -1994,6 +2305,7 @@ renderFxOverride();
 renderList(); renderProfiles(); renderRules(); renderMySounds(); paint(); setTheme("dark");
 if(LIVE){
   call("/api/state").then(absorb).catch(()=>toast("engine offline — showing demo data"));
+  loadEvents();
 }
 </script>
 </body>

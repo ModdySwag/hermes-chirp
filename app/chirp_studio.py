@@ -457,6 +457,8 @@ def apply_settings(ctx: "StudioContext", body: dict) -> dict:
         if "repeat_min" in alerts_in:
             current["repeat_min"] = int(_clamp(alerts_in["repeat_min"], 1, 1440))
         target["alerts"] = current
+    if "monitor" in body:
+        raw["monitor"] = bool(body["monitor"])
     if "pack" in body:
         pack = str(body["pack"] or "")
         if pack in ctx.list_packs():
@@ -630,6 +632,129 @@ def apply_auto_rules(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
     raw["auto_profiles"] = clean
     _save(ctx, raw)
     return 200, build_state(ctx)
+
+
+def _custom_names(ctx: "StudioContext") -> list[str]:
+    folder = _pack_folder(ctx)
+    try:
+        _names, rows = _pack_snapshot(ctx)
+    except Exception:
+        rows = {}
+    meta = rows.get(folder.name) or {}
+    if meta:
+        return list(meta.get("custom") or [])
+    return [path.name for path in _custom_wavs(folder)]
+
+
+def _clean_event(binding: dict, custom: set[str], engine_mod) -> dict | None:
+    """One validated event binding, or None when it could never fire correctly."""
+    hook = str(binding.get("hook") or "")
+    if hook not in engine_mod.CUSTOM_HOOKS:
+        return None
+    field = str(binding.get("field") or "")
+    if field and field not in engine_mod.EVENT_FIELDS:
+        field = ""
+    regex = str(binding.get("regex") or "").strip()[:200]
+    if regex:
+        try:
+            re.compile(regex)
+        except re.error:
+            return None
+    sound = str(binding.get("sound") or "tool_generic")
+    if sound not in VALID_SOUNDS and sound not in custom:
+        sound = "tool_generic"
+    out = {
+        "hook": hook,
+        "field": field,
+        "regex": regex,
+        "sound": sound,
+        "cooldown_ms": int(_clamp(binding.get("cooldown_ms", 0), 0, 60000)),
+        "enabled": bool(binding.get("enabled", True)),
+    }
+    label = " ".join(str(binding.get("label") or "").split())[:40]
+    detail = " ".join(str(binding.get("detail") or "").split())[:60]
+    if label:
+        out["label"] = label
+    if detail:
+        out["detail"] = detail
+    return out
+
+
+def events_payload(ctx: "StudioContext") -> dict:
+    """The bindings, the WHEN presets, and the tail of the live monitor."""
+    import chirp as engine_mod
+    raw = _raw_file(ctx)
+    custom = set(_custom_names(ctx))
+    bindings = []
+    for row in (raw.get("events") or [])[:64]:
+        if isinstance(row, dict):
+            clean = _clean_event(row, custom, engine_mod)
+            if clean:
+                bindings.append(clean)
+    monitor = []
+    try:
+        log = Path(engine_mod.PLUGIN_DIR) / "events.jsonl"
+        lines = cs.tail_lines(log, 120)
+    except Exception:
+        lines = []
+    for line in reversed(lines):
+        try:
+            entry = json.loads(line)
+        except Exception:
+            continue
+        if not isinstance(entry, dict):
+            continue
+        fields = entry.get("fields") if isinstance(entry.get("fields"), dict) else {}
+        monitor.append({
+            "ts": str(entry.get("ts") or ""),
+            "hook": str(entry.get("hook") or ""),
+            "fields": {str(key): str(value) for key, value in fields.items()},
+        })
+        if len(monitor) >= 120:
+            break
+    return {
+        "bindings": bindings,
+        "presets": [{"label": label, "hook": hook, "field": field,
+                     "hint": hint, "default": default}
+                    for label, hook, field, hint, default in engine_mod.EVENT_PRESETS],
+        "hooks": list(engine_mod.CUSTOM_HOOKS),
+        "fields": list(engine_mod.EVENT_FIELDS),
+        "labels": {hook: label for label, hook, *_rest in engine_mod.EVENT_PRESETS},
+        "sounds": list(VALID_SOUNDS),
+        "custom": sorted(custom, key=str.lower),
+        "monitor": bool(raw.get("monitor", True)),
+        "recent": monitor,
+    }
+
+
+def apply_events(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
+    """Replace the binding list with a validated one (the page sends the whole list)."""
+    import chirp as engine_mod
+    bindings_in = body.get("bindings")
+    if not isinstance(bindings_in, list):
+        return 400, {"error": "bindings must be a list"}
+    custom = set(_custom_names(ctx))
+    raw = _raw_file(ctx)
+    clean = []
+    for row in bindings_in[:64]:
+        if isinstance(row, dict):
+            binding = _clean_event(row, custom, engine_mod)
+            if binding:
+                clean.append(binding)
+    raw["events"] = clean
+    _save(ctx, raw)
+    return 200, events_payload(ctx)
+
+
+def clear_event_monitor(ctx: "StudioContext") -> tuple[int, dict]:
+    """Empty events.jsonl so the monitor starts fresh."""
+    try:
+        import chirp as engine_mod
+        log = Path(engine_mod.PLUGIN_DIR) / "events.jsonl"
+        log.write_text("", encoding="utf-8")
+    except Exception:
+        return 500, {"error": "could not clear the monitor"}
+    return 200, {"ok": True}
 
 
 def apply_sound_file(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
@@ -1013,6 +1138,13 @@ class _Handler(BaseHTTPRequestHandler):
             code, payload = self._run(lambda: (200, build_state(self.ctx)))
             self._send(code, payload)
             return
+        if parsed.path == "/api/events":
+            if not self._authorized((query.get("token") or [""])[0]):
+                self._send(403, {"error": "bad token"})
+                return
+            code, payload = self._run(lambda: (200, events_payload(self.ctx)))
+            self._send(code, payload)
+            return
         if parsed.path == "/api/pack/index":
             if not self._authorized((query.get("token") or [""])[0]):
                 self._send(403, {"error": "bad token"})
@@ -1089,6 +1221,14 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if parsed.path == "/api/pack/delete":
             code, payload = self._run(delete_pack, self.ctx, body)
+            self._send(code, payload)
+            return
+        if parsed.path == "/api/events":
+            code, payload = self._run(_locked, self.ctx, lambda: apply_events(self.ctx, body))
+            self._send(code, payload)
+            return
+        if parsed.path == "/api/events/clear":
+            code, payload = self._run(clear_event_monitor, self.ctx)
             self._send(code, payload)
             return
         if parsed.path == "/api/sound/file":
