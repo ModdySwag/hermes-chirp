@@ -239,6 +239,19 @@
     .list-head,.snd{grid-template-columns:40px minmax(120px,1fr) 90px 54px 34px}
     .snd .tag{display:none}.list-head span:nth-child(4){display:none}
   }
+  @media (max-width:640px){
+    .top{flex-wrap:wrap;height:auto;min-height:58px;padding:10px 14px;gap:10px}
+    .search{margin-left:0;flex:1 1 170px;min-width:0}
+    .pill{display:none}
+    .filters{flex-wrap:wrap}
+    .filters .grow{flex:1 1 100%;margin-left:0;justify-content:space-between}
+    #sortSel{max-width:100%}
+  }
+  @media (max-width:560px){
+    .list-head,.snd{grid-template-columns:40px minmax(104px,1fr) 84px 32px}
+    .snd .dur,.list-head span:nth-child(5){display:none}
+  }
+  .snd:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
 </head>
@@ -377,7 +390,7 @@
               <div class="list-head" aria-hidden="true">
                 <span>ON</span><span>SOUND</span><span>LEVEL</span><span>TYPE</span><span style="text-align:right">LEN</span><span></span>
               </div>
-              <div id="soundList"></div>
+              <div id="soundList" role="listbox" aria-label="Sound cues"></div>
             </section>
           </div>
 
@@ -528,8 +541,9 @@
 
 <div class="scrim" id="scrim" role="dialog" aria-modal="true" aria-label="Command palette">
   <div class="palette">
-    <input id="paletteInput" placeholder="Search sounds, profiles, actions…" aria-label="Command search">
-    <div class="list" id="paletteList"></div>
+    <input id="paletteInput" placeholder="Search sounds, profiles, actions…" aria-label="Command search"
+           role="combobox" aria-expanded="false" aria-controls="paletteList" aria-autocomplete="list">
+    <div class="list" id="paletteList" role="listbox" aria-label="Commands"></div>
   </div>
 </div>
 <div class="toast" id="toast" role="status"></div>
@@ -653,6 +667,9 @@ function renderList(){
     const row = document.createElement("div");
     row.className = "snd"+(s.id===S.selected?" sel":"");
     row.dataset.id = s.id;
+    row.setAttribute("role", "option");
+    row.setAttribute("aria-selected", String(s.id===S.selected));
+    row.tabIndex = s.id===S.selected ? 0 : -1;
     row.innerHTML = `
       <button class="switch" role="switch" aria-checked="${s.on}" aria-label="${s.label}"></button>
       <div class="who"><b>${s.id}</b><span>${s.label}</span></div>
@@ -674,6 +691,10 @@ function syncRows(){
     r.querySelector(".switch").setAttribute("aria-checked", String(s.on));
     const input = r.querySelector("input[type=range]");
     if(document.activeElement!==input) input.value = s.level;
+    const selected = r.dataset.id === S.selected;
+    r.classList.toggle("sel", selected);
+    r.setAttribute("aria-selected", String(selected));
+    r.tabIndex = selected ? 0 : -1;
   });
 }
 
@@ -1051,6 +1072,18 @@ $$(".seg button").forEach(b=>b.onclick=()=>{
   renderList();
 });
 
+function selectRow(row){
+  const s = sounds.find(x=>x.id===row.dataset.id); if(!s) return;
+  S.selected = s.id;
+  $$("#soundList .snd").forEach(r=>{
+    const on = r===row;
+    r.classList.toggle("sel", on);
+    r.setAttribute("aria-selected", String(on));
+    r.tabIndex = on ? 0 : -1;
+  });
+  syncInspector();
+}
+
 $("#soundList").addEventListener("click", e=>{
   const row = e.target.closest(".snd"); if(!row) return;
   const s = sounds.find(x=>x.id===row.dataset.id); if(!s) return;
@@ -1062,9 +1095,23 @@ $("#soundList").addEventListener("click", e=>{
     return;
   }
   if(e.target.closest(".play")){ preview(s.id); return; }
-  S.selected = s.id;
-  $$("#soundList .snd").forEach(r=>r.classList.toggle("sel", r===row));
-  syncInspector();
+  selectRow(row);
+});
+$("#soundList").addEventListener("keydown", e=>{
+  const row = e.target.closest(".snd");
+  if(!row || e.target !== row) return;  // inner controls keep their own keys
+  if(e.key==="Enter" || e.key===" "){
+    e.preventDefault();
+    selectRow(row);
+    return;
+  }
+  if(e.key==="ArrowDown" || e.key==="ArrowUp"){
+    e.preventDefault();
+    const rows = $$("#soundList .snd");
+    const index = rows.indexOf(row);
+    const next = rows[Math.min(rows.length-1, Math.max(0, index + (e.key==="ArrowDown"?1:-1)))];
+    if(next) next.focus();
+  }
 });
 $("#soundList").addEventListener("input", e=>{
   if(!e.target.matches("input[type=range]")) return;
@@ -1237,7 +1284,21 @@ const commands = [
   ["Mute all sounds","act","mute"],["Test all cues","act","test"],["Toggle theme","act","theme"],
   ["Open pack library","act","packs"]
 ];
-let paletteIndex = 0, paletteItems = [];
+let paletteIndex = 0, paletteItems = [], paletteReturn = null;
+function syncPaletteActive(){
+  $$(".palette .item").forEach((x,i)=>{
+    const on = i===paletteIndex;
+    x.classList.toggle("on", on);
+    x.setAttribute("aria-selected", String(on));
+  });
+  $("#paletteInput").setAttribute("aria-activedescendant",
+    paletteItems.length ? "pal-"+paletteIndex : "");
+}
+function movePalette(delta){
+  if(!paletteItems.length) return;
+  paletteIndex = (paletteIndex+delta+paletteItems.length)%paletteItems.length;
+  syncPaletteActive();
+}
 function renderPalette(q=""){
   const needle = q.toLowerCase();
   paletteItems = commands.filter(c=>c[0].toLowerCase().includes(needle));
@@ -1245,10 +1306,14 @@ function renderPalette(q=""){
   $("#paletteList").innerHTML = paletteItems.length ? "" : '<div class="empty">No matching command</div>';
   paletteItems.forEach(([label,kind,val],i)=>{
     const b = document.createElement("button"); b.className = "item"+(i===0?" on":"");
+    b.id = "pal-"+i;
+    b.setAttribute("role", "option");
+    b.setAttribute("aria-selected", String(i===0));
     b.innerHTML = `<span>${label}</span><span class="kbd">${kind==="page"?"↵":""}</span>`;
     b.onclick = ()=>runCommand(i);
     $("#paletteList").appendChild(b);
   });
+  syncPaletteActive();
 }
 function runCommand(i){
   const cmd = paletteItems[i]; if(!cmd) return;
@@ -1260,20 +1325,50 @@ function runCommand(i){
   else go("packs");
   closePalette();
 }
-function openPalette(){$("#scrim").classList.add("on");$("#paletteInput").value="";renderPalette();$("#paletteInput").focus()}
-function closePalette(){$("#scrim").classList.remove("on")}
+function openPalette(){
+  paletteReturn = document.activeElement;
+  $("#scrim").classList.add("on");
+  $("#paletteInput").setAttribute("aria-expanded", "true");
+  $("#paletteInput").value="";
+  renderPalette();
+  $("#paletteInput").focus();
+}
+function closePalette(){
+  const scrim = $("#scrim");
+  if(!scrim.classList.contains("on")) return;
+  scrim.classList.remove("on");
+  $("#paletteInput").setAttribute("aria-expanded", "false");
+  const back = (paletteReturn && document.contains(paletteReturn)) ? paletteReturn : $("#openPalette");
+  try{ back.focus(); }catch(_){}
+}
 $("#openPalette").onclick = openPalette;
 $("#scrim").onclick = e=>{if(e.target===$("#scrim"))closePalette()};
 $("#paletteInput").oninput = e=>renderPalette(e.target.value);
 $("#paletteInput").onkeydown = e=>{
-  if(e.key==="Escape") closePalette();
-  if(e.key==="ArrowDown"||e.key==="ArrowUp"){
-    e.preventDefault();
-    paletteIndex = (paletteIndex+(e.key==="ArrowDown"?1:-1)+paletteItems.length)%paletteItems.length;
-    $$(".palette .item").forEach((x,i)=>x.classList.toggle("on", i===paletteIndex));
-  }
+  if(e.key==="Escape"){ e.preventDefault(); closePalette(); }
+  if(e.key==="ArrowDown"){ e.preventDefault(); movePalette(1); }
+  if(e.key==="ArrowUp"){ e.preventDefault(); movePalette(-1); }
   if(e.key==="Enter") runCommand(paletteIndex);
 };
+$("#scrim").addEventListener("keydown", e=>{
+  if(e.key==="Tab"){
+    const focusables = $$("#scrim button, #scrim input").filter(el=>el.offsetParent!==null);
+    if(!focusables.length) return;
+    const first = focusables[0], last = focusables[focusables.length-1];
+    const inside = $("#scrim").contains(document.activeElement);
+    if(e.shiftKey && (!inside || document.activeElement===first)){
+      e.preventDefault(); last.focus();
+    } else if(!e.shiftKey && (!inside || document.activeElement===last)){
+      e.preventDefault(); first.focus();
+    }
+  }
+  if(e.key==="ArrowDown" || e.key==="ArrowUp"){
+    if(e.target === $("#paletteInput")) return;  // the input handler already moved it
+    e.preventDefault();
+    movePalette(e.key==="ArrowDown" ? 1 : -1);
+    $("#paletteInput").focus();
+  }
+});
 document.addEventListener("keydown", e=>{
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();openPalette()}
   if(e.key==="Escape") closePalette();
