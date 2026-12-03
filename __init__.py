@@ -109,7 +109,8 @@ def _studio_cmd(engine, args) -> None:
     import chirp_studio
 
     ctx = chirp_studio.StudioContext(
-        engine, _settings_path(), PLUGIN_DIR / "app" / "studio.html", _version())
+        engine, _settings_path(), PLUGIN_DIR / "app" / "studio.html", _version(),
+        list_packs=list_packs)
     chirp_studio.serve(ctx, port=getattr(args, "port", 0),
                        open_browser=not getattr(args, "no_open", False))
 

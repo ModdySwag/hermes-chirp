@@ -87,6 +87,8 @@ Run every local gate in one command: `python tools/gate.py` (unit tests, both pa
 
 Every change is written to `settings.json` beside the plugin and picked up by the running gateway within a second — no restart.
 
+`hermes chirp studio` serves the same settings as a local web console on `127.0.0.1` (an unguessable token in the URL gates the API). It hydrates live from the engine: master volume, mute, per-cue on/off, level, length, gap, morph and preview all write straight to `settings.json`. Opened from disk (`app/studio.html`) it falls back to demo data.
+
 The tray icon (right-click) has: chirp on/off, volume presets, a few test sounds, the control panel, and quit. To install the tray's little venv and register it at login:
 
 ```powershell

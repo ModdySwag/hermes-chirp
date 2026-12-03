@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>chirp studio — design prototype</title>
+<title>chirp studio</title>
 <style>
   :root{
     --bg:#0a0a0b; --bg2:#0e0f10; --panel:#131416; --panel2:#181a1c; --panel3:#1e2023;
@@ -250,7 +250,7 @@
 
     <button class="profile" id="profileBtn" aria-label="Switch profile">
       <span class="dot" aria-hidden="true"></span>
-      <span><b>default</b><span>PROFILE · BASE LAYER</span></span>
+      <span><b id="profileName">default</b><span id="profileKind">PROFILE · BASE LAYER</span></span>
       <svg style="margin-left:auto;width:14px;height:14px;color:var(--dim)" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="m7 10 5 5 5-5"/></svg>
     </button>
 
@@ -258,11 +258,11 @@
       <div class="nav-label">WORKSPACE</div>
       <button data-page="sounds" aria-current="page">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 14v-4M8 18V6M12 16V8M16 19V5M20 14v-4"/></svg>
-        <span>Sounds</span><span class="count">16</span>
+        <span>Sounds</span><span class="count" id="soundsCount">16</span>
       </button>
       <button data-page="profiles">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 20c.8-3.4 3.3-5.2 6.5-5.2s5.7 1.8 6.5 5.2"/></svg>
-        <span>Profiles</span><span class="count">3</span>
+        <span>Profiles</span><span class="count" id="profilesCount">3</span>
       </button>
       <button data-page="settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
@@ -271,7 +271,7 @@
       <div class="nav-label" style="margin-top:8px">LIBRARY</div>
       <button data-page="sounds">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
-        <span>Sound sets</span><span class="count">32</span>
+        <span>Sound sets</span><span class="count" id="packsCount">32</span>
       </button>
       <button data-page="settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 3v3M12 18v3M4.2 7.5l2.6 1.5M17.2 15l2.6 1.5M4.2 16.5l2.6-1.5M17.2 9l2.6-1.5"/><circle cx="12" cy="12" r="3.2"/></svg>
@@ -282,13 +282,13 @@
     <div class="side-foot">
       <div class="mini">
         <b>Rotation</b>
-        <div class="row"><span>next session</span><span class="mono">ambient-drone</span></div>
-        <div class="row"><span>sets queued</span><span class="mono">4</span></div>
+        <div class="row"><span>next session</span><span class="mono" id="rotNext">ambient-drone</span></div>
+        <div class="row"><span>sets queued</span><span class="mono" id="rotCount">4</span></div>
       </div>
       <div class="mini">
         <b>Engine</b>
-        <div class="row"><span>hermes</span><span class="ok">connected</span></div>
-        <div class="row"><span>pack</span><span class="mono">default</span></div>
+        <div class="row"><span>hermes</span><span class="ok" id="engineStatus">demo</span></div>
+        <div class="row"><span>pack</span><span class="mono" id="enginePack">default</span></div>
       </div>
     </div>
   </aside>
@@ -300,11 +300,11 @@
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg>
         <span>Search sounds or run a command</span><span class="kbd">Ctrl K</span>
       </button>
-      <div class="pill"><i aria-hidden="true"></i><span>ROTATION OFF</span></div>
+      <div class="pill" id="modePill"><i aria-hidden="true"></i><span>DEMO DATA</span></div>
       <button class="icon" id="themeBtn" aria-label="Toggle theme" title="Toggle theme">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a6.6 6.6 0 0 0 9.8 9.8Z"/></svg>
       </button>
-      <button class="icon" aria-label="About chirp" title="About chirp">
+      <button class="icon" id="aboutBtn" aria-label="About chirp" title="About chirp">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="8.5"/><path d="M12 11v5M12 8h.01"/></svg>
       </button>
     </header>
@@ -338,12 +338,12 @@
                   <path d="M0 22h28l8-9 10 18 10-24 12 30 10-20 9 8h34l7-6 9 12 10-18 12 22 9-14h36l8-8 10 16 11-23 12 28 9-18h40l8-7 10 13 10-19 11 23 9-15h44l8-6 10 12 10-18 11 21 9-13h46l8-5 10 10 9-15 10 18 9-11h50"/>
                 </svg>
                 <div class="tiles">
-                  <div class="tile"><div class="k">SOUND SET</div><div class="v">default</div><div class="s">16 cues · complete</div></div>
-                  <div class="tile"><div class="k">PROFILE</div><div class="v">default</div><div class="s">base layer</div></div>
-                  <div class="tile"><div class="k">SURFACES</div><div class="v">cli + tui</div><div class="s">bots stay silent</div></div>
+                  <div class="tile"><div class="k">SOUND SET</div><div class="v" id="tilePack">default</div><div class="s" id="tilePackSub">16 cues · complete</div></div>
+                  <div class="tile"><div class="k">PROFILE</div><div class="v" id="tileProfile">default</div><div class="s" id="tileProfileSub">base layer</div></div>
+                  <div class="tile"><div class="k">SURFACES</div><div class="v" id="tileSurfaces">cli + tui</div><div class="s" id="tileSurfacesSub">bots stay silent</div></div>
                 </div>
                 <div class="row">
-                  <button class="btn small" id="openPacks">Browse packs <span class="mono" style="color:var(--dim)">32</span></button>
+                  <button class="btn small" id="openPacks">Browse packs <span class="mono" id="packsInline" style="color:var(--dim)">32</span></button>
                   <button class="btn small ghost" id="openProfiles">Profiles</button>
                   <button class="btn small ghost" id="openSettings">Advanced settings</button>
                 </div>
@@ -389,19 +389,19 @@
               <div class="ctrl"><div class="row"><span class="k">LENGTH</span><span class="v" id="lenVal">full · 2090 ms</span></div><input id="len" type="range" min="5" max="100" value="100" aria-label="Cue length"></div>
               <div class="ctrl"><div class="row"><span class="k">GAP</span><span class="v" id="gapVal">220 ms</span></div><input id="gap" type="range" min="0" max="500" value="220" aria-label="Cue repeat gap"></div>
             </div>
-            <div class="chips" aria-label="Morph character">
-              <button class="chip" aria-pressed="true">clean</button><button class="chip" aria-pressed="false">lofi</button>
-              <button class="chip" aria-pressed="false">ghost</button><button class="chip" aria-pressed="false">radio</button>
-              <button class="chip" aria-pressed="false">robot</button>
+            <div class="chips" id="morphChips" aria-label="Morph character">
+              <button class="chip" data-morph="clean" aria-pressed="true">clean</button><button class="chip" data-morph="lofi" aria-pressed="false">lofi</button>
+              <button class="chip" data-morph="ghost" aria-pressed="false">ghost</button><button class="chip" data-morph="radio" aria-pressed="false">radio</button>
+              <button class="chip" data-morph="robot" aria-pressed="false">robot</button>
             </div>
             <div style="padding:0 18px 10px">
               <div class="section-title">ASSIGNED FILE</div>
-              <div style="display:flex;justify-content:space-between;font:11px var(--mono);color:var(--muted);padding:7px 0;border-top:1px solid var(--line)"><span>done.wav</span><span>default pack</span></div>
-              <div style="display:flex;justify-content:space-between;font:11px var(--mono);color:var(--dim);padding:7px 0;border-top:1px solid var(--line)"><span>last played</span><span>2 min ago</span></div>
+              <div style="display:flex;justify-content:space-between;font:11px var(--mono);color:var(--muted);padding:7px 0;border-top:1px solid var(--line)"><span id="inspFile">done.wav</span><span id="inspPack">default pack</span></div>
+              <div style="display:flex;justify-content:space-between;font:11px var(--mono);color:var(--dim);padding:7px 0;border-top:1px solid var(--line)"><span>engine</span><span id="inspEngine">demo</span></div>
             </div>
             <div class="foot">
-              <button class="btn small" style="flex:1">Replace WAV…</button>
-              <button class="btn small ghost">Reset</button>
+              <button class="btn small" style="flex:1" title="WAV replace lands with the Phase 2 editor" data-phase2>Replace WAV…</button>
+              <button class="btn small ghost" id="inspReset">Reset</button>
             </div>
           </aside>
         </div>
@@ -416,14 +416,14 @@
         </div>
         <div class="layout">
           <div class="col">
-            <div class="grid2">
+            <div class="grid2" id="profileGrid">
               <div class="pcard"><header><b>default</b><span class="badge">ACTIVE</span></header><p>The base layer. Everything else is an overlay.</p><div class="meta"><span>vol 60%</span><span>pack default</span></div></div>
               <div class="pcard"><header><b>night</b></header><p>Quiet, tools muted, soft echo.</p><div class="meta"><span>vol 25%</span><span>auto 23:00–06:00</span></div></div>
               <div class="pcard"><header><b>focus</b></header><p>Only turn and session cues.</p><div class="meta"><span>vol 45%</span><span>tools off</span></div></div>
             </div>
             <section class="card"><div class="card-in">
               <div class="section-title">AUTO RULES</div>
-              <div class="rules">
+              <div class="rules" id="ruleList">
                 <div class="rule"><span class="t">23:00 → 06:00</span><span>night</span><span class="mono" style="color:var(--accent)">on</span></div>
                 <div class="rule"><span class="t">06:00 → 12:00</span><span>focus</span><span class="mono" style="color:var(--accent)">on</span></div>
                 <div class="rule"><span class="t">12:00 → 23:00</span><span>default</span><span class="mono" style="color:var(--dim)">inherits</span></div>
@@ -451,7 +451,7 @@
           <div class="col">
             <section class="card"><div class="card-in" style="padding:0">
               <div class="section-title" style="padding:14px 16px 0">PLAYBACK</div>
-              <div class="setting"><div><b>Thinking tick</b><span>A soft tick when a reply starts streaming</span></div><div class="ctl2"><button class="switch" role="switch" aria-checked="false" aria-label="Thinking tick"></button></div></div>
+              <div class="setting"><div><b>Thinking tick</b><span>A soft tick when a reply starts streaming</span></div><div class="ctl2"><button class="switch" id="thinkSwitch" role="switch" aria-checked="false" aria-label="Thinking tick"></button></div></div>
               <div class="setting"><div><b>Minimum gap</b><span>Global floor between two sounds</span></div><div class="ctl2"><select><option>90 ms</option><option>180 ms</option><option>300 ms</option></select></div></div>
               <div class="setting"><div><b>Surfaces</b><span>Platforms that get sound</span></div><div class="ctl2"><select><option>cli, tui</option><option>all</option></select></div></div>
               <div class="setting"><div><b>Quiet hours</b><span>Alert sounds ignore this window</span></div><div class="ctl2"><select><option>off</option><option>23:00–06:00</option></select></div></div>
@@ -486,119 +486,425 @@
 <div class="toast" id="toast" role="status"></div>
 
 <script>
-const sounds = [
-  ["boot","Session start","session",540,1],["prompt","Prompt sent","turn",40,1],["think","Reply starts streaming","turn",1000,0],
-  ["done","Turn finished","turn",2090,1],["error","Turn failed","turn",530,1],["model","Model changed","model",590,1],
-  ["tool_term","Terminal command","tool",320,1],["tool_write","File written","tool",190,1],["tool_read","File read","tool",40,1],
-  ["tool_net","Web request","tool",490,1],["tool_browser","Browser action","tool",1110,1],["tool_generic","Other tool","tool",240,1],
-  ["approval","Approval requested","approval",1940,1],["subagent","Subagent finished","subagent",220,1],
-  ["compact","Context compacted","compact",1450,1],["stop","Turn interrupted","turn",400,1]
+/* ---------- demo model (used when opened straight from disk) ---------- */
+const DEMO_SOUNDS = [
+  {id:"boot",label:"session start",group:"session",ms:540,on:true,level:100},
+  {id:"prompt",label:"prompt sent",group:"turn",ms:40,on:true,level:100},
+  {id:"think",label:"reply starts streaming",group:"turn",ms:1000,on:false,level:100},
+  {id:"done",label:"turn finished",group:"turn",ms:2090,on:true,level:80},
+  {id:"error",label:"turn failed",group:"turn",ms:530,on:true,level:100},
+  {id:"model",label:"model change",group:"model",ms:590,on:true,level:100},
+  {id:"tool_term",label:"terminal",group:"tool",ms:320,on:true,level:100},
+  {id:"tool_write",label:"write / patch",group:"tool",ms:190,on:true,level:100},
+  {id:"tool_read",label:"read / search",group:"tool",ms:40,on:true,level:100},
+  {id:"tool_net",label:"web search",group:"tool",ms:490,on:true,level:100},
+  {id:"tool_browser",label:"browser",group:"tool",ms:1110,on:true,level:100},
+  {id:"tool_generic",label:"other tools",group:"tool",ms:240,on:true,level:100},
+  {id:"approval",label:"approval asked",group:"approval",ms:1940,on:true,level:100},
+  {id:"subagent",label:"subagent",group:"subagent",ms:220,on:true,level:100},
+  {id:"compact",label:"compaction",group:"compact",ms:1450,on:true,level:100},
+  {id:"stop",label:"interrupted",group:"turn",ms:400,on:true,level:100}
 ];
-const state = {page:"sounds", filter:"all", selected:"done", on:Object.fromEntries(sounds.map(s=>[s[0],!!s[4]])), theme:"dark"};
+const DEMO_PROFILES = [
+  {name:"default",volume:0.6,pack:"default",active:true},
+  {name:"night",volume:0.25,pack:"default",active:false},
+  {name:"focus",volume:0.45,pack:"default",active:false}
+];
+const DEMO_RULES = [
+  {from:"23:00",to:"06:00",profile:"night"},
+  {from:"06:00",to:"12:00",profile:"focus"}
+];
+
+/* ---------- runtime model ---------- */
 const $ = (s,el=document)=>el.querySelector(s);
 const $$ = (s,el=document)=>[...el.querySelectorAll(s)];
+const TOKEN = new URLSearchParams(location.search).get("token") || "";
+const LIVE = !!TOKEN && /^https?:$/.test(location.protocol);
 
+const S = {
+  live:false, page:"sounds", filter:"all", selected:"done", theme:"dark",
+  version:"", profile:"default", auto:"", profiles:[], profileList:[],
+  packs:[], pack:"default", volume:60, enabled:true, think:false,
+  surfaces:["cli","tui"], rotation:{enabled:false,next:"",count:0}, autoRules:[]
+};
+let sounds = DEMO_SOUNDS.map(s=>({...s,trim:0,gap:220,morph:"clean",file:`${s.id}.wav`}));
+let testRun = 0;
+
+const cur = ()=>sounds.find(s=>s.id===S.selected)||sounds[0];
+const visible = ()=>sounds.filter(s=>S.filter==="all"||S.filter===s.group||(S.filter==="custom"&&s.morph!=="clean"));
 function fmt(ms){return ms>=1000?(ms/1000).toFixed(2)+"s":ms+"ms"}
+
+/* ---------- engine API ---------- */
+async function call(path, body){
+  const url = path + (path.includes("?")?"&":"?") + "token=" + encodeURIComponent(TOKEN);
+  const res = await fetch(url, body===undefined
+    ? {cache:"no-store"}
+    : {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({...body, token:TOKEN})});
+  if(!res.ok) throw new Error(path+" "+res.status);
+  return res.json();
+}
+
+const queue = [];
+let sending = false;
+function commit(body){
+  if(!S.live) return;
+  queue.push(body);
+  pump();
+}
+async function pump(){
+  if(sending || !queue.length) return;
+  sending = true;
+  try { absorb(await call("/api/settings", queue.shift())); }
+  catch(e){ toast("engine offline — change not saved"); queue.length = 0; }
+  sending = false;
+  if(queue.length) pump();
+}
+
+function absorb(st){
+  S.live = true;
+  S.version = st.version || S.version;
+  S.profile = st.profile || "default";
+  S.auto = st.auto || "";
+  S.profiles = st.profiles || [];
+  S.profileList = st.profile_list || [];
+  S.packs = st.packs || [];
+  S.pack = st.pack || "default";
+  S.volume = Math.round(100*Number(st.volume==null?0.6:st.volume));
+  S.enabled = st.enabled !== false;
+  S.think = !!st.think;
+  S.surfaces = st.surfaces || ["cli","tui"];
+  S.rotation = st.rotation || {enabled:false,next:"",count:0};
+  S.autoRules = st.auto_rules || [];
+  if(Array.isArray(st.sounds) && st.sounds.length){
+    sounds = st.sounds.map(x=>({
+      id:x.id, label:x.label, group:x.group, ms:Number(x.ms)||0,
+      on:x.enabled!==false, level:Math.round(100*Number(x.level==null?1:x.level)),
+      trim:Number(x.trim)||0, gap:Number(x.gap==null?220:x.gap),
+      morph:x.morph||"clean", file:x.file||`${x.id}.wav`
+    }));
+    if(!sounds.some(s=>s.id===S.selected)) S.selected = sounds[0].id;
+  }
+  paint();
+}
+
+/* ---------- rendering ---------- */
 function renderList(){
   const list = $("#soundList"); list.innerHTML="";
-  const visible = sounds.filter(s=>state.filter==="all"||s[2]===state.filter);
-  visible.forEach(([id,name,type,ms,on])=>{
-    const row=document.createElement("div");
-    row.className="snd"+(id===state.selected?" sel":"");
-    row.dataset.id=id;
+  const shown = visible();
+  if(!shown.length){
+    list.innerHTML = '<div style="padding:26px 16px;color:var(--dim);font-size:12px">No cues match this filter.</div>';
+    return;
+  }
+  shown.forEach(s=>{
+    const row = document.createElement("div");
+    row.className = "snd"+(s.id===S.selected?" sel":"");
+    row.dataset.id = s.id;
     row.innerHTML = `
-      <button class="switch" role="switch" aria-checked="${state.on[id]}" aria-label="${name}"></button>
-      <div class="who"><b>${id}</b><span>${name}</span></div>
-      <input type="range" min="0" max="100" value="${id==="done"?80:100}" aria-label="${id} level">
-      <span class="tag">${type}</span>
-      <span class="dur">${fmt(ms)}</span>
-      <button class="play" aria-label="Preview ${id}"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>`;
-    row.addEventListener("click", e=>{
-      if(e.target.closest(".switch")){state.on[id]=!state.on[id];renderList();toast(`${id} ${state.on[id]?"on":"muted"}`);return}
-      if(e.target.closest(".play")){toast(`preview ${id}`);return}
-      state.selected=id;renderList();syncInspector();
-    });
+      <button class="switch" role="switch" aria-checked="${s.on}" aria-label="${s.label}"></button>
+      <div class="who"><b>${s.id}</b><span>${s.label}</span></div>
+      <input type="range" min="0" max="100" value="${s.level}" aria-label="${s.id} level">
+      <span class="tag">${s.group}</span>
+      <span class="dur">${fmt(s.ms)}</span>
+      <button class="play" aria-label="Preview ${s.id}"><svg width="11" height="11" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg></button>`;
     list.appendChild(row);
   });
 }
-function syncInspector(){
-  const s=sounds.find(x=>x[0]===state.selected)||sounds[3];
-  $("#inspName").textContent=s[0];
-  $("#inspSub").textContent=`${s[1].toLowerCase()} · ${fmt(s[3])}`;
-  $("#lenVal").textContent=`full · ${s[3]} ms`;
-}
-function go(page){
-  state.page=page;
-  $$(".page").forEach(p=>p.classList.toggle("on",p.id==="page-"+page));
-  $$(".nav button[data-page]").forEach(b=>b.setAttribute("aria-current",b.dataset.page===page?"page":"false"));
-  $("#crumb").textContent=page[0].toUpperCase()+page.slice(1);
-  $(".scroll").scrollTop=0;
-}
-function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove("on"),1400)}
-function setTheme(theme){
-  state.theme=theme;document.documentElement.dataset.theme=theme;
-  $("#themeBtn").setAttribute("aria-label",theme==="dark"?"Switch to light theme":"Switch to dark theme");
-}
-$("#themeBtn").onclick=()=>setTheme(state.theme==="dark"?"light":"dark");
-$("#muteAll").onclick=()=>{const muting=Object.values(state.on).some(Boolean);sounds.forEach(s=>state.on[s[0]]=!muting);renderList();toast(muting?"all sounds muted":"all sounds on")};
-$("#testAll").onclick=()=>toast("test tour started — each cue labelled");
-$("#openProfiles").onclick=()=>go("profiles");
-$("#openSettings").onclick=()=>go("settings");
-$("#openPacks").onclick=()=>toast("pack library: 32 sets ready to browse");
-$$(".nav button[data-page]").forEach(b=>b.onclick=()=>go(b.dataset.page));
-$$(".seg button").forEach(b=>b.onclick=()=>{state.filter=b.dataset.filter;$$(".seg button").forEach(x=>x.setAttribute("aria-pressed",x===b));renderList()});
-$$(".chip").forEach(c=>c.onclick=()=>{$$(".chip").forEach(x=>x.setAttribute("aria-pressed",x===c));toast(`morph: ${c.textContent}`)});
-$("#masterVol").oninput=e=>{$("#volBig").textContent=e.target.value};
-$("#lvl").oninput=e=>$("#lvlVal").textContent=e.target.value+"%";
-$("#len").oninput=e=>$("#lenVal").textContent=e.target.value>=99?"full":e.target.value+"%";
-$("#gap").oninput=e=>$("#gapVal").textContent=e.target.value+" ms";
-$("#inspPlay").onclick=()=>toast(`preview ${state.selected}`);
-$$(".setting .switch").forEach(sw=>sw.onclick=()=>{const on=sw.getAttribute("aria-checked")==="true";sw.setAttribute("aria-checked",!on);toast(!on?"setting on":"setting off")});
 
-/* command palette */
-const commands=[
+function syncRows(){
+  const rows = $$("#soundList .snd");
+  const expected = visible().map(s=>s.id);
+  if(!rows.length || rows.map(r=>r.dataset.id).join() !== expected.join()){ renderList(); return; }
+  rows.forEach(r=>{
+    const s = sounds.find(x=>x.id===r.dataset.id);
+    if(!s) return;
+    r.querySelector(".switch").setAttribute("aria-checked", String(s.on));
+    const input = r.querySelector("input[type=range]");
+    if(document.activeElement!==input) input.value = s.level;
+  });
+}
+
+function syncInspector(){
+  const s = cur(); if(!s) return;
+  $("#inspName").textContent = s.id;
+  $("#inspSub").textContent = `${s.label} · ${fmt(s.ms)} · ${s.group}`;
+  if(document.activeElement!==$("#lvl")) $("#lvl").value = s.level;
+  $("#lvlVal").textContent = s.level+"%";
+  const pct = (s.trim>0 && s.ms) ? Math.max(5, Math.min(100, Math.round(100*s.trim/s.ms))) : 100;
+  if(document.activeElement!==$("#len")) $("#len").value = pct;
+  $("#lenVal").textContent = pct>=100 ? `full · ${s.ms} ms` : `${s.trim} ms · ${pct}%`;
+  if(document.activeElement!==$("#gap")) $("#gap").value = s.gap;
+  $("#gapVal").textContent = s.gap+" ms";
+  $$("#morphChips .chip").forEach(c=>c.setAttribute("aria-pressed", String(c.dataset.morph===s.morph)));
+  $("#inspFile").textContent = s.file || `${s.id}.wav`;
+  $("#inspPack").textContent = S.pack;
+  $("#inspEngine").textContent = S.live ? "live" : "demo";
+}
+
+function renderProfiles(){
+  const grid = $("#profileGrid"); if(!grid) return;
+  grid.innerHTML = "";
+  const list = (S.live && S.profileList.length) ? S.profileList : DEMO_PROFILES;
+  list.forEach(p=>{
+    const card = document.createElement("div"); card.className = "pcard";
+    const head = document.createElement("header");
+    const name = document.createElement("b"); name.textContent = p.name; head.appendChild(name);
+    if(p.active){ const badge = document.createElement("span"); badge.className="badge"; badge.textContent="ACTIVE"; head.appendChild(badge); }
+    const desc = document.createElement("p");
+    desc.textContent = p.name==="default" ? "The base layer. Everything else is an overlay."
+      : (S.live ? "Saved overlay on the base layer." : "Demo overlay.");
+    const meta = document.createElement("div"); meta.className = "meta";
+    const vol = document.createElement("span");
+    vol.textContent = `vol ${Math.round(100*Number(p.volume==null?0.6:p.volume))}%`;
+    const pack = document.createElement("span"); pack.textContent = `pack ${p.pack||"default"}`;
+    meta.append(vol, pack);
+    card.append(head, desc, meta);
+    grid.appendChild(card);
+  });
+}
+
+function renderRules(){
+  const box = $("#ruleList"); if(!box) return;
+  box.innerHTML = "";
+  const rules = (S.live ? S.autoRules : DEMO_RULES) || [];
+  if(!rules.length){
+    const row = document.createElement("div"); row.className = "rule";
+    row.innerHTML = '<span class="t">no auto rules</span><span>profiles switch by hand</span><span class="mono" style="color:var(--dim)">—</span>';
+    box.appendChild(row);
+    return;
+  }
+  rules.forEach(r=>{
+    const row = document.createElement("div"); row.className = "rule";
+    const when = document.createElement("span"); when.className = "t"; when.textContent = `${r.from||"?"} → ${r.to||"?"}`;
+    const who = document.createElement("span"); who.textContent = r.profile || "default";
+    const state = document.createElement("span"); state.className = "mono";
+    const active = S.live && S.auto === r.profile;
+    state.style.color = active ? "var(--accent)" : "var(--dim)";
+    state.textContent = S.live ? (active ? "active" : "idle") : "demo";
+    row.append(when, who, state);
+    box.appendChild(row);
+  });
+}
+
+function paint(){
+  const pill = $("#modePill");
+  pill.querySelector("span").textContent = S.live
+    ? (!S.enabled ? "MUTED" : (S.rotation.enabled ? `ROTATION · ${S.rotation.count} SETS` : "ROTATION OFF"))
+    : "DEMO DATA";
+  $("#profileName").textContent = S.profile;
+  $("#profileKind").textContent = S.auto ? "PROFILE · AUTO" : (S.profile==="default" ? "PROFILE · BASE LAYER" : "PROFILE · OVERLAY");
+  $("#soundsCount").textContent = sounds.length;
+  $("#profilesCount").textContent = S.live ? Math.max(1, S.profiles.length+1) : 3;
+  $("#packsCount").textContent = S.live ? S.packs.length : 32;
+  $("#packsInline").textContent = S.live ? S.packs.length : 32;
+  if(document.activeElement!==$("#masterVol")) $("#masterVol").value = S.volume;
+  $("#volBig").textContent = S.volume;
+  $("#muteAll").textContent = S.enabled ? "Mute all" : "Unmute all";
+  $("#tilePack").textContent = S.pack;
+  $("#tilePackSub").textContent = `${sounds.length} cues · ${S.live?"installed":"demo"}`;
+  $("#tileProfile").textContent = S.profile;
+  $("#tileProfileSub").textContent = S.auto ? `auto: ${S.auto}` : (S.profile==="default" ? "base layer" : "overlay");
+  $("#tileSurfaces").textContent = (S.surfaces||["cli","tui"]).join(" + ");
+  $("#tileSurfacesSub").textContent = "bots stay silent";
+  $("#engineStatus").textContent = S.live ? "connected" : "demo";
+  $("#enginePack").textContent = S.pack;
+  $("#rotNext").textContent = S.rotation.enabled ? (S.rotation.next||"—") : "off";
+  $("#rotCount").textContent = S.rotation.enabled ? String(S.rotation.count) : "0";
+  $("#thinkSwitch").setAttribute("aria-checked", String(!!S.think));
+  syncRows(); syncInspector(); renderProfiles(); renderRules();
+}
+
+/* ---------- actions ---------- */
+function toast(msg){const t=$("#toast");t.textContent=msg;t.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove("on"),1600)}
+
+async function preview(id){
+  if(!S.live){ toast(`preview ${id} (demo)`); return; }
+  try{
+    const r = await call("/api/play", {sound:id});
+    toast(r.ok ? `preview ${id}` : `${id} could not play`);
+  }catch(e){ toast("engine offline"); }
+}
+
+async function testAll(){
+  if(!S.live){ toast("test tour (demo)"); return; }
+  const run = ++testRun;
+  toast(`testing ${sounds.length} cues`);
+  for(const s of sounds){
+    if(run!==testRun) return;
+    try{ await call("/api/play", {sound:s.id}); }catch(e){ toast("engine offline"); return; }
+    await new Promise(r=>setTimeout(r, Math.min(Math.max(s.ms,320)+160, 2600)));
+  }
+  if(run===testRun) toast("test tour finished");
+}
+
+function go(page){
+  S.page = page;
+  $$(".page").forEach(p=>p.classList.toggle("on", p.id==="page-"+page));
+  $$(".nav button[data-page]").forEach(b=>b.setAttribute("aria-current", b.dataset.page===page?"page":"false"));
+  $("#crumb").textContent = page[0].toUpperCase()+page.slice(1);
+  $(".scroll").scrollTop = 0;
+}
+
+function setTheme(theme){
+  S.theme = theme; document.documentElement.dataset.theme = theme;
+  $("#themeBtn").setAttribute("aria-label", theme==="dark" ? "Switch to light theme" : "Switch to dark theme");
+}
+
+/* ---------- wiring ---------- */
+$("#themeBtn").onclick = ()=>setTheme(S.theme==="dark"?"light":"dark");
+
+$("#muteAll").onclick = ()=>{
+  S.enabled = !S.enabled;
+  paint();
+  commit({enabled:S.enabled});
+  toast(S.enabled ? "sounds on" : "all sounds muted");
+};
+
+$("#testAll").onclick = testAll;
+$("#openProfiles").onclick = ()=>go("profiles");
+$("#openSettings").onclick = ()=>go("settings");
+$("#openPacks").onclick = ()=>toast(S.live ? `pack library: ${S.packs.length} sets installed` : "pack library: 32 sets ready to browse");
+$$(".nav button[data-page]").forEach(b=>b.onclick=()=>go(b.dataset.page));
+$$(".seg button").forEach(b=>b.onclick=()=>{
+  S.filter = b.dataset.filter;
+  $$(".seg button").forEach(x=>x.setAttribute("aria-pressed", x===b));
+  renderList();
+});
+
+$("#soundList").addEventListener("click", e=>{
+  const row = e.target.closest(".snd"); if(!row) return;
+  const s = sounds.find(x=>x.id===row.dataset.id); if(!s) return;
+  if(e.target.closest(".switch")){
+    s.on = !s.on;
+    row.querySelector(".switch").setAttribute("aria-checked", String(s.on));
+    commit({sound:s.id, sound_enabled:s.on});
+    toast(`${s.id} ${s.on?"on":"muted"}`);
+    return;
+  }
+  if(e.target.closest(".play")){ preview(s.id); return; }
+  S.selected = s.id;
+  $$("#soundList .snd").forEach(r=>r.classList.toggle("sel", r===row));
+  syncInspector();
+});
+$("#soundList").addEventListener("input", e=>{
+  if(!e.target.matches("input[type=range]")) return;
+  const row = e.target.closest(".snd");
+  const s = sounds.find(x=>x.id===row.dataset.id); if(!s) return;
+  s.level = Number(e.target.value);
+  if(s.id===S.selected && document.activeElement!==$("#lvl")){ $("#lvl").value = s.level; $("#lvlVal").textContent = s.level+"%"; }
+});
+$("#soundList").addEventListener("change", e=>{
+  if(!e.target.matches("input[type=range]")) return;
+  const row = e.target.closest(".snd");
+  const s = sounds.find(x=>x.id===row.dataset.id); if(!s) return;
+  const level = Number(e.target.value);
+  commit({sound:s.id, sound_level:level/100});
+});
+
+$("#masterVol").addEventListener("input", e=>{
+  S.volume = Number(e.target.value);
+  $("#volBig").textContent = S.volume;
+});
+$("#masterVol").addEventListener("change", e=>commit({volume:Number(e.target.value)/100}));
+
+$("#inspPlay").onclick = ()=>preview(S.selected);
+
+$("#lvl").addEventListener("input", e=>{
+  const s = cur(); const level = Number(e.target.value);
+  s.level = level;
+  $("#lvlVal").textContent = level+"%";
+  const row = $(`#soundList .snd[data-id="${s.id}"] input[type=range]`);
+  if(row) row.value = level;
+});
+$("#lvl").addEventListener("change", e=>commit({sound:cur().id, sound_level:Number(e.target.value)/100}));
+
+$("#len").addEventListener("input", e=>{
+  const s = cur(); const pct = Number(e.target.value);
+  s.trim = pct>=99 ? 0 : Math.round(s.ms*pct/100);
+  $("#lenVal").textContent = pct>=99 ? `full · ${s.ms} ms` : `${s.trim} ms · ${pct}%`;
+});
+$("#len").addEventListener("change", ()=>commit({sound:cur().id, sound_trim:cur().trim}));
+
+$("#gap").addEventListener("input", e=>{
+  const s = cur(); s.gap = Number(e.target.value);
+  $("#gapVal").textContent = s.gap+" ms";
+});
+$("#gap").addEventListener("change", ()=>commit({sound:cur().id, sound_gap:cur().gap}));
+
+$$("#morphChips .chip").forEach(c=>c.onclick=()=>{
+  const s = cur(); s.morph = c.dataset.morph;
+  $$("#morphChips .chip").forEach(x=>x.setAttribute("aria-pressed", String(x===c)));
+  commit({sound:s.id, sound_morph:s.morph});
+  toast(`morph: ${s.morph}`);
+});
+
+$("#inspReset").onclick = ()=>{
+  const s = cur();
+  commit({sound:s.id, sound_reset:true});
+  toast(`${s.id} reset to the pack defaults`);
+};
+
+$("#thinkSwitch").onclick = ()=>{
+  S.think = !S.think;
+  $("#thinkSwitch").setAttribute("aria-checked", String(S.think));
+  commit({think:S.think});
+  toast(S.think ? "thinking tick on" : "thinking tick off");
+};
+
+$("#aboutBtn").onclick = ()=>toast(`chirp ${S.version||"studio"} · local studio`);
+
+/* ---------- command palette ---------- */
+const commands = [
   ["Go to Sounds","page","sounds"],["Go to Profiles","page","profiles"],["Go to Settings","page","settings"],
   ["Mute all sounds","act","mute"],["Test all cues","act","test"],["Toggle theme","act","theme"],
-  ["Install day plan","act","day"],["Open pack library","act","packs"]
+  ["Open pack library","act","packs"]
 ];
-let paletteIndex=0, paletteItems=[];
+let paletteIndex = 0, paletteItems = [];
 function renderPalette(q=""){
-  const needle=q.toLowerCase();
-  paletteItems=commands.filter(c=>c[0].toLowerCase().includes(needle));
-  paletteIndex=0;
-  $("#paletteList").innerHTML = paletteItems.length? "" : '<div class="empty">No matching command</div>';
+  const needle = q.toLowerCase();
+  paletteItems = commands.filter(c=>c[0].toLowerCase().includes(needle));
+  paletteIndex = 0;
+  $("#paletteList").innerHTML = paletteItems.length ? "" : '<div class="empty">No matching command</div>';
   paletteItems.forEach(([label,kind,val],i)=>{
-    const b=document.createElement("button");b.className="item"+(i===0?" on":"");
-    b.innerHTML=`<span>${label}</span><span class="kbd">${kind==="page"?"↵":""}</span>`;
-    b.onclick=()=>runCommand(i);$("#paletteList").appendChild(b);
+    const b = document.createElement("button"); b.className = "item"+(i===0?" on":"");
+    b.innerHTML = `<span>${label}</span><span class="kbd">${kind==="page"?"↵":""}</span>`;
+    b.onclick = ()=>runCommand(i);
+    $("#paletteList").appendChild(b);
   });
 }
 function runCommand(i){
-  const cmd=paletteItems[i]; if(!cmd)return;
-  const [label,kind,val]=cmd;
-  if(kind==="page")go(val);
-  else if(val==="mute")$("#muteAll").click();
-  else if(val==="test")$("#testAll").click();
-  else if(val==="theme")$("#themeBtn").click();
-  else toast(label);
+  const cmd = paletteItems[i]; if(!cmd) return;
+  const [label,kind,val] = cmd;
+  if(kind==="page") go(val);
+  else if(val==="mute") $("#muteAll").click();
+  else if(val==="test") $("#testAll").click();
+  else if(val==="theme") $("#themeBtn").click();
+  else $("#openPacks").click();
   closePalette();
 }
 function openPalette(){$("#scrim").classList.add("on");$("#paletteInput").value="";renderPalette();$("#paletteInput").focus()}
 function closePalette(){$("#scrim").classList.remove("on")}
-$("#openPalette").onclick=openPalette;
-$("#scrim").onclick=e=>{if(e.target===$("#scrim"))closePalette()};
-$("#paletteInput").oninput=e=>renderPalette(e.target.value);
-$("#paletteInput").onkeydown=e=>{
-  if(e.key==="Escape")closePalette();
-  if(e.key==="ArrowDown"||e.key==="ArrowUp"){e.preventDefault();paletteIndex=(paletteIndex+(e.key==="ArrowDown"?1:-1)+paletteItems.length)%paletteItems.length;$$(".palette .item").forEach((x,i)=>x.classList.toggle("on",i===paletteIndex))}
-  if(e.key==="Enter")runCommand(paletteIndex);
+$("#openPalette").onclick = openPalette;
+$("#scrim").onclick = e=>{if(e.target===$("#scrim"))closePalette()};
+$("#paletteInput").oninput = e=>renderPalette(e.target.value);
+$("#paletteInput").onkeydown = e=>{
+  if(e.key==="Escape") closePalette();
+  if(e.key==="ArrowDown"||e.key==="ArrowUp"){
+    e.preventDefault();
+    paletteIndex = (paletteIndex+(e.key==="ArrowDown"?1:-1)+paletteItems.length)%paletteItems.length;
+    $$(".palette .item").forEach((x,i)=>x.classList.toggle("on", i===paletteIndex));
+  }
+  if(e.key==="Enter") runCommand(paletteIndex);
 };
-document.addEventListener("keydown",e=>{
+document.addEventListener("keydown", e=>{
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();openPalette()}
-  if(e.key==="Escape")closePalette();
+  if(e.key==="Escape") closePalette();
 });
 
-renderList();syncInspector();setTheme("dark");
+/* ---------- boot ---------- */
+renderList(); renderProfiles(); renderRules(); paint(); setTheme("dark");
+if(LIVE){
+  call("/api/state").then(absorb).catch(()=>toast("engine offline — showing demo data"));
+}
 </script>
 </body>
 </html>
