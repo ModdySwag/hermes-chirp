@@ -33,6 +33,8 @@ Surfaces default to `cli`, `tui` and `desktop`. Bots (Telegram, Discord, …) st
 - `uv`, used by `app/install_ui.ps1` to build the panel and tray venv.
 - The installer puts `pystray`, `pillow`, `tkinterdnd2` and `numpy` in `app/.venv`. `numpy` is an optional fast path for sample scaling; playback works without it.
 - Playback: `winsound` on Windows; `paplay`, `pw-play`, `aplay` or `ffplay` on Linux; `afplay` on macOS.
+  Linux and macOS are implemented and exercised in CI, but the maintainer has not played them on physical
+  audio hardware; the doctor names the package to install when no player is found.
 - On Linux the panel also needs `python3-tk` and a pystray backend (XOrg or GTK).
 
 ## Quick start
