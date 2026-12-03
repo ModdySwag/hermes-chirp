@@ -18,7 +18,7 @@ if (-not (Test-Path $venvPy)) {
 }
 
 Write-Host "installing pystray + pillow"
-uv pip install --python $venvPy pystray pillow tkinterdnd2
+uv pip install --python $venvPy pystray pillow tkinterdnd2 numpy
 
 $tray = Join-Path $here 'chirp_tray.py'
 $panel = Join-Path $here 'chirp_panel.py'

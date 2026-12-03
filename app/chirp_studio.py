@@ -61,12 +61,27 @@ def _default_packs_roots():
         return []
 
 
+_DURATION_CACHE: dict[str, tuple[tuple[int, int], int]] = {}
+
+
 def _duration(path: Path) -> int:
+    """WAV length in ms, memoised by (mtime, size) so /api/state stops reopening 16 files."""
+    key = str(path)
+    try:
+        stat = path.stat()
+        stamp = (stat.st_mtime_ns, stat.st_size)
+    except OSError:
+        stamp = (0, 0)
+    cached = _DURATION_CACHE.get(key)
+    if cached is not None and cached[0] == stamp:
+        return cached[1]
     try:
         with wave.open(str(path), "rb") as reader:
-            return int(round(1000 * reader.getnframes() / (reader.getframerate() or 44100)))
+            ms = int(round(1000 * reader.getnframes() / (reader.getframerate() or 44100)))
     except Exception:
-        return 0
+        ms = 0
+    _DURATION_CACHE[key] = (stamp, ms)
+    return ms
 
 
 def _preset_name(morph: dict) -> str:

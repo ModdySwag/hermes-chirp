@@ -30,6 +30,7 @@ import sys
 import threading
 import time
 import wave
+from collections import OrderedDict
 from pathlib import Path
 
 try:  # exact numpy fast path for sample scaling; the panel venv may lack numpy
@@ -48,7 +49,7 @@ PLUGIN_DIR = Path(__file__).resolve().parent
 SOUNDS_DIR = PLUGIN_DIR / "sounds"
 
 #: Bounds on engine memory: cached WAV buffers and remembered session ids.
-MAX_BUFFER_CACHE = 128
+MAX_BUFFER_CACHE = 32
 MAX_SESSION_MEMORY = 512
 
 
@@ -309,7 +310,7 @@ class Chirp:
         self._lock = threading.Lock()
         self._last_any = 0.0
         self._last_sound: dict[str, float] = {}
-        self._cache: dict[tuple[str, int], bytes | None] = {}
+        self._cache: OrderedDict[tuple, bytes | None] = OrderedDict()
         self._models: dict[str, str] = {}
         self._sessions: dict[str, str] = {}
         self._boot_played = False
@@ -573,6 +574,7 @@ class Chirp:
         key = (str(path), int(volume * 100), int(trim_ms), morph, round(extra_pitch, 2), stamp)
         with self._lock:
             if key in self._cache:
+                self._cache.move_to_end(key)
                 return self._cache[key]
         buf: bytes | None = None
         if path.is_file() and volume > 0:
@@ -591,9 +593,9 @@ class Chirp:
                 logger.debug("chirp: could not load %s: %s", path, exc)
         with self._lock:
             if len(self._cache) >= MAX_BUFFER_CACHE:
-                # Insertion order is the LRU order here: settings changes clear the
-                # cache, and volume sweeps must not grow it without bound.
-                self._cache.pop(next(iter(self._cache)), None)
+                # Least-recently-used first: hits are refreshed with move_to_end, so a
+                # volume sweep reuses the hot cue instead of evicting it in FIFO order.
+                self._cache.popitem(last=False)
             self._cache[key] = buf
         return buf
 
