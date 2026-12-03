@@ -87,7 +87,7 @@ Settings file: `<plugin>\settings.json` (overlaid on `plugins.entries.chirp.sett
 
 ## Profiles, morpher, library, alerts
 
-**Profiles** snapshot everything (levels, morph, assignments, quiet hours, surface volumes) under a name. The header dropdown loads one; SAVE AS… creates one; DELETE removes it. **Auto profiles** switch by the clock: add a rule like `22:00 → 07:00 = night`, and that profile applies without touching anything (windows wrap past midnight, first match wins). Export/Import move a whole setup as JSON.
+**Profiles** snapshot everything (levels, morph, assignments, quiet hours, surface volumes) under a name. The header dropdown loads one; SAVE AS… creates one; DELETE removes it. Profiles are **overlays**: the default layer underneath is never overwritten, and edits made while a profile is active save into that profile. **Auto profiles** switch by the clock: add a rule like `22:00 → 07:00 = night`, and that profile applies without touching anything (windows wrap past midnight, first match wins). Export/Import move a whole setup as JSON.
 
 **Morpher** — six effects, applied when the sound is loaded (so playback stays instant): PITCH (±12 semitones), TAPE (0.5×–2× speed/pitch), CRUSH (16→3 bits), ECHO, WOBBLE, HUMANISE (random pitch in cents so repeats never sound identical), plus REVERSE. RANDOMIZE rolls a new character; RESET MORPH clears it. Per-sound overrides sit on the right of the MORPH tab — pick a sound, dial it in, CLEAR OVERRIDE to fall back to global. BAKE TO CUSTOM… writes the morphed result into the pack and assigns it to that event.
 

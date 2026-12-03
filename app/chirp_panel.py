@@ -6,6 +6,7 @@ Every change is written to settings.json beside the plugin and applied within a 
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import queue
@@ -237,7 +238,12 @@ class Panel:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
         self.path = Path(os.environ.get("CHIRP_SETTINGS") or (PLUGIN_DIR / "settings.json"))
-        self.settings = cs.load(self.path)
+        # Two layers: `base` is what the file stores for "default"; `settings` is the
+        # working view (base overlaid with the active profile) that the widgets edit.
+        self.base = cs.load(self.path)
+        self._migrate_base_layer()
+        self.settings = copy.deepcopy(self.base)
+        self._overlay_active_profile()
         self.engine = engine_mod.Chirp(Ctx())
         self.pack_dir = self.engine._pack_dir()
         self.durations = {name: self._duration(name) for name, _ in cs.SOUNDS}
@@ -281,20 +287,83 @@ class Panel:
         if self._muted:
             return
         try:
-            active = str(self.settings.get("active_profile") or "default")
-            if active == "default":
-                # Keep a real "default" baseline so switching back from a profile restores it.
-                self.settings["_base"] = cs.snapshot(self.settings)
-            elif active in (self.settings.get("profiles") or {}):
-                # Edits made while a profile is active belong to that profile.
-                self.settings["profiles"][active] = cs.snapshot(self.settings)
-            cs.save(self.path, self.settings)
-            self.engine._settings_at = -10.0
-            self.engine._effective_at = -10.0
+            self._persist()
             self.status.configure(text=f"saved {time.strftime('%H:%M:%S')}", fg=ACCENT)
         except Exception as exc:
             _log(f"save failed: {exc}\n{traceback.format_exc()}")
             self.status.configure(text=f"save failed: {exc}", fg=WARN)
+
+    # ---------------------------------------------------------- base / profiles
+
+    def _migrate_base_layer(self) -> None:
+        """One-time: the old build kept a `_base` snapshot inside settings.json."""
+        legacy = self.base.pop("_base", None)
+        if isinstance(legacy, dict):
+            for key in cs.PROFILE_KEYS:
+                if key in legacy:
+                    self.base[key] = copy.deepcopy(legacy[key])
+
+    def _effective_profile(self, data: dict | None = None) -> str:
+        """The profile actually playing: a time-of-day rule wins over the manual choice."""
+        data = data if data is not None else self.settings
+        auto = cs.auto_profile_for(data)
+        if auto and auto in (data.get("profiles") or {}):
+            return auto
+        return str(data.get("active_profile") or "default")
+
+    def _overlay_active_profile(self) -> None:
+        name = self._effective_profile()
+        if name == "default":
+            return
+        profile = (self.settings.get("profiles") or {}).get(name)
+        if isinstance(profile, dict):
+            for key in cs.PROFILE_KEYS:
+                if key in profile:
+                    self.settings[key] = copy.deepcopy(profile[key])
+
+    def _reload_from_disk(self) -> None:
+        self.base = cs.load(self.path)
+        self._migrate_base_layer()
+        self.settings = copy.deepcopy(self.base)
+        self._overlay_active_profile()
+
+    def _persist(self) -> None:
+        """Write the working view back as base + profile overlay (never a polluted base)."""
+        active = self._effective_profile()
+        base = copy.deepcopy(self.base)
+        for key in cs.GLOBAL_KEYS:
+            if key in self.settings:
+                base[key] = copy.deepcopy(self.settings[key])
+        base["active_profile"] = str(self.settings.get("active_profile") or "default")
+        if active == "default":
+            for key in cs.PROFILE_KEYS:
+                base[key] = copy.deepcopy(self.settings.get(key))
+        else:
+            base.setdefault("profiles", {})[active] = {
+                key: copy.deepcopy(self.settings.get(key)) for key in cs.PROFILE_KEYS}
+        self.base = base
+        cs.save(self.path, self.base)
+        self.engine._settings_at = -10.0
+        self.engine._effective_at = -10.0
+
+    def _activate_profile(self, name: str, profile: dict | None = None) -> bool:
+        """Switch profiles: save edits to the old layer, store the choice, re-render."""
+        self._flush_save()
+        if profile is not None:
+            self.settings.setdefault("profiles", {})[name] = copy.deepcopy(profile)
+            self.base.setdefault("profiles", {})[name] = copy.deepcopy(profile)
+        if name != "default" and name not in (self.settings.get("profiles") or {}):
+            return False
+        self.settings["active_profile"] = name
+        base = copy.deepcopy(self.base)
+        for key in cs.GLOBAL_KEYS:
+            if key in self.settings:
+                base[key] = copy.deepcopy(self.settings[key])
+        base["active_profile"] = name
+        self.base = base
+        cs.save(self.path, self.base)
+        self._apply_to_ui()
+        return True
 
     def _preview(self, name: str) -> None:
         self._flush_save()
@@ -409,12 +478,8 @@ class Panel:
         for path in self._drop_paths(event):
             if path.suffix.lower() == ".json" and path.is_file():
                 try:
-                    data = json.loads(path.read_text(encoding="utf-8"))
-                    if isinstance(data, dict):
-                        self.settings = cs._merge(self.settings, data)  # noqa: SLF001
-                        self._save()
-                        self._apply_to_ui()
-                        self.status.configure(text=f"imported {path.name}", fg=ACCENT)
+                    self._import_settings_file(path)
+                    self.status.configure(text=f"imported {path.name}", fg=ACCENT)
                 except Exception as exc:
                     self.status.configure(text=f"import failed: {exc}", fg=WARN)
         return "break"
@@ -865,15 +930,17 @@ class Panel:
     def _reset(self) -> None:
         if not messagebox.askyesno("chirp", "Reset every sound setting to defaults?"):
             return
-        import copy
-        keep_profiles = self.settings.get("profiles") or {}
-        self.settings = cs.load(self.path)
-        self.settings.update(copy.deepcopy({k: v for k, v in cs.DEFAULTS.items() if k != "profiles"}))
-        self.settings["profiles"] = keep_profiles
-        self.settings["active_profile"] = "default"
-        self.settings.pop("_base", None)  # re-baseline from the freshly reset values
+        current = cs.load(self.path)
+        fresh = copy.deepcopy(cs.DEFAULTS)
+        for key in cs.GLOBAL_KEYS:
+            if key in current and key not in ("profiles", "active_profile"):
+                fresh[key] = copy.deepcopy(current[key])
+        fresh["profiles"] = copy.deepcopy(current.get("profiles") or {})
+        fresh["active_profile"] = "default"
+        self.base = fresh
+        cs.save(self.path, self.base)
         self._apply_to_ui()
-        self._save()
+        self.status.configure(text="reset to defaults (profiles kept)", fg=ACCENT)
 
     def _set(self, key: str, value) -> None:
         self.settings[key] = value
@@ -1143,26 +1210,24 @@ class Panel:
         name = _ask("Save profile as", "name")
         if not name:
             return
-        cs.save_profile(self.settings, name)
-        self._save()
-        self._refresh_profiles()
+        name = name.strip()
+        # A profile is a full snapshot of the effective values; the base layer is untouched.
+        self.settings.setdefault("profiles", {})[name] = cs.snapshot(self.settings)
+        self.settings["active_profile"] = name
+        self._flush_save()
+        self._apply_to_ui()
+        self.status.configure(text=f"saved profile: {name}", fg=ACCENT)
 
     def _install_profile_preset(self) -> None:
         name = self.v_preset_name.get()
         self.settings.setdefault("profiles", {})[name] = cs.build_profile(name)
-        self._save()
+        self._flush_save()
         self._refresh_profiles()
         self.status.configure(text=f"installed profile: {name}", fg=ACCENT)
 
     def _apply_preset(self, name: str) -> None:
         """One click from the header menu: install the preset and make it the active profile."""
-        self._flush_save()
-        if "_base" not in self.settings:
-            self.settings["_base"] = cs.snapshot(self.settings)
-        self.settings.setdefault("profiles", {})[name] = cs.build_profile(name)
-        cs.load_profile(self.settings, name)
-        self._save()
-        self._apply_to_ui()
+        self._activate_profile(name, profile=cs.build_profile(name))
         self.status.configure(text=f"preset applied: {name}", fg=ACCENT)
 
     def _install_day_plan(self) -> None:
@@ -1172,27 +1237,16 @@ class Panel:
             profiles[name] = cs.build_profile(preset)
             rules.append({"from": start, "to": end, "profile": name})
         self.settings["auto_profiles"] = rules
-        self._save()
+        self._flush_save()
         self._refresh_profiles()
         self.status.configure(text="day plan installed (morning/day/evening/night)", fg=ACCENT)
 
     def _load_selected_profile(self) -> None:
-        self._flush_save()
-        name = self.v_profile.get()
-        if name == "default":
-            base = self.settings.get("_base")
-            if isinstance(base, dict):
-                self.settings.update(base)
-            self.settings["active_profile"] = "default"
-        else:
-            if "_base" not in self.settings:
-                self.settings["_base"] = cs.snapshot(self.settings)
-            if name in cs.PROFILE_PRESETS:
-                # Presets are canonical: rebuild so a stale/identical snapshot can never stick.
-                self.settings.setdefault("profiles", {})[name] = cs.build_profile(name)
-            cs.load_profile(self.settings, name)
-        self._save()
-        self._apply_to_ui()
+        name = self.v_profile.get() or "default"
+        if not self._activate_profile(name):
+            self.v_profile.set(str(self.settings.get("active_profile") or "default"))
+            self.status.configure(text=f"no profile named {name}", fg=WARN)
+            return
         self.status.configure(text=f"profile: {name}", fg=ACCENT)
 
     def _delete_profile(self) -> None:
@@ -1201,14 +1255,19 @@ class Panel:
             return
         if not messagebox.askyesno("chirp", f"Delete profile '{name}'?"):
             return
-        cs.delete_profile(self.settings, name)
-        self._save()
-        self._refresh_profiles()
+        self._flush_save()
+        self.base.get("profiles", {}).pop(name, None)
+        if str(self.base.get("active_profile") or "default") == name:
+            self.base["active_profile"] = "default"
+        cs.save(self.path, self.base)
+        self._apply_to_ui()
+        self.status.configure(text=f"deleted profile: {name}", fg=ACCENT)
 
     def _export(self) -> None:
         target = filedialog.asksaveasfilename(defaultextension=".json", filetypes=[("JSON", "*.json")])
         if target:
-            Path(target).write_text(json.dumps(self.settings, indent=2), encoding="utf-8")
+            self._flush_save()
+            Path(target).write_text(json.dumps(self.base, indent=2), encoding="utf-8")
             self.status.configure(text=f"exported {Path(target).name}", fg=ACCENT)
 
     def _import(self) -> None:
@@ -1216,14 +1275,22 @@ class Panel:
         if not source:
             return
         try:
-            data = json.loads(Path(source).read_text(encoding="utf-8"))
-            if isinstance(data, dict):
-                self.settings = cs._merge(self.settings, data)  # noqa: SLF001 - same package
-                self._save()
-                self._apply_to_ui()
-                self.status.configure(text="imported", fg=ACCENT)
+            self._import_settings_file(Path(source))
+            self.status.configure(text="imported", fg=ACCENT)
         except Exception as exc:
             messagebox.showerror("chirp", f"import failed: {exc}")
+
+    def _import_settings_file(self, source: Path) -> None:
+        data = json.loads(Path(source).read_text(encoding="utf-8"))
+        if not isinstance(data, dict):
+            raise ValueError("not a settings object")
+        data.pop("_base", None)  # legacy export artifact
+        self._flush_save()
+        self.base = cs._merge(self.base, data)  # noqa: SLF001 - same package
+        self.base["active_profile"] = str(data.get("active_profile")
+                                           or self.base.get("active_profile") or "default")
+        cs.save(self.path, self.base)
+        self._apply_to_ui()
 
     # -------------------------------------------------------------- tab: library
 
@@ -2071,10 +2138,11 @@ class Panel:
         self._refresh_alerts()
 
     def _apply_to_ui(self) -> None:
-        self._flush_save()
+        if self._save_timer is not None:
+            self._flush_save()
         self._muted = True
         try:
-            self.settings = cs.load(self.path)
+            self._reload_from_disk()
             self.pack_dir = self.engine._pack_dir()
             self.durations = {name: self._duration(name) for name, _ in cs.SOUNDS}
             self.v_enabled.set(bool(self.settings.get("enabled", True)))
