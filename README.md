@@ -213,7 +213,7 @@ OPTIONS → **GET MORE PACKS** reads a `packs.json` index, lists every pack with
 3. Extract only members under `<pack-id>/` (anything with `..`, an absolute path or a different root is refused).
 4. Move the finished folder into `$HERMES_HOME/chirp-packs/<pack-id>/`, which survives plugin updates, then switch the panel to it (and save `pack` for Hermes).
 
-The default index is the `packs-v2` GitHub release asset (`https://github.com/ModdySwag/hermes-chirp/releases/download/packs-v2/packs.json`); type any other `packs.json` URL (a local `file://` path or a dev server works) in the PACK LIBRARY field. Publishing instructions: `tools/RELEASE-PACKS.md`. The index shape is:
+The default index is the `packs-v2` GitHub release asset (`https://github.com/ModdySwag/hermes-chirp/releases/download/packs-v2/packs.json`); type any other `packs.json` URL (a local `file://` path or a dev server works) in the PACK LIBRARY field. Publishing instructions: `tools/RELEASE-PACKS.md`. The 512 source WAVs are not in the clone (they would add ~84 MB); fetch them with `tools/fetch-pack-sources.py` from the `packs-src-v2` release, then rebuild with `tools/make-pack-index.py`. The index shape is:
 
 ```json
 {"schema": 1, "base_url": "https://github.com/ModdySwag/hermes-chirp/releases/download/packs-v2/",

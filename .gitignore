@@ -9,6 +9,7 @@ alerts.jsonl
 rotation.json
 settings.json
 packs/*.zip
+packs/*/
 packs/_work/
 .pytest_cache/
 dist/
