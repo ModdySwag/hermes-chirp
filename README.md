@@ -61,7 +61,7 @@ Everything the panel can manage is also on the CLI:
 hermes chirp profile list | use <name> | save <name> | delete <name> | duplicate <src> <dst> | rename <old> <new>
 hermes chirp preset  list | install <name>
 hermes chirp pack    list | use <name> | new <name> | delete <name>
-hermes chirp pack    rotate [on|off|show|set <pack> ...]   # a new set each session
+hermes chirp pack    rotate [on|off|show|next|set <pack> ...]   # a new set each session
 hermes chirp event   list | add <hook> <sound> [--field F] [--regex R] [--cooldown-ms N] | remove <n>
 hermes chirp alert test
 hermes chirp diagnostics [--zip PATH]     # redacted settings, doctor, logs, tails

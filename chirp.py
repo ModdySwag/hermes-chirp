@@ -32,6 +32,11 @@ import time
 import wave
 from pathlib import Path
 
+try:  # exact numpy fast path for sample scaling; the panel venv may lack numpy
+    import numpy as _np
+except Exception:
+    _np = None
+
 try:  # loaded as the `chirp` package by Hermes
     from . import chirp_dsp
 except ImportError:  # loaded as a top-level module by the control panel
@@ -940,6 +945,18 @@ def _wrap_wav(frames: bytes, rate: int) -> bytes:
 def _scale_frames(frames: bytes, volume: float) -> bytes | None:
     if volume >= 0.995 or not frames:
         return frames
+    if _np is not None:
+        try:
+            usable = frames[: len(frames) - (len(frames) % 2)]
+            samples = _np.frombuffer(usable, dtype="<i2").astype(_np.float32)
+            scaled = _np.clip(samples * volume, -32768, 32767).astype("<i2")
+            return scaled.tobytes()
+        except Exception:
+            pass  # fall through to the stdlib oracle
+    return _scale_frames_python(frames, volume)
+
+
+def _scale_frames_python(frames: bytes, volume: float) -> bytes | None:
     samples = array.array("h")
     samples.frombytes(frames[: len(frames) - (len(frames) % 2)])
     if sys.byteorder == "big":

@@ -1,0 +1,22 @@
+name: gate
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - name: Tk for the panel smokes
+        run: sudo apt-get update && sudo apt-get install -y python3-tk xvfb
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+      - name: Pack UI smoke
+        run: xvfb-run -a python tools/smoke-pack-ui.py
+      - name: Profiles UI smoke
+        run: xvfb-run -a python tools/smoke-profiles-ui.py

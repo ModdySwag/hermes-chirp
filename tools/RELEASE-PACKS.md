@@ -34,4 +34,5 @@ Notes:
 - GitHub release assets allow up to 2 GB each; the largest pack is under 2 MB and the
   set totals 36.9 MiB.
 - The repo also carries the unpacked genre folders; the release only needs the zips
-  and `packs.json`.
+  and `packs.json`. From 0.24 onward the zips are generated artifacts and are not
+  tracked in git — `python tools/make-pack-index.py` rebuilds them before an upload.

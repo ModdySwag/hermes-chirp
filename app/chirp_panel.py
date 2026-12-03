@@ -82,6 +82,10 @@ HOOK_LABELS = {hook: label for label, hook, *_rest in EVENT_PRESETS}
 #: Friendly tab names (order must match the build order).
 TAB_TITLES = ("Sounds", "Effects", "Profiles", "My sounds", "Settings", "Custom events", "Alerts", "Help")
 
+#: Order choices for the Sounds list.
+SORT_MODES = ("name", "level (high first)", "length (longest first)",
+              "gap (longest first)", "enabled first")
+
 #: Hover explainers for every labelled control in the panel.
 TIPS_MAP = {
     "ENABLED": "Master switch for the whole sound layer. Off = total silence.",
@@ -96,6 +100,7 @@ TIPS_MAP = {
     "TEST ALL": "Play every sound in the pack, one by one.",
     "RESET": "Reset every sound setting back to defaults (profiles are kept).",
     "SHOW": "Filter the list: all sounds, tools only, turn/session sounds, or only rows you have customised.",
+    "SORT": "Order the rows: name, level, length, gap or enabled-first.",
     "SEARCH": "Type part of a sound name to narrow the list.",
     "SOUND": "The event each sound is attached to. Drop a .wav on a row to replace it.",
     "ON": "Enable or mute this one sound.",
@@ -686,6 +691,9 @@ class Panel:
         self._attach_tips(self.tabs, TIPS_MAP)
         self._hover_buttons(self.root)
         self.tabs.bind("<<NotebookTabChanged>>", self._on_tab_changed)
+        self.root.bind("<Control-f>", lambda _e: self._focus_search())
+        self.root.bind("<Escape>", lambda _e: self._clear_search())
+        self._mark_focusable(self.root)
         self._focus_rings(self.tabs)
         self._build_menubar()
         self._bind_shortcuts()
@@ -759,6 +767,30 @@ class Panel:
                         self.tabs.select(visible[0])
             except tk.TclError:
                 pass
+
+    def _mark_focusable(self, container) -> None:
+        """Every interactive control takes keyboard focus; labels stay out of the tab order."""
+        for widget in container.winfo_children():
+            if isinstance(widget, (tk.Button, tk.Checkbutton, tk.Entry, ttk.Scale, ttk.Combobox)):
+                try:
+                    widget.configure(takefocus=True)
+                except Exception:
+                    pass
+            self._mark_focusable(widget)
+
+    def _focus_search(self) -> None:
+        try:
+            self.ent_search.focus_set()
+            self.ent_search.selection_range(0, "end")
+        except Exception:
+            pass
+
+    def _clear_search(self) -> None:
+        try:
+            if self.v_search.get():
+                self.v_search.set("")
+        except Exception:
+            pass
 
     def _toggle_tab_hidden(self, index: int) -> None:
         """Hide/show one module from View > Sections; at least one stays visible."""
@@ -1033,9 +1065,15 @@ class Panel:
         self.v_filter.trace_add("write", lambda *_: self._render_rows())
         tk.Label(filt, text="SEARCH", bg=BG, fg=DIM).pack(side="left", padx=(10, 2))
         self.v_search = tk.StringVar(value="")
-        tk.Entry(filt, textvariable=self.v_search, width=16, bg=ROW, fg=TEXT,
-                 insertbackground=TEXT, relief="flat").pack(side="left")
+        self.ent_search = tk.Entry(filt, textvariable=self.v_search, width=16, bg=ROW, fg=TEXT,
+                                   insertbackground=TEXT, relief="flat")
+        self.ent_search.pack(side="left")
         self.v_search.trace_add("write", lambda *_: self._schedule_search())
+        tk.Label(filt, text="SORT", bg=BG, fg=DIM).pack(side="left", padx=(10, 2))
+        self.v_sort = tk.StringVar(value=str(self.settings.get("sound_sort", "name")))
+        ttk.Combobox(filt, textvariable=self.v_sort, state="readonly", width=18,
+                     values=list(SORT_MODES)).pack(side="left", padx=4)
+        self.v_sort.trace_add("write", lambda *_: self._sort_changed())
 
         outer = tk.Frame(tab, bg=BG)
         outer.pack(fill="both", expand=True)
@@ -1081,7 +1119,7 @@ class Panel:
         for child in self.rows_frame.winfo_children():
             child.destroy()
         self.row_vars = {}
-        for index, (name, _hint) in enumerate(cs.SOUNDS):
+        for index, (name, _hint) in enumerate(self._sorted_sounds()):
             if not self._row_visible(name, _hint):
                 continue
             cfg = cs.sound_cfg(self.settings, name)
@@ -1131,6 +1169,28 @@ class Panel:
             self._attach_row_tips(row, name)
             row.bind("<Button-3>", lambda e, n=name: self._row_menu(e, n))
             name_label.bind("<Button-3>", lambda e, n=name: self._row_menu(e, n))
+
+    def _sort_changed(self) -> None:
+        self.settings["sound_sort"] = str(self.v_sort.get())
+        self._save()
+        self._render_rows()
+
+    def _sorted_sounds(self) -> list[tuple[str, str]]:
+        sounds = list(cs.SOUNDS)
+        mode = str(getattr(self, "v_sort", None).get() if getattr(self, "v_sort", None) else "name")
+
+        def cfg(name: str) -> dict:
+            return cs.sound_cfg(self.settings, name)
+
+        if mode == "level (high first)":
+            return sorted(sounds, key=lambda item: cfg(item[0])["volume"], reverse=True)
+        if mode == "length (longest first)":
+            return sorted(sounds, key=lambda item: self.durations.get(item[0], 0), reverse=True)
+        if mode == "gap (longest first)":
+            return sorted(sounds, key=lambda item: cfg(item[0])["gap_ms"], reverse=True)
+        if mode == "enabled first":
+            return sorted(sounds, key=lambda item: (not cfg(item[0])["enabled"], item[0]))
+        return sounds
 
     def _row_menu(self, event, name: str) -> None:
         menu = tk.Menu(self.root, tearoff=0)
@@ -1409,6 +1469,8 @@ class Panel:
         self.lst_profiles = tk.Listbox(left, bg=ROW, fg=TEXT, selectbackground=SELECT_BG,
                                        relief="flat", height=12, highlightthickness=0)
         self.lst_profiles.pack(fill="both", expand=True, padx=10, pady=(0, 6))
+        tk.Button(left, text="DUPLICATE SELECTED", command=self._duplicate_profile, bg=ROW, fg=TEXT,
+                  relief="flat", padx=10).pack(anchor="w", padx=10, pady=(0, 6))
         self._bind_drop(self.lst_profiles, self._drop_on_profiles)
 
         preset_row = tk.Frame(left, bg=PANEL)
@@ -1488,6 +1550,28 @@ class Panel:
         self._flush_save()
         self._apply_to_ui()
         self.status.configure(text=f"saved profile: {name}", fg=ACCENT)
+
+    def _duplicate_profile(self) -> None:
+        selection = self.lst_profiles.curselection()
+        if not selection:
+            self.status.configure(text="select a profile first", fg=WARN)
+            return
+        source = self.lst_profiles.get(selection[0])
+        name = _ask("Duplicate profile as", f"{source}-copy")
+        name = (name or "").strip()
+        if not name:
+            return
+        profiles = self.settings.setdefault("profiles", {})
+        if name == "default" or name in profiles:
+            self.status.configure(text=f"profile already exists: {name}", fg=WARN)
+            return
+        if source == "default":
+            profiles[name] = {key: copy.deepcopy(self.settings.get(key)) for key in cs.PROFILE_KEYS}
+        else:
+            profiles[name] = copy.deepcopy(profiles.get(source) or {})
+        self._save()
+        self._refresh_profiles()
+        self.status.configure(text=f"duplicated profile: {source} -> {name}", fg=ACCENT)
 
     def _install_profile_preset(self) -> None:
         name = self.v_preset_name.get()
@@ -2655,7 +2739,7 @@ class Panel:
         tk.Label(path_row, text=str(self.path), bg=PANEL, fg=TEXT,
                  font=("Consolas", 8)).pack(side="left", padx=8)
         tk.Label(box, text="SHORTCUTS   Ctrl+1…8 tabs · F1 Help · Ctrl+T test all · "
-                           "Ctrl+M mute · Ctrl+S save",
+                           "Ctrl+M mute · Ctrl+S save · Ctrl+F search · Esc clear",
                  bg=PANEL, fg=DIM, font=("Consolas", 8)).pack(anchor="w", padx=14, pady=(0, 10))
 
     def _play_tour(self) -> None:

@@ -139,7 +139,7 @@ def _setup(sub) -> None:
     pack_del = pack_subs.add_parser("delete"); pack_del.add_argument("name")
     pack_rotate = pack_subs.add_parser("rotate", help="Rotate sound sets on every new session.")
     pack_rotate.add_argument("state", nargs="?", default="show",
-                             choices=("show", "on", "off", "set"))
+                             choices=("show", "on", "off", "set", "next"))
     pack_rotate.add_argument("names", nargs="*")
 
     profile = subs.add_parser("profile", help="List, switch, save or delete profiles.")
@@ -464,6 +464,13 @@ def _pack_cmd(engine: Chirp, args) -> None:
             rotation = {"enabled": False, "packs": []}
         rotor = str(getattr(args, "state", "show") or "show")
         names = [str(name) for name in (getattr(args, "names", None) or [])]
+        if rotor == "next":
+            pick = engine.rotation_advance()
+            if pick:
+                print(f"rotated to {pick} (this process plays it now; the next session moves on)")
+            else:
+                print("rotation is off or no chosen set is installed")
+            return
         if rotor == "set":
             unknown = [name for name in names if name not in packs]
             chosen = [name for name in names if name in packs]
@@ -758,6 +765,11 @@ def _slash(raw_args: str) -> str:
             rotation = settings.get("pack_rotation")
             if not isinstance(rotation, dict):
                 rotation = {"enabled": False, "packs": []}
+            if action == "next":
+                pick = engine.rotation_advance()
+                _bump(engine)
+                return (f"chirp rotated to {pick}" if pick
+                        else "chirp rotation is off or no chosen set is installed")
             if action in ("on", "off"):
                 rotation["enabled"] = action == "on"
                 settings["pack_rotation"] = rotation

@@ -4,3 +4,6 @@ sounds/_raw/
 boot.log
 TRACE
 chirp-trace.log
+packs/*.zip
+packs/_work/
+.pytest_cache/

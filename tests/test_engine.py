@@ -376,6 +376,15 @@ class EngineTests(unittest.TestCase):
         self.assertLessEqual(len(engine._models), 3)
         self.assertIn("s5", engine._sessions)
 
+    def test_numpy_scaling_matches_the_stdlib_path_when_available(self) -> None:
+        if chirp._np is None:
+            self.skipTest("numpy not installed")
+        import array
+
+        frames = array.array("h", range(-2000, 2000)).tobytes()
+        self.assertEqual(chirp._scale_frames(frames, 0.37),
+                         chirp._scale_frames_python(frames, 0.37))
+
     # ------------------------------------------------- (7) corrupt settings file
 
     def test_corrupt_settings_are_preserved_and_defaults_returned(self) -> None:
