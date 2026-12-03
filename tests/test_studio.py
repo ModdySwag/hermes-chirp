@@ -585,9 +585,12 @@ class StudioTests(unittest.TestCase):
         fresh = self._get("/api/state")
         self.assertEqual(fresh["morph"]["echo"], 0.4)
         status, state = self._post("/api/settings",
-                                   {"sound": "done", "sound_morph_params": {"pitch": -3}})
+                                   {"sound": "done", "sound_morph_params": {
+                                       "pitch": -3, "humanise": 0.4, "reverse": True}})
         self.assertEqual(status, 200)
         self.assertEqual(state["per_sound_morph"]["done"]["pitch"], -3)
+        self.assertEqual(state["per_sound_morph"]["done"]["humanise"], 0.4)
+        self.assertTrue(state["per_sound_morph"]["done"]["reverse"])
 
 
     # -------------------------------------------------------------- custom events

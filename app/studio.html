@@ -587,6 +587,9 @@
                 <div class="ctrl"><div class="row"><span class="k">CRUSH</span><span class="v" id="fxSCrushVal">16 bit</span></div><input id="fxSCrush" type="range" min="3" max="16" step="1" value="16" style="width:100%" aria-label="Cue morph crush"></div>
                 <div class="ctrl"><div class="row"><span class="k">ECHO</span><span class="v" id="fxSEchoVal">0%</span></div><input id="fxSEcho" type="range" min="0" max="1" step="0.05" value="0" style="width:100%" aria-label="Cue morph echo"></div>
                 <div class="ctrl"><div class="row"><span class="k">WOBBLE</span><span class="v" id="fxSWobbleVal">0%</span></div><input id="fxSWobble" type="range" min="0" max="1" step="0.05" value="0" style="width:100%" aria-label="Cue morph wobble"></div>
+                <div class="ctrl"><div class="row"><span class="k">HUMANISE</span><span class="v" id="fxSHumaniseVal">0%</span></div><input id="fxSHumanise" type="range" min="0" max="1" step="0.05" value="0" style="width:100%" aria-label="Cue humanise mix"></div>
+                <div class="setting" style="padding:4px 0"><div><b>Reverse</b><span>Play this cue backwards</span></div>
+                  <div class="ctl2"><button class="switch" id="fxSReverse" role="switch" aria-checked="false" aria-label="Reverse this cue"></button></div></div>
               </div>
               <div class="foot" style="padding:0 16px 14px"><button class="btn" id="fxSPreview">Preview cue</button><button class="btn ghost" id="fxSClear">Clear override</button></div>
             </div></section>
@@ -2502,7 +2505,8 @@ renderFx();
 function fxOverrideValues(){
   return {pitch: Number($("#fxSPitch").value), tape: Number($("#fxSTape").value),
           crush: Number($("#fxSCrush").value), echo: Number($("#fxSEcho").value),
-          wobble: Number($("#fxSWobble").value)};
+          wobble: Number($("#fxSWobble").value), humanise: Number($("#fxSHumanise").value),
+          reverse: $("#fxSReverse").getAttribute("aria-checked") === "true"};
 }
 function fxOverrideLabel(){
   $("#fxSPitchVal").textContent = $("#fxSPitch").value + " st";
@@ -2510,11 +2514,16 @@ function fxOverrideLabel(){
   $("#fxSCrushVal").textContent = $("#fxSCrush").value + " bit";
   $("#fxSEchoVal").textContent = Math.round(Number($("#fxSEcho").value) * 100) + "%";
   $("#fxSWobbleVal").textContent = Math.round(Number($("#fxSWobble").value) * 100) + "%";
+  $("#fxSHumaniseVal").textContent = Math.round(Number($("#fxSHumanise").value) * 100) + "%";
 }
 function renderFxOverride(){
   const select = $("#fxSound");
-  if(!select.options.length){
+  const sig = sounds.map(s => s.id).join(",");
+  if(!select.options.length || select.dataset.sig !== sig){
+    const keep = select.value;
     select.innerHTML = sounds.map(s => `<option value="${s.id}">${s.id} — ${s.label}</option>`).join("");
+    select.dataset.sig = sig;
+    if(sounds.some(s => s.id === keep)) select.value = keep;
   }
   const id = select.value || (sounds[0] && sounds[0].id) || "done";
   const all = (S.per_sound_morph && typeof S.per_sound_morph === "object") ? S.per_sound_morph : {};
@@ -2524,12 +2533,19 @@ function renderFxOverride(){
   $("#fxSCrush").value = m.crush != null ? m.crush : 16;
   $("#fxSEcho").value = m.echo != null ? m.echo : 0;
   $("#fxSWobble").value = m.wobble != null ? m.wobble : 0;
+  $("#fxSHumanise").value = m.humanise != null ? m.humanise : 0;
+  $("#fxSReverse").setAttribute("aria-checked", String(!!m.reverse));
   fxOverrideLabel();
 }
-["fxSPitch", "fxSTape", "fxSCrush", "fxSEcho", "fxSWobble"].forEach(id => {
+["fxSPitch", "fxSTape", "fxSCrush", "fxSEcho", "fxSWobble", "fxSHumanise"].forEach(id => {
   const el = document.querySelector("#" + id);
   el.addEventListener("input", fxOverrideLabel);
   el.addEventListener("change", () => commit({sound: $("#fxSound").value, sound_morph_params: fxOverrideValues()}));
+});
+document.querySelector("#fxSReverse").addEventListener("click", () => {
+  const el = document.querySelector("#fxSReverse");
+  el.setAttribute("aria-checked", String(el.getAttribute("aria-checked") !== "true"));
+  commit({sound: $("#fxSound").value, sound_morph_params: fxOverrideValues()});
 });
 document.querySelector("#fxSound").addEventListener("change", renderFxOverride);
 document.querySelector("#fxSClear").addEventListener("click", () => {
