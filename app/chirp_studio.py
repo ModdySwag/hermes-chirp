@@ -34,6 +34,10 @@ _SURFACE = re.compile(r"^[a-z0-9_-]{1,24}$")
 MAX_WAV_BYTES = 10 * 1024 * 1024
 MAX_BODY = 14 * 1024 * 1024   # base64 of a 10 MB WAV plus JSON overhead
 BODY_TIMEOUT = 20.0
+#: How long /api/state memoises the pack listing and its rows. Short so a pack dropped in
+#: (or removed) by the CLI or a folder copy shows up on the next poll; the Studio's own
+#: install/delete paths invalidate outright instead of waiting it out.
+PACK_CACHE_TTL = 2.0
 
 
 def _default_packs() -> list[str]:
@@ -106,15 +110,31 @@ def _active_profiles(raw: dict) -> tuple[str, str, str]:
     return chosen, (auto or chosen), auto
 
 
-def _pack_rows(ctx: "StudioContext", state: dict) -> list[dict]:
-    active = str(state.get("pack") or "default")
+def _invalidate_packs(ctx: "StudioContext") -> None:
+    """Drop the memoised pack listing after an install or a delete this Studio performed."""
+    with ctx.pack_cache_lock:
+        ctx.pack_cache = None
+
+
+def _pack_snapshot(ctx: "StudioContext") -> tuple[list[str], dict[str, dict]]:
+    """Sorted pack names plus their (title, cue count) rows, memoised for PACK_CACHE_TTL.
+
+    The active flag is not stored here: it follows the current pack setting, so _pack_rows
+    applies it per call and a pack switch can never serve a stale flag. The lock is only
+    held around the cache reads/writes, never across the pack.json reads and globs.
+    """
+    with ctx.pack_cache_lock:
+        cached = ctx.pack_cache
+        if cached is not None and time.monotonic() - cached["at"] < PACK_CACHE_TTL:
+            return list(cached["names"]), dict(cached["rows"])
+    names = sorted({str(name) for name in (ctx.list_packs() or [])})
     roots = []
     try:
         roots = [Path(root) for root in (ctx.packs_roots() or [])]
     except Exception:
         roots = []
-    rows = []
-    for name in ctx.list_packs():
+    rows: dict[str, dict] = {}
+    for name in names:
         folder = None
         for root in roots:
             candidate = root / name
@@ -122,19 +142,37 @@ def _pack_rows(ctx: "StudioContext", state: dict) -> list[dict]:
                 folder = candidate
                 break
         meta = {}
+        cues = 0
         if folder is not None:
             try:
                 data = json.loads((folder / "pack.json").read_text(encoding="utf-8"))
                 meta = data if isinstance(data, dict) else {}
             except Exception:
                 meta = {}
-        rows.append({
-            "name": name,
+            cues = len(list(folder.glob("*.wav")))
+        rows[name] = {
             "title": str(meta.get("title") or name.replace("-", " ").title()),
-            "cues": len(list(folder.glob("*.wav"))) if folder else 0,
-            "active": name == active,
-        })
-    return rows
+            "cues": cues,
+        }
+    with ctx.pack_cache_lock:
+        ctx.pack_cache = {"at": time.monotonic(), "names": names, "rows": rows}
+    return list(names), dict(rows)
+
+
+def _pack_row(name: str, meta: dict | None, active: str) -> dict:
+    meta = meta or {}
+    return {
+        "name": name,
+        "title": str(meta.get("title") or name.replace("-", " ").title()),
+        "cues": int(meta.get("cues") or 0),
+        "active": name == active,
+    }
+
+
+def _pack_rows(ctx: "StudioContext", state: dict) -> list[dict]:
+    active = str(state.get("pack") or "default")
+    names, rows = _pack_snapshot(ctx)
+    return [_pack_row(name, rows.get(name), active) for name in names]
 
 
 def build_state(ctx: "StudioContext") -> dict:
@@ -187,6 +225,8 @@ def build_state(ctx: "StudioContext") -> dict:
     except Exception:
         pass
 
+    pack_list = _pack_rows(ctx, state)
+
     return {
         "version": ctx.version,
         "enabled": bool(state.get("enabled", True)),
@@ -197,8 +237,8 @@ def build_state(ctx: "StudioContext") -> dict:
         "profiles": sorted(str(name) for name in profiles),
         "profile_list": [_layer("default")] + [_layer(str(name)) for name in sorted(profiles)],
         "pack": str(state.get("pack") or "default"),
-        "packs": ctx.list_packs(),
-        "pack_list": _pack_rows(ctx, state),
+        "packs": [row["name"] for row in pack_list],
+        "pack_list": pack_list,
         "think": bool(state.get("think_sounds", False)),
         "surfaces": state.get("surfaces") or ["cli", "tui", "desktop"],
         "min_gap": int(state.get("min_gap_ms", 90) or 0),
@@ -429,7 +469,7 @@ def _layer_snapshot(ctx: "StudioContext") -> dict:
     profile = (raw.get("profiles") or {}).get(name)
     if name != "default" and isinstance(profile, dict):
         merged.update(profile)
-    return json.loads(json.dumps(cs.snapshot(merged)))
+    return cs.snapshot(merged)
 
 
 def apply_auto_rules(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
@@ -532,7 +572,9 @@ def delete_pack(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
         try:
             shutil.rmtree(target)
         except OSError:
+            _invalidate_packs(ctx)  # a half-removed folder must not linger in the listing
             return 500, {"error": "could not delete the pack; see the Studio log"}
+    _invalidate_packs(ctx)
     rotation = raw.get("pack_rotation")
     if isinstance(rotation, dict) and name in (rotation.get("packs") or []):
         rotation["packs"] = [item for item in rotation["packs"] if item != name]
@@ -598,9 +640,14 @@ def start_install(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
             with ctx.pack_lock:
                 folder = chirp_packs.install(entry, index["base_url"], Path(root),
                                              progress=report, replace=replace)
-            job.update(state="done", pct=100, message="installed", folder=str(folder))
         except Exception as exc:
+            _invalidate_packs(ctx)  # a half-written folder must not linger in the listing
             job.update(state="failed", message=str(exc))
+            return
+        # invalidate before the job reads "done": anyone who polls the job to completion and
+        # then asks for state must get the new listing, not the pre-install cache
+        _invalidate_packs(ctx)
+        job.update(state="done", pct=100, message="installed", folder=str(folder))
 
     threading.Thread(target=run, daemon=True, name=f"chirp-pack-{pack_id}").start()
     return 200, {"job": dict(job)}
@@ -619,6 +666,8 @@ class StudioContext:
         self.token = secrets.token_urlsafe(18)
         self.lock = threading.Lock()
         self.pack_lock = threading.RLock()
+        self.pack_cache_lock = threading.Lock()
+        self.pack_cache: dict | None = None
         self.jobs: dict[str, dict] = {}
         self.index: dict | None = None
 

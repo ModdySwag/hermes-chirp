@@ -1687,7 +1687,7 @@ class Panel:
             self.status.configure(text=f"profile already exists: {name}", fg=WARN)
             return
         if source == "default":
-            profiles[name] = {key: copy.deepcopy(self.settings.get(key)) for key in cs.PROFILE_KEYS}
+            profiles[name] = cs.snapshot(self.settings)
         else:
             profiles[name] = copy.deepcopy(profiles.get(source) or {})
         self._save()

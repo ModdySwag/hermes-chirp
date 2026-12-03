@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import os
 import shutil
+import sys
 import tempfile
 import time
-from datetime import datetime
 from pathlib import Path
 from typing import Any
+
+_PLUGIN_ROOT = Path(__file__).resolve().parents[1]
+if str(_PLUGIN_ROOT) not in sys.path:
+    sys.path.append(str(_PLUGIN_ROOT))
+
+import chirp_time  # noqa: E402  (plug-in root module; one clock implementation)
 
 DEFAULTS: dict[str, Any] = {
     "enabled": True,
@@ -396,13 +403,17 @@ def morph_cfg(settings: dict, name: str | None = None) -> dict:
 # --------------------------------------------------------------------------- profiles
 
 def snapshot(settings: dict) -> dict:
-    return {key: settings.get(key, DEFAULTS.get(key)) for key in PROFILE_KEYS}
+    """A full, isolated copy of every profile key (nested dicts included).
+
+    Every caller — panel duplicate, CLI save, Studio new/duplicate, presets —
+    builds profiles through this one constructor, so a snapshot can never alias
+    the live settings tree.
+    """
+    return {key: copy.deepcopy(settings.get(key, DEFAULTS.get(key))) for key in PROFILE_KEYS}
 
 
 def build_profile(preset_name: str) -> dict:
     """A full profile snapshot from a ready-made preset (defaults + the preset's overrides)."""
-    import copy
-
     base = copy.deepcopy(DEFAULTS)
     preset = PROFILE_PRESETS.get(preset_name) or {}
     for key, value in preset.items():
@@ -438,39 +449,8 @@ def delete_profile(settings: dict, name: str) -> dict:
     return settings
 
 
-def auto_profile_for(settings: dict, when: datetime | None = None) -> str | None:
-    """Return the profile name whose window contains `when` (handles wrap past midnight)."""
-    when = when or datetime.now()
-    minutes = when.hour * 60 + when.minute
-    for rule in settings.get("auto_profiles") or []:
-        start = _hm(rule.get("from", ""))
-        end = _hm(rule.get("to", ""))
-        if start is None or end is None or not rule.get("profile"):
-            continue
-        if start <= end:
-            if start <= minutes < end:
-                return str(rule["profile"])
-        elif minutes >= start or minutes < end:
-            return str(rule["profile"])
-    return None
+#: One clock implementation for the engine and every app surface (chirp_time.py at the
+#: plugin root). Re-exported under the historical names so panel/tray/CLI imports hold.
+auto_profile_for = chirp_time.auto_profile_for
+in_quiet_hours = chirp_time.in_quiet_hours
 
-
-def _hm(text: str) -> int | None:
-    try:
-        hour, minute = str(text).split(":")
-        return int(hour) * 60 + int(minute)
-    except Exception:
-        return None
-
-
-def in_quiet_hours(settings: dict, when: datetime | None = None) -> bool:
-    quiet = settings.get("quiet_hours") or {}
-    start = _hm(quiet.get("from", ""))
-    end = _hm(quiet.get("to", ""))
-    if start is None or end is None:
-        return False
-    when = when or datetime.now()
-    minutes = when.hour * 60 + when.minute
-    if start <= end:
-        return start <= minutes < end
-    return minutes >= start or minutes < end

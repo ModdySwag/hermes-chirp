@@ -137,18 +137,37 @@ class EngineTests(unittest.TestCase):
         boot = pack / "boot.wav"
         _write_wav(boot, b"\x00\x10" * 100)
 
-        first = engine._buffer("boot", 0.6)
-        second = engine._buffer("boot", 0.6)
+        with mock.patch.object(chirp, "_read_trimmed", wraps=chirp._read_trimmed) as read:
+            first = engine._buffer("boot", 0.6)
+            second = engine._buffer("boot", 0.6)
         self.assertIsNotNone(first)
-        self.assertIs(first, second)
+        self.assertEqual(read.call_count, 1)      # frames cached, not re-decoded
+        self.assertEqual(first, second)           # same frames + volume -> same WAV
+        self.assertEqual(len(engine._cache), 1)
 
         _write_wav(boot, b"\x00\x10" * 400)
         os.utime(boot, ns=(time.time_ns(), time.time_ns()))
         third = engine._buffer("boot", 0.6)
 
         self.assertIsNotNone(third)
-        self.assertIsNot(third, first)
+        self.assertNotEqual(third, first)         # new stamp -> re-read
         self.assertGreater(len(third), len(first))
+
+    def test_volume_sweep_reuses_one_frame_entry(self) -> None:
+        _plugin_dir, _home, engine = self._make_engine(_default_settings())
+        buffers = [engine._buffer("boot", volume) for volume in (0.2, 0.4, 0.6, 0.8, 1.0)]
+        self.assertTrue(all(buffers))
+        self.assertEqual(len(engine._cache), 1)   # volume is NOT part of the key
+        self.assertEqual(len(set(buffers)), 5)    # every play scaled its own copy
+
+        def peak(image: bytes) -> int:
+            with wave.open(io.BytesIO(image), "rb") as reader:
+                frames = reader.readframes(reader.getnframes())
+            return max(abs(value) for value in
+                       (int.from_bytes(frames[i:i + 2], "little", signed=True)
+                        for i in range(0, len(frames), 2)))
+
+        self.assertLess(peak(buffers[0]), peak(buffers[-1]))
 
     # --------------------------------------------------------------- (3) morph
 
@@ -265,6 +284,7 @@ class EngineTests(unittest.TestCase):
         handler(tool_name="Terminal ", session_id="s1")
         self.assertEqual(len(calls), 1)
 
+        chirp.flush_logs()  # the monitor batches: drain before reading
         events = (plugin_dir / "events.jsonl").read_text(encoding="utf-8").splitlines()
         self.assertGreaterEqual(len(events), 1)
         first = json.loads(events[0])
@@ -363,9 +383,23 @@ class EngineTests(unittest.TestCase):
     def test_buffer_cache_is_bounded(self) -> None:
         _plugin_dir, _home, engine = self._make_engine(_default_settings())
         with mock.patch.object(chirp, "MAX_BUFFER_CACHE", 3):
-            for volume in (0.1, 0.2, 0.3, 0.4, 0.5):
-                engine._buffer("boot", volume)
+            for trim in (0, 10, 20, 30, 40):
+                engine._buffer("boot", 0.5, trim_ms=trim)
         self.assertLessEqual(len(engine._cache), 3)
+
+    def test_event_log_batches_until_flush_or_cap(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "events.jsonl"
+            batch = chirp._LogBatch(interval=3600, max_lines=4)
+            for index in range(3):
+                batch.append(path, {"i": index})
+            self.assertFalse(path.exists())      # held in memory, no write per hook
+            batch.flush()
+            self.assertEqual(len(path.read_text(encoding="utf-8").splitlines()), 3)
+            for index in range(4):
+                batch.append(path, {"i": index})
+            self.assertEqual(batch.pending(), 0)  # cap reached -> written inline
+            self.assertEqual(len(path.read_text(encoding="utf-8").splitlines()), 7)
 
     def test_session_maps_are_bounded(self) -> None:
         _plugin_dir, _home, engine = self._make_engine(_default_settings())

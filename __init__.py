@@ -628,7 +628,7 @@ def _profile_cmd(args) -> None:
         return
     if sub == "save":
         effective = _effective_settings(settings)
-        profiles[name] = {key: effective.get(key, cs.DEFAULTS.get(key)) for key in cs.PROFILE_KEYS}
+        profiles[name] = cs.snapshot(effective)
         settings["active_profile"] = name
         _save_settings(settings)
         print(f"saved profile: {name}")
@@ -769,6 +769,187 @@ def _bump(engine: Chirp) -> None:
     engine._effective_at = -10.0
 
 
+# ------------------------------------------------------------------ slash surface
+#
+# /chirp keeps one public entry point (_slash); each command is a small handler
+# so the router stays a readable table instead of a 150-line if/elif ladder.
+# Every handler returns the exact reply string the old branches returned.
+
+_SLASH_USAGE = ("usage: /chirp [status|on|off|volume 0.5|test|profile <name>|preset <name>|"
+                "pack <name>|morph <preset>|mute tools]")
+
+
+def _slash_status(engine: Chirp, platform: str | None) -> str:
+    active = _active_name(_load_settings())
+    line = (f"chirp: {'on' if engine._enabled() else 'off'} · volume {engine._volume():.2f} · "
+            f"pack {engine._pack_dir().name} · profile {active} · {len(engine.sound_names())} sounds")
+    if platform and not engine._allow(platform):
+        line += f"\nthis surface ({platform}) is silent — type /chirp on {platform} to hear it here"
+    return line
+
+
+def _slash_switch(engine: Chirp, argv: list[str], command: str) -> str:
+    """`/chirp on|off [surface]`: master switch without a surface, list edit with one."""
+    settings = _load_settings()
+    target = argv[1].strip().lower() if len(argv) > 1 else ""
+    if target:
+        raw = settings.get("surfaces") or []
+        if isinstance(raw, str):
+            raw = [p for p in raw.replace(";", ",").split(",") if p.strip()]
+        current = [str(s).strip().lower() for s in raw if str(s).strip()]
+        if command == "on" and target not in current:
+            current.append(target)
+        if command == "off":
+            current = [s for s in current if s != target]
+        if not current:
+            return "chirp: refusing to leave surfaces empty — /chirp on all enables every surface"
+        _put_effective(settings, "surfaces", current)
+        _save_settings(settings)
+        _bump(engine)
+        return (f"chirp: {target} {'added to' if command == 'on' else 'removed from'} surfaces "
+                f"({', '.join(current)})")
+    _put_effective(settings, "enabled", command == "on")
+    _save_settings(settings)
+    _bump(engine)
+    return f"chirp {'on' if command == 'on' else 'off'}."
+
+
+def _slash_pet(argv: list[str]) -> str:
+    import chirp_pet
+    action = argv[1].lower() if len(argv) > 1 else "status"
+    if action == "size":
+        value = argv[2] if len(argv) > 2 else ""
+        if not value:
+            state = chirp_pet.state()
+            return (f"bird size: {state['scale']:g} ({state['preset']}) · "
+                    f"{'shown' if state['enabled'] else 'hidden'}")
+        ok, message = chirp_pet.set_size(value)
+        return f"bird size: {message}" if ok else f"bird: {message}"
+    if action in {"show", "on"}:
+        ok, message = chirp_pet.show()
+        return "bird shown" if ok else f"bird: {message}"
+    if action in {"hide", "off"}:
+        ok, message = chirp_pet.hide()
+        return "bird hidden" if ok else f"bird: {message}"
+    ok, message = chirp_pet.set_size(action)
+    return f"bird size: {message}" if ok else f"bird: {message}"
+
+
+def _slash_volume(engine: Chirp, argv: list[str]) -> str:
+    if len(argv) < 2:
+        return f"chirp volume is {engine._volume():.2f}"
+    try:
+        value = max(0.0, min(1.0, float(argv[1])))
+    except ValueError:
+        return f"chirp: not a number: {argv[1]!r}"
+    settings = _load_settings()
+    _put_effective(settings, "volume", value)
+    _save_settings(settings)
+    _bump(engine)
+    engine.play("prompt", force=True, event="slash_volume")
+    return f"chirp volume set to {value:.2f}"
+
+
+def _slash_test(engine: Chirp) -> str:
+    engine.play("prompt", force=True, event="slash_test")
+    return "played prompt"
+
+
+def _slash_profile(engine: Chirp, argv: list[str]) -> str:
+    if len(argv) < 2:
+        return "usage: /chirp profile <name>   (hermes chirp profile list shows them)"
+    name = argv[1]
+    settings = _load_settings()
+    if name != "default" and name not in (settings.get("profiles") or {}):
+        return f"chirp: no such profile: {name}"
+    settings["active_profile"] = name
+    _save_settings(settings)
+    _bump(engine)
+    return f"chirp profile: {name}"
+
+
+def _slash_preset(engine: Chirp, argv: list[str]) -> str:
+    if len(argv) < 2:
+        return "usage: /chirp preset <name>   (hermes chirp preset list shows them)"
+    name = argv[1]
+    if name not in cs.PROFILE_PRESETS:
+        return f"chirp: no such preset: {name}"
+    settings = _load_settings()
+    settings.setdefault("profiles", {})[name] = cs.build_profile(name)
+    settings["active_profile"] = name
+    _save_settings(settings)
+    _bump(engine)
+    return f"chirp preset installed and playing: {name}"
+
+
+def _slash_pack_rotate(engine: Chirp, argv: list[str]) -> str:
+    action = argv[2].lower() if len(argv) > 2 else "show"
+    settings = _load_settings()
+    rotation = settings.get("pack_rotation")
+    if not isinstance(rotation, dict):
+        rotation = {"enabled": False, "packs": []}
+    if action == "next":
+        pick = engine.rotation_advance()
+        _bump(engine)
+        return (f"chirp rotated to {pick}" if pick
+                else "chirp rotation is off or no chosen set is installed")
+    if action in ("on", "off"):
+        rotation["enabled"] = action == "on"
+        settings["pack_rotation"] = rotation
+        _save_settings(settings)
+        _bump(engine)
+        return f"chirp rotation: {action}"
+    upcoming = engine.rotation_next_pack(raw=settings)
+    return (f"chirp rotation: {'on' if rotation.get('enabled') else 'off'} — "
+            f"next: {upcoming or '(no sets chosen)'}")
+
+
+def _slash_pack(engine: Chirp, argv: list[str]) -> str:
+    if len(argv) < 2:
+        return "usage: /chirp pack <name|rotate on|off>   (hermes chirp pack list shows them)"
+    name = argv[1]
+    if name == "rotate":
+        return _slash_pack_rotate(engine, argv)
+    if name not in list_packs():
+        return f"chirp: no such pack: {name}"
+    settings = _load_settings()
+    _put_effective(settings, "pack", name)
+    _save_settings(settings)
+    _bump(engine)
+    return f"chirp pack: {name}"
+
+
+def _slash_morph(engine: Chirp, argv: list[str]) -> str:
+    if len(argv) < 2:
+        return "usage: /chirp morph <clean|chipmunk|demon|ghost|lofi|radio|robot>"
+    name = argv[1].lower()
+    preset = cs.MORPH_PRESETS.get(name)
+    if not preset:
+        return "chirp morph presets: " + ", ".join(cs.MORPH_PRESETS)
+    settings = _load_settings()
+    _put_effective(settings, "morph", dict(preset))
+    _save_settings(settings)
+    _bump(engine)
+    return f"chirp morph: {name}"
+
+
+def _slash_mute(engine: Chirp, argv: list[str], command: str) -> str:
+    topic = argv[1].lower() if len(argv) > 1 else "all"
+    flags = {"tools": "tool_sounds", "turn": "turn_sounds", "session": "session_sounds",
+             "ui": "ui_sounds", "model": "model_sounds", "think": "think_sounds"}
+    on = command == "unmute"
+    settings = _load_settings()
+    if topic == "all":
+        _put_effective(settings, "enabled", on)
+    elif topic in flags:
+        _put_effective(settings, flags[topic], on)
+    else:
+        return "usage: /chirp mute|unmute [tools|turn|session|ui|model|think|all]"
+    _save_settings(settings)
+    _bump(engine)
+    return f"chirp {'unmuted' if on else 'muted'}: {topic}"
+
+
 def _slash(raw_args: str, platform: str | None = None, **_kwargs) -> str:
     engine = _engine_or_none()
     if engine is None:
@@ -777,153 +958,26 @@ def _slash(raw_args: str, platform: str | None = None, **_kwargs) -> str:
     command = argv[0].lower() if argv else "status"
 
     if command in {"status", "help", "?"}:
-        active = _active_name(_load_settings())
-        line = (f"chirp: {'on' if engine._enabled() else 'off'} · volume {engine._volume():.2f} · "
-                f"pack {engine._pack_dir().name} · profile {active} · {len(engine.sound_names())} sounds")
-        if platform and not engine._allow(platform):
-            line += f"\nthis surface ({platform}) is silent — type /chirp on {platform} to hear it here"
-        return line
+        return _slash_status(engine, platform)
     if command in {"on", "off"}:
-        settings = _load_settings()
-        target = argv[1].strip().lower() if len(argv) > 1 else ""
-        if target:
-            raw = settings.get("surfaces") or []
-            if isinstance(raw, str):
-                raw = [p for p in raw.replace(";", ",").split(",") if p.strip()]
-            current = [str(s).strip().lower() for s in raw if str(s).strip()]
-            if command == "on" and target not in current:
-                current.append(target)
-            if command == "off":
-                current = [s for s in current if s != target]
-            if not current:
-                return "chirp: refusing to leave surfaces empty — /chirp on all enables every surface"
-            _put_effective(settings, "surfaces", current)
-            _save_settings(settings)
-            _bump(engine)
-            return (f"chirp: {target} {'added to' if command == 'on' else 'removed from'} surfaces "
-                    f"({', '.join(current)})")
-        _put_effective(settings, "enabled", command == "on")
-        _save_settings(settings)
-        _bump(engine)
-        return f"chirp {'on' if command == 'on' else 'off'}."
+        return _slash_switch(engine, argv, command)
     if command == "pet":
-        import chirp_pet
-        action = argv[1].lower() if len(argv) > 1 else "status"
-        if action == "size":
-            value = argv[2] if len(argv) > 2 else ""
-            if not value:
-                state = chirp_pet.state()
-                return (f"bird size: {state['scale']:g} ({state['preset']}) · "
-                        f"{'shown' if state['enabled'] else 'hidden'}")
-            ok, message = chirp_pet.set_size(value)
-            return f"bird size: {message}" if ok else f"bird: {message}"
-        if action in {"show", "on"}:
-            ok, message = chirp_pet.show()
-            return "bird shown" if ok else f"bird: {message}"
-        if action in {"hide", "off"}:
-            ok, message = chirp_pet.hide()
-            return "bird hidden" if ok else f"bird: {message}"
-        ok, message = chirp_pet.set_size(action)
-        return f"bird size: {message}" if ok else f"bird: {message}"
+        return _slash_pet(argv)
     if command == "volume":
-        if len(argv) < 2:
-            return f"chirp volume is {engine._volume():.2f}"
-        try:
-            value = max(0.0, min(1.0, float(argv[1])))
-        except ValueError:
-            return f"chirp: not a number: {argv[1]!r}"
-        settings = _load_settings()
-        _put_effective(settings, "volume", value)
-        _save_settings(settings)
-        _bump(engine)
-        engine.play("prompt", force=True, event="slash_volume")
-        return f"chirp volume set to {value:.2f}"
+        return _slash_volume(engine, argv)
     if command == "test":
-        engine.play("prompt", force=True, event="slash_test")
-        return "played prompt"
+        return _slash_test(engine)
     if command == "profile":
-        if len(argv) < 2:
-            return "usage: /chirp profile <name>   (hermes chirp profile list shows them)"
-        name = argv[1]
-        settings = _load_settings()
-        if name != "default" and name not in (settings.get("profiles") or {}):
-            return f"chirp: no such profile: {name}"
-        settings["active_profile"] = name
-        _save_settings(settings)
-        _bump(engine)
-        return f"chirp profile: {name}"
+        return _slash_profile(engine, argv)
     if command == "preset":
-        if len(argv) < 2:
-            return "usage: /chirp preset <name>   (hermes chirp preset list shows them)"
-        name = argv[1]
-        if name not in cs.PROFILE_PRESETS:
-            return f"chirp: no such preset: {name}"
-        settings = _load_settings()
-        settings.setdefault("profiles", {})[name] = cs.build_profile(name)
-        settings["active_profile"] = name
-        _save_settings(settings)
-        _bump(engine)
-        return f"chirp preset installed and playing: {name}"
+        return _slash_preset(engine, argv)
     if command == "pack":
-        if len(argv) < 2:
-            return "usage: /chirp pack <name|rotate on|off>   (hermes chirp pack list shows them)"
-        name = argv[1]
-        if name == "rotate":
-            action = argv[2].lower() if len(argv) > 2 else "show"
-            settings = _load_settings()
-            rotation = settings.get("pack_rotation")
-            if not isinstance(rotation, dict):
-                rotation = {"enabled": False, "packs": []}
-            if action == "next":
-                pick = engine.rotation_advance()
-                _bump(engine)
-                return (f"chirp rotated to {pick}" if pick
-                        else "chirp rotation is off or no chosen set is installed")
-            if action in ("on", "off"):
-                rotation["enabled"] = action == "on"
-                settings["pack_rotation"] = rotation
-                _save_settings(settings)
-                _bump(engine)
-                return f"chirp rotation: {action}"
-            upcoming = engine.rotation_next_pack(raw=settings)
-            return (f"chirp rotation: {'on' if rotation.get('enabled') else 'off'} — "
-                    f"next: {upcoming or '(no sets chosen)'}")
-        if name not in list_packs():
-            return f"chirp: no such pack: {name}"
-        settings = _load_settings()
-        _put_effective(settings, "pack", name)
-        _save_settings(settings)
-        _bump(engine)
-        return f"chirp pack: {name}"
+        return _slash_pack(engine, argv)
     if command == "morph":
-        if len(argv) < 2:
-            return "usage: /chirp morph <clean|chipmunk|demon|ghost|lofi|radio|robot>"
-        name = argv[1].lower()
-        preset = cs.MORPH_PRESETS.get(name)
-        if not preset:
-            return "chirp morph presets: " + ", ".join(cs.MORPH_PRESETS)
-        settings = _load_settings()
-        _put_effective(settings, "morph", dict(preset))
-        _save_settings(settings)
-        _bump(engine)
-        return f"chirp morph: {name}"
+        return _slash_morph(engine, argv)
     if command in {"mute", "unmute"}:
-        topic = argv[1].lower() if len(argv) > 1 else "all"
-        flags = {"tools": "tool_sounds", "turn": "turn_sounds", "session": "session_sounds",
-                 "ui": "ui_sounds", "model": "model_sounds", "think": "think_sounds"}
-        on = command == "unmute"
-        settings = _load_settings()
-        if topic == "all":
-            _put_effective(settings, "enabled", on)
-        elif topic in flags:
-            _put_effective(settings, flags[topic], on)
-        else:
-            return "usage: /chirp mute|unmute [tools|turn|session|ui|model|think|all]"
-        _save_settings(settings)
-        _bump(engine)
-        return f"chirp {'unmuted' if on else 'muted'}: {topic}"
-    return ("usage: /chirp [status|on|off|volume 0.5|test|profile <name>|preset <name>|"
-            "pack <name>|morph <preset>|mute tools]")
+        return _slash_mute(engine, argv, command)
+    return _SLASH_USAGE
 
 
 def _doctor(engine: Chirp, contrast: bool = False) -> None:

@@ -84,6 +84,16 @@ class PerProfileAlertTests(unittest.TestCase):
         self.assertIn("alerts", profile)
         self.assertIn("context_pct", profile["alerts"])
 
+    def test_snapshot_is_an_isolated_copy(self) -> None:
+        """Every profile constructor goes through snapshot(); it must not alias live settings."""
+        settings = {"alerts": {"context_pct": 55}, "surfaces": ["cli"]}
+        snap = chirp_settings.snapshot(settings)
+        snap["alerts"]["context_pct"] = 10
+        snap["surfaces"].append("desktop")
+        self.assertEqual(settings["alerts"]["context_pct"], 55)
+        self.assertEqual(settings["surfaces"], ["cli"])
+        self.assertEqual(set(snap), set(chirp_settings.PROFILE_KEYS))
+
 
 class BindingKeyTests(unittest.TestCase):
     def test_key_is_content_based_not_index_based(self) -> None:

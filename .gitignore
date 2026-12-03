@@ -1,9 +1,13 @@
 __pycache__/
 *.pyc
 sounds/_raw/
-boot.log
+*.log
 TRACE
 chirp-trace.log
+events.jsonl
+alerts.jsonl
+rotation.json
+settings.json
 packs/*.zip
 packs/_work/
 .pytest_cache/

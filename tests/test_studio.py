@@ -14,6 +14,7 @@ import base64
 import hashlib
 import json
 import os
+import shutil
 import sys
 import tempfile
 import threading
@@ -388,6 +389,81 @@ class StudioTests(unittest.TestCase):
         self.assertFalse((self.home / "chirp-packs" / "tiny").exists())
         status, _body = self._post("/api/pack/delete", {"name": "tiny"})
         self.assertEqual(status, 404)
+
+    def test_state_reuses_the_cached_pack_listing(self) -> None:
+        """A second poll over an unchanged tree must not list the packs or glob them again."""
+        calls: list[str] = []
+        real_list = self.ctx.list_packs
+
+        def counting_list() -> list[str]:
+            calls.append("list_packs")
+            return real_list()
+
+        real_glob = Path.glob
+
+        def counting_glob(path: Path, pattern: str, **kwargs):
+            calls.append(f"glob:{pattern}")
+            return real_glob(path, pattern, **kwargs)
+
+        self.ctx.list_packs = counting_list
+        with mock.patch.object(chirp_studio, "PACK_CACHE_TTL", 60.0):
+            first = chirp_studio.build_state(self.ctx)
+            calls.clear()
+            with mock.patch.object(Path, "glob", counting_glob):
+                second = chirp_studio.build_state(self.ctx)
+        self.assertEqual(calls, [], "a cache hit must not call list_packs or glob *.wav")
+        self.assertEqual(second["packs"], ["default"])
+        self.assertEqual(second["pack_list"], first["pack_list"])
+        self.assertIsNotNone(self.ctx.pack_cache)
+
+    def test_external_pack_changes_appear_within_the_ttl(self) -> None:
+        """A folder dropped in (or removed) outside the Studio shows up once the TTL lapses."""
+        with mock.patch.object(chirp_studio, "PACK_CACHE_TTL", 0.0):
+            self.assertEqual(chirp_studio.build_state(self.ctx)["packs"], ["default"])
+            extra = self.home / "chirp-packs" / "extra"
+            extra.mkdir(parents=True)
+            _write_wav(extra / "boot.wav")
+            (extra / "pack.json").write_text(json.dumps({"title": "Extra Set"}), encoding="utf-8")
+            added = chirp_studio.build_state(self.ctx)
+            self.assertIn("extra", added["packs"])
+            row = next(item for item in added["pack_list"] if item["name"] == "extra")
+            self.assertEqual(row["title"], "Extra Set")
+            self.assertEqual(row["cues"], 1)
+            self.assertFalse(row["active"])
+
+            shutil.rmtree(extra)
+            self.assertNotIn("extra", chirp_studio.build_state(self.ctx)["packs"])
+
+    def test_pack_install_and_delete_invalidate_the_listing(self) -> None:
+        """Our own install/delete must drop the cache outright, not wait for the TTL."""
+        with mock.patch.object(chirp_studio, "PACK_CACHE_TTL", 300.0):
+            self.assertEqual(chirp_studio.build_state(self.ctx)["packs"], ["default"])
+            status, body = self._post("/api/pack/install", {
+                "id": "tiny", "url": self._pack_library().as_uri()})
+            self.assertEqual(status, 200)
+            self.assertEqual(self._wait_job(body["job"]["id"])["state"], "done")
+            self.assertIn("tiny", chirp_studio.build_state(self.ctx)["packs"])
+
+            status, state = self._post("/api/pack/delete", {"name": "tiny"})
+            self.assertEqual(status, 200)
+            self.assertNotIn("tiny", state["packs"])
+            self.assertNotIn("tiny", chirp_studio.build_state(self.ctx)["packs"])
+
+    def test_pack_switch_never_serves_a_stale_active_flag(self) -> None:
+        """The rows are cached, but `active` follows the setting on every call."""
+        extra = self.home / "chirp-packs" / "extra"
+        extra.mkdir(parents=True)
+        _write_wav(extra / "boot.wav")
+        with mock.patch.object(chirp_studio, "PACK_CACHE_TTL", 60.0):
+            first = chirp_studio.build_state(self.ctx)
+            self.assertIn("extra", first["packs"])
+            _status, state = self._post("/api/settings", {"pack": "extra"})
+            self.assertEqual(state["pack"], "extra")
+            flags = {row["name"]: row["active"] for row in state["pack_list"]}
+            self.assertEqual(flags, {"default": False, "extra": True})
+            _status, state = self._post("/api/settings", {"pack": "default"})
+            flags = {row["name"]: row["active"] for row in state["pack_list"]}
+            self.assertEqual(flags, {"default": True, "extra": False})
 
     def test_page_is_served_with_the_hydration_hooks(self) -> None:
         with urllib.request.urlopen(self.base + "/", timeout=10) as response:

@@ -21,6 +21,7 @@ Hooks used (all observer-only):
 from __future__ import annotations
 
 import array
+import atexit
 import json
 import logging
 import os
@@ -43,12 +44,17 @@ try:  # loaded as the `chirp` package by Hermes
 except ImportError:  # loaded as a top-level module by the control panel
     import chirp_dsp
 
+try:  # one clock implementation shared with app/chirp_settings.py
+    from . import chirp_time
+except ImportError:
+    import chirp_time
+
 logger = logging.getLogger("chirp")
 
 PLUGIN_DIR = Path(__file__).resolve().parent
 SOUNDS_DIR = PLUGIN_DIR / "sounds"
 
-#: Bounds on engine memory: cached WAV buffers and remembered session ids.
+#: Bounds on engine memory: cached cue frames (pre-volume) and remembered session ids.
 MAX_BUFFER_CACHE = 32
 MAX_SESSION_MEMORY = 512
 
@@ -161,6 +167,82 @@ def _trim_log(path: Path, max_bytes: int = 512_000, keep_lines: int = 400) -> No
             path.write_text("\n".join(lines) + "\n", encoding="utf-8")
     except OSError:
         pass
+
+
+class _LogBatch:
+    """Append JSONL entries with one open/write per second instead of one per hook.
+
+    The event monitor fires on every hook, so a synchronous append + trim costs
+    0.25-0.35 ms on the hook thread each time.  Entries are held in memory and
+    flushed by a lazily started daemon thread (every *interval* seconds, or as
+    soon as *max_lines* are waiting), and synchronously at interpreter exit.
+    The live monitor polls at 2.5 s, so a sub-second lag is invisible there.
+    """
+
+    def __init__(self, interval: float = 1.0, max_lines: int = 8) -> None:
+        self.interval = interval
+        self.max_lines = max_lines
+        self._lock = threading.Lock()
+        self._pending: dict[str, list[str]] = {}
+        self._thread: threading.Thread | None = None
+
+    def append(self, path: Path | str, entry: dict) -> None:
+        line = json.dumps(entry) + "\n"
+        key = str(path)
+        with self._lock:
+            lines = self._pending.setdefault(key, [])
+            lines.append(line)
+            if len(lines) >= self.max_lines:
+                self._flush_locked(key)
+                return
+            if self._thread is None:
+                self._thread = threading.Thread(target=self._run, name="chirp-log-flush",
+                                                daemon=True)
+                self._thread.start()
+
+    def flush(self) -> None:
+        with self._lock:
+            for key in list(self._pending):
+                self._flush_locked(key)
+
+    def pending(self) -> int:
+        with self._lock:
+            return sum(len(lines) for lines in self._pending.values())
+
+    def _flush_locked(self, key: str) -> None:
+        lines = self._pending.get(key) or []
+        if not lines:
+            self._pending.pop(key, None)
+            return
+        try:
+            path = Path(key)
+            _trim_log(path)
+            with open(path, "a", encoding="utf-8") as handle:
+                handle.write("".join(lines))
+        except OSError:
+            return  # keep the lines; the next flush retries
+        self._pending.pop(key, None)
+
+    def _run(self) -> None:
+        while True:
+            time.sleep(self.interval)
+            self.flush()
+            with self._lock:
+                if not any(self._pending.values()):
+                    self._pending.clear()
+                    self._thread = None  # idle: exit; the next append restarts us
+                    return
+
+
+#: One process-wide batcher for the event monitor (and any future JSONL writer).
+_EVENT_LOG = _LogBatch()
+atexit.register(_EVENT_LOG.flush)
+
+
+def flush_logs() -> None:
+    """Flush buffered JSONL entries now (tests, diagnostics, orderly shutdown)."""
+    _EVENT_LOG.flush()
+
 
 
 def _coerce_bool(value, default: bool) -> bool:
@@ -310,7 +392,7 @@ class Chirp:
         self._lock = threading.Lock()
         self._last_any = 0.0
         self._last_sound: dict[str, float] = {}
-        self._cache: OrderedDict[tuple, bytes | None] = OrderedDict()
+        self._cache: OrderedDict[tuple, tuple[bytes, int]] = OrderedDict()
         self._models: dict[str, str] = {}
         self._sessions: dict[str, str] = {}
         self._boot_played = False
@@ -377,49 +459,17 @@ class Chirp:
             name = auto
         if name != "default" and isinstance(profiles.get(name), dict):
             merged.update(profiles[name])
-        if merged != self._effective_cache:
-            self._cache.clear()
+        # No cache flush here: the frame cache is keyed by resolved path, trim,
+        # morph and file stamp, so a settings edit can never serve stale audio.
         self._effective_cache = merged
         return merged
 
-    @staticmethod
-    def _minutes(text: str) -> int | None:
-        try:
-            hour, minute = str(text).split(":")
-            return int(hour) * 60 + int(minute)
-        except Exception:
-            return None
-
     def _auto_profile(self, raw: dict) -> str | None:
-        rules = raw.get("auto_profiles") or []
-        if not rules:
-            return None
-        local = time.localtime()
-        minutes = local.tm_hour * 60 + local.tm_min
-        for rule in rules:
-            start = self._minutes(rule.get("from", ""))
-            end = self._minutes(rule.get("to", ""))
-            profile = str(rule.get("profile") or "")
-            if start is None or end is None or not profile:
-                continue
-            if start <= end:
-                if start <= minutes < end:
-                    return profile
-            elif minutes >= start or minutes < end:
-                return profile
-        return None
+        """Resolve the clock rule. One implementation: chirp_time.auto_profile_for."""
+        return chirp_time.auto_profile_for(raw)
 
     def _quiet_now(self, raw: dict | None = None) -> bool:
-        quiet = (raw or self._effective()).get("quiet_hours") or {}
-        start = self._minutes(quiet.get("from", ""))
-        end = self._minutes(quiet.get("to", ""))
-        if start is None or end is None:
-            return False
-        local = time.localtime()
-        minutes = local.tm_hour * 60 + local.tm_min
-        if start <= end:
-            return start <= minutes < end
-        return minutes >= start or minutes < end
+        return chirp_time.in_quiet_hours(raw or self._effective())
 
     def _morph_for(self, sound: str) -> tuple:
         eff = self._effective()
@@ -563,7 +613,16 @@ class Chirp:
 
     def _buffer(self, sound: str, volume: float, trim_ms: int = 0,
                 morph: tuple | None = None, extra_pitch: float = 0.0) -> bytes | None:
+        """Return a ready-to-play WAV for *sound* at *volume*.
+
+        Cached: the decoded (and morphed) PCM frames, keyed WITHOUT volume, so a
+        volume sweep re-uses one entry per cue instead of one WAV per volume
+        step.  The volume multiply runs per play (numpy fast path) and the RIFF
+        image is rebuilt around the scaled frames; winsound needs the full WAV.
+        """
         volume = round(max(0.0, min(1.0, volume)), 2)
+        if volume <= 0:
+            return None
         morph = morph or (0.0, 1.0, False, 16, 0.0, 0.0, 0.0)
         path = self._stem_path(sound)
         try:
@@ -571,33 +630,38 @@ class Chirp:
             stamp = (stat.st_mtime_ns, stat.st_size)
         except OSError:
             stamp = (0, 0)
-        key = (str(path), int(volume * 100), int(trim_ms), morph, round(extra_pitch, 2), stamp)
+        key = (str(path), int(trim_ms), morph, round(extra_pitch, 2), stamp)
         with self._lock:
-            if key in self._cache:
+            hit = self._cache.get(key)
+            if hit is not None:
                 self._cache.move_to_end(key)
-                return self._cache[key]
-        buf: bytes | None = None
-        if path.is_file() and volume > 0:
-            try:
-                frames, rate = _read_trimmed(path, trim_ms)
-                pitch, tape, reverse, crush, echo, wobble, _humanise = morph
-                pitch += extra_pitch
-                if (abs(pitch) > 0.01 or abs(tape - 1.0) > 0.001 or reverse
-                        or crush < 16 or echo > 0.001 or wobble > 0.001):
-                    frames = chirp_dsp.morph(frames, rate, pitch=pitch, tape=tape,
-                                             reverse=reverse, crush=crush,
-                                             echo=echo, wobble=wobble)
-                scaled = _scale_frames(frames, volume)
-                buf = _wrap_wav(scaled, rate) if scaled else None
-            except Exception as exc:
-                logger.debug("chirp: could not load %s: %s", path, exc)
-        with self._lock:
-            if len(self._cache) >= MAX_BUFFER_CACHE:
-                # Least-recently-used first: hits are refreshed with move_to_end, so a
-                # volume sweep reuses the hot cue instead of evicting it in FIFO order.
-                self._cache.popitem(last=False)
-            self._cache[key] = buf
-        return buf
+        if hit is None:
+            frames, rate = b"", 0
+            if path.is_file():
+                try:
+                    frames, rate = _read_trimmed(path, trim_ms)
+                    pitch, tape, reverse, crush, echo, wobble, _humanise = morph
+                    pitch += extra_pitch
+                    if (abs(pitch) > 0.01 or abs(tape - 1.0) > 0.001 or reverse
+                            or crush < 16 or echo > 0.001 or wobble > 0.001):
+                        frames = chirp_dsp.morph(frames, rate, pitch=pitch, tape=tape,
+                                                 reverse=reverse, crush=crush,
+                                                 echo=echo, wobble=wobble)
+                except Exception as exc:
+                    logger.debug("chirp: could not load %s: %s", path, exc)
+                    frames, rate = b"", 0
+            hit = (frames, rate)
+            with self._lock:
+                if len(self._cache) >= MAX_BUFFER_CACHE:
+                    # Least-recently-used first: hits are refreshed with move_to_end, so a
+                    # volume sweep reuses the hot cue instead of evicting it in FIFO order.
+                    self._cache.popitem(last=False)
+                self._cache[key] = hit
+        frames, rate = hit
+        if not frames or not rate:
+            return None
+        scaled = _scale_frames(frames, volume)
+        return _wrap_wav(scaled, rate) if scaled else None
 
     def _trace(self, event: str, sound: str, platform: str | None, detail: str = "") -> None:
         if not self._trace_on() or not self._trace_path:
@@ -747,16 +811,17 @@ class Chirp:
                 if kwargs.get(field) not in (None, "")}
 
     def _record_event(self, hook_name: str, kwargs: dict) -> None:
-        """Append one firing to events.jsonl so the panel can show what Hermes really emits."""
+        """Queue one firing for events.jsonl so the panel can show what Hermes emits.
+
+        Batched: the hook thread only serialises and appends to memory; a tiny
+        daemon flusher writes them out within a second (see _LogBatch).
+        """
         if not _coerce_bool(self._effective().get("monitor", True), True):
             return
         entry = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "hook": hook_name,
                  "fields": self._event_summary(kwargs)}
-        path = PLUGIN_DIR / "events.jsonl"
         try:
-            _trim_log(path)
-            with open(path, "a", encoding="utf-8") as handle:
-                handle.write(json.dumps(entry) + "\n")
+            _EVENT_LOG.append(PLUGIN_DIR / "events.jsonl", entry)
         except Exception:
             pass
 
