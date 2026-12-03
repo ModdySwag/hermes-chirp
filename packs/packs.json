@@ -1,0 +1,502 @@
+{
+  "schema": 1,
+  "base_url": "https://moddys.net/chirp/packs/",
+  "packs": [
+    {
+      "id": "8bit-rpg",
+      "title": "8-Bit RPG",
+      "description": "Chiptune blips, coins and level-up jingles for retro game vibes.",
+      "tags": [
+        "8bit",
+        "chiptune",
+        "retro",
+        "rpg",
+        "game"
+      ],
+      "zip": "8bit-rpg.zip",
+      "bytes": 1061662,
+      "sha256": "24a1888837dcccd996a5613b8c218552f3730c91163e965c04a96863566766a1"
+    },
+    {
+      "id": "ambient-drone",
+      "title": "Ambient Drone",
+      "description": "Soft pads, low hums and airy swells for calm, meditative agent feedback.",
+      "tags": [
+        "ambient",
+        "drone",
+        "calm",
+        "pads",
+        "soft",
+        "ui"
+      ],
+      "zip": "ambient-drone.zip",
+      "bytes": 1541977,
+      "sha256": "ec46d8582c1c72929c55b8e8a37b7f592d6ee13f8eafa88f7ed8158cf862f45f"
+    },
+    {
+      "id": "arctic",
+      "title": "Arctic",
+      "description": "Ice cracks, glassy chimes and cold wind for a crystalline cue set.",
+      "tags": [
+        "arctic",
+        "ice",
+        "crystalline",
+        "cold",
+        "chimes"
+      ],
+      "zip": "arctic.zip",
+      "bytes": 1357964,
+      "sha256": "f885b5297b75e197ccd49d62bed3179dce616ce92e43891b3a7565582fbf56a5"
+    },
+    {
+      "id": "asmr-soft",
+      "title": "ASMR Soft",
+      "description": "Whisper-close felt piano, paper and cloth textures for a quiet, intimate interface.",
+      "tags": [
+        "asmr",
+        "soft",
+        "whisper",
+        "felt",
+        "intimate",
+        "quiet"
+      ],
+      "zip": "asmr-soft.zip",
+      "bytes": 901635,
+      "sha256": "6261db9e6b0876d17b53f487f742a7613d3209ad8a3442c1b11fe76b71f7773f"
+    },
+    {
+      "id": "chiptune",
+      "title": "Chiptune",
+      "description": "Crisp square-wave cues with a dry 8-bit bite for pixel adventures.",
+      "tags": [
+        "chiptune",
+        "8-bit",
+        "square-wave",
+        "game",
+        "retro"
+      ],
+      "zip": "chiptune.zip",
+      "bytes": 1034044,
+      "sha256": "6954edd5cdc8ec7dccccddea870320a75b7fcfdf3b602116f3bcdc2dd250a2b8"
+    },
+    {
+      "id": "clockwork",
+      "title": "Clockwork",
+      "description": "Brass ticks, winding springs and music-box gears for every agent cue.",
+      "tags": [
+        "clockwork",
+        "mechanical",
+        "steampunk",
+        "ticks",
+        "music-box"
+      ],
+      "zip": "clockwork.zip",
+      "bytes": 1200477,
+      "sha256": "7564db5f6393e8caa50ddb989fb82d29711cc096ce2af18f58f5b9812586c642"
+    },
+    {
+      "id": "country-folk",
+      "title": "Country Folk",
+      "description": "Banjo, acoustic guitar and upright bass recorded dry and close for a front-porch interface.",
+      "tags": [
+        "country",
+        "folk",
+        "banjo",
+        "acoustic",
+        "twang",
+        "acoustic"
+      ],
+      "zip": "country-folk.zip",
+      "bytes": 814980,
+      "sha256": "7209ebbd071ce824f2ac38cc0d269360995a6bdeaecad037771912d21808944f"
+    },
+    {
+      "id": "cyberpunk",
+      "title": "Cyberpunk",
+      "description": "Glitches, neon synths and digital blips for a dark future.",
+      "tags": [
+        "cyberpunk",
+        "synth",
+        "glitch",
+        "neon",
+        "digital",
+        "ui"
+      ],
+      "zip": "cyberpunk.zip",
+      "bytes": 1115261,
+      "sha256": "b2ba29d1b072af2903d4a6a316dd22be94f7ac21467e99179553524b7ba4427b"
+    },
+    {
+      "id": "desert",
+      "title": "Desert",
+      "description": "Dry wood, sand, rattles and wind for a sparse sunbaked toolkit.",
+      "tags": [
+        "desert",
+        "dry",
+        "sand",
+        "wind",
+        "earthy"
+      ],
+      "zip": "desert.zip",
+      "bytes": 1148302,
+      "sha256": "44b53503d545c1e08f59d5628db11a179b5f35c8b93ad9ae03aa3f02ce26ddb9"
+    },
+    {
+      "id": "glitchcore",
+      "title": "Glitchcore",
+      "description": "Bitcrushed, stuttering digital blips and data noise for a hyper, broken-machine interface.",
+      "tags": [
+        "glitch",
+        "bitcrush",
+        "stutter",
+        "digital",
+        "hyper",
+        "noise"
+      ],
+      "zip": "glitchcore.zip",
+      "bytes": 550717,
+      "sha256": "30ca1f0d9e1217449080d01c4d124339ee5c6100b957207c544d38de8dab0f67"
+    },
+    {
+      "id": "haunted-house",
+      "title": "Haunted House",
+      "description": "Creaking doors, ghostly moans and distant thunder for a spooky session.",
+      "tags": [
+        "haunted",
+        "halloween",
+        "creaks",
+        "ghost",
+        "spooky"
+      ],
+      "zip": "haunted-house.zip",
+      "bytes": 1486637,
+      "sha256": "afb617a95190d5433392844ae13ec0d9149275f8b97f6e74a1ebbe44670d0af7"
+    },
+    {
+      "id": "heavy-metal",
+      "title": "Heavy Metal",
+      "description": "Distorted palm-muted guitar, hard drums and cymbal crashes for a loud, aggressive interface.",
+      "tags": [
+        "metal",
+        "distorted",
+        "guitar",
+        "drums",
+        "aggressive",
+        "loud"
+      ],
+      "zip": "heavy-metal.zip",
+      "bytes": 1109872,
+      "sha256": "28c662b67c7b5c0d926a076444522140c038c59dd93ea280cf13d5ef9e9500bb"
+    },
+    {
+      "id": "horror",
+      "title": "Horror",
+      "description": "Low drones, creaking doors and uneasy chimes for things that should stay buried.",
+      "tags": [
+        "horror",
+        "dark",
+        "drone",
+        "eerie",
+        "suspense"
+      ],
+      "zip": "horror.zip",
+      "bytes": 1809917,
+      "sha256": "f4401ab71a699e88b22722730f5f88feb5878a58bf51697670dfe97f55024803"
+    },
+    {
+      "id": "hospital-clean",
+      "title": "Hospital Clean",
+      "description": "Pristine sine beeps and glassy tones with no grit for a sterile, clinical interface.",
+      "tags": [
+        "clean",
+        "hospital",
+        "beep",
+        "clinical",
+        "minimal",
+        "sterile"
+      ],
+      "zip": "hospital-clean.zip",
+      "bytes": 670481,
+      "sha256": "4144cc267b69b76f9fe80877090a66d36d93c3fe235e49df39c0407128c72fa6"
+    },
+    {
+      "id": "industrial",
+      "title": "Industrial",
+      "description": "Heavy metal impacts, machine hums and factory clatter for a hard-edged toolset.",
+      "tags": [
+        "industrial",
+        "metal",
+        "machine",
+        "harsh",
+        "factory",
+        "ui"
+      ],
+      "zip": "industrial.zip",
+      "bytes": 1458635,
+      "sha256": "27fd90efb79c2d7254800d344aae50b3fb31218fe435452f15e706fa785ed557"
+    },
+    {
+      "id": "jazz-club",
+      "title": "Jazz Club",
+      "description": "Vibraphone, upright bass and brushes for a late set in a small club.",
+      "tags": [
+        "jazz",
+        "vibraphone",
+        "upright-bass",
+        "brushes",
+        "lounge"
+      ],
+      "zip": "jazz-club.zip",
+      "bytes": 1247158,
+      "sha256": "0fcd41391c2863e61fb6e3d87f4a314af381809eba2bf35beecb84b12901a205"
+    },
+    {
+      "id": "kawaii",
+      "title": "Kawaii",
+      "description": "Bright, tiny music-box and glockenspiel chirps for a cute, sparkly interface.",
+      "tags": [
+        "kawaii",
+        "cute",
+        "bright",
+        "music-box",
+        "chime",
+        "ui"
+      ],
+      "zip": "kawaii.zip",
+      "bytes": 574877,
+      "sha256": "25f3efc4102feb4e42a73b85564363eca1744998ae78fa70c835816cd23a00fd"
+    },
+    {
+      "id": "lofi-study",
+      "title": "Lofi Study",
+      "description": "Warm felt-piano cues with tape-soft edges for late-night study sessions.",
+      "tags": [
+        "lofi",
+        "study",
+        "chill",
+        "felt-piano",
+        "warm"
+      ],
+      "zip": "lofi-study.zip",
+      "bytes": 1106889,
+      "sha256": "a73c415e7bdbf7bac500ffde5ab2cced52c373fa2a1bce19d470a7dbe1c21e2a"
+    },
+    {
+      "id": "medieval-fantasy",
+      "title": "Medieval Fantasy",
+      "description": "Lute, harp, parchment and steel for a questing, old-world feel.",
+      "tags": [
+        "medieval",
+        "fantasy",
+        "harp",
+        "lute",
+        "sword",
+        "ui"
+      ],
+      "zip": "medieval-fantasy.zip",
+      "bytes": 1379006,
+      "sha256": "19ec38d1b37bcb8b742c739ca284b89153e4b96300612ebcfb03a692332dc81c"
+    },
+    {
+      "id": "nature-forest",
+      "title": "Nature Forest",
+      "description": "Wood, birdsong, leaves and crickets for organic, woodland feedback.",
+      "tags": [
+        "nature",
+        "forest",
+        "wood",
+        "birds",
+        "organic",
+        "ui"
+      ],
+      "zip": "nature-forest.zip",
+      "bytes": 1545804,
+      "sha256": "31aa7e40a45816f0f05c5bb6276c1fdf09a9d7ffa449b0c37a43f562b394fd21"
+    },
+    {
+      "id": "ocean",
+      "title": "Ocean",
+      "description": "Water drops, bubbles and breaking waves for fluid, coastal feedback.",
+      "tags": [
+        "ocean",
+        "water",
+        "waves",
+        "bubbles",
+        "calm",
+        "ui"
+      ],
+      "zip": "ocean.zip",
+      "bytes": 1379778,
+      "sha256": "779154100c789e6b2c69642564be0362a6dbe16636edd0627ed854649360490a"
+    },
+    {
+      "id": "orchestral-cinema",
+      "title": "Orchestral Cinema",
+      "description": "Harp, pizzicato and timpani cues with concert-hall air for cinematic moments.",
+      "tags": [
+        "orchestral",
+        "cinematic",
+        "harp",
+        "timpani",
+        "score"
+      ],
+      "zip": "orchestral-cinema.zip",
+      "bytes": 1480675,
+      "sha256": "00a8b4451163c69004708cc617d0bf2eb44f34adb96ed5e0a66ff934fb3fe053"
+    },
+    {
+      "id": "reggae",
+      "title": "Reggae",
+      "description": "Warm offbeat skanks, steel drum and dub echo for a laid-back, island-groove interface.",
+      "tags": [
+        "reggae",
+        "dub",
+        "steel-drum",
+        "skank",
+        "echo",
+        "warm"
+      ],
+      "zip": "reggae.zip",
+      "bytes": 1001789,
+      "sha256": "599d2a85e765674edd73a2222322239c333ef81ce2975fe5d91cda3ed91f2161"
+    },
+    {
+      "id": "retro-arcade",
+      "title": "Retro Arcade",
+      "description": "Bright coin-op fanfares and chip blips for the arcade cabinet.",
+      "tags": [
+        "arcade",
+        "coin-op",
+        "8-bit",
+        "game",
+        "fanfare"
+      ],
+      "zip": "retro-arcade.zip",
+      "bytes": 1146479,
+      "sha256": "55328da0fb6a806c77caaf8d43597308d2aacb724d9c4419862fbeac6968685f"
+    },
+    {
+      "id": "sci-fi",
+      "title": "Sci-Fi",
+      "description": "Glassy digital tones, teleports and glitches for a starship console.",
+      "tags": [
+        "sci-fi",
+        "space",
+        "digital",
+        "glitch",
+        "futuristic"
+      ],
+      "zip": "sci-fi.zip",
+      "bytes": 1109878,
+      "sha256": "570c2de4fa5aed0f591155f707cc38848c493c43758b4caa99558818eef65ee5"
+    },
+    {
+      "id": "space-station",
+      "title": "Space Station",
+      "description": "Engine hums, computer beeps and airlock hisses for a sci-fi console.",
+      "tags": [
+        "space",
+        "sci-fi",
+        "computer",
+        "hum",
+        "beeps",
+        "ui"
+      ],
+      "zip": "space-station.zip",
+      "bytes": 1382289,
+      "sha256": "48ea77535b12f31865fe3fae593faafa3210a883b0b124de09a1cb65121b4d84"
+    },
+    {
+      "id": "steampunk",
+      "title": "Steampunk",
+      "description": "Brass bells, clockwork ticks and steam for a Victorian machine.",
+      "tags": [
+        "steampunk",
+        "steam",
+        "clockwork",
+        "brass",
+        "victorian",
+        "ui"
+      ],
+      "zip": "steampunk.zip",
+      "bytes": 1520837,
+      "sha256": "8d2fd468c33134ad557dcac31b9b8edffe327271d349b0f3a85947e7b364b79a"
+    },
+    {
+      "id": "synthwave",
+      "title": "Synthwave",
+      "description": "Neon analog synth cues with wide plate reverb for a midnight drive.",
+      "tags": [
+        "synthwave",
+        "80s",
+        "analog",
+        "synth",
+        "retro"
+      ],
+      "zip": "synthwave.zip",
+      "bytes": 1311325,
+      "sha256": "ec3f68bb2c6773e920bb440cfcb56cf9c2b823f84f7aff5855462814c8fa0f4b"
+    },
+    {
+      "id": "tribal-percussion",
+      "title": "Tribal Percussion",
+      "description": "Hand drums, shakers and wooden clicks with an earthy ceremonial pulse.",
+      "tags": [
+        "tribal",
+        "percussion",
+        "drums",
+        "hand-drum",
+        "earthy"
+      ],
+      "zip": "tribal-percussion.zip",
+      "bytes": 1319073,
+      "sha256": "e3d54103a4604a209cd42515926c81c0bd6747a91a846b9abdfa4667127225ec"
+    },
+    {
+      "id": "underwater",
+      "title": "Underwater",
+      "description": "Muffled bubbles, sonar pings and deep swells from beneath the surface.",
+      "tags": [
+        "underwater",
+        "bubbles",
+        "sonar",
+        "ambient",
+        "muffled"
+      ],
+      "zip": "underwater.zip",
+      "bytes": 1412707,
+      "sha256": "97b0673c638dd15d70499fd56584cb13495883b0b65114b09975a32be97ceeb9"
+    },
+    {
+      "id": "vaporwave",
+      "title": "Vaporwave",
+      "description": "Slowed, tape-warmed electric piano chords and lush reverb for a nostalgic, dreamy interface.",
+      "tags": [
+        "vaporwave",
+        "retro",
+        "tape",
+        "electric-piano",
+        "dreamy",
+        "80s"
+      ],
+      "zip": "vaporwave.zip",
+      "bytes": 1190630,
+      "sha256": "91ca70e59f6831f5c74809274658eb5eac01366f6cf75a98b04337cc35086456"
+    },
+    {
+      "id": "vinyl-hifi",
+      "title": "Vinyl Hi-Fi",
+      "description": "Warm piano, brushed drums and crackling vinyl for a lo-fi analog feel.",
+      "tags": [
+        "vinyl",
+        "lofi",
+        "analog",
+        "warm",
+        "jazz"
+      ],
+      "zip": "vinyl-hifi.zip",
+      "bytes": 1371816,
+      "sha256": "8890552e46ddcaf032bbd62a3e55bb1b200ba173b32770100b2eec3cb94ff5ff"
+    }
+  ]
+}
