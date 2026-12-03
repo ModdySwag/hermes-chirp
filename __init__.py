@@ -104,6 +104,16 @@ def _launch_ui() -> None:
     print(f"opened {target.name}")
 
 
+def _studio_cmd(engine, args) -> None:
+    """Serve the Studio UI locally and open it; blocks until Ctrl+C."""
+    import chirp_studio
+
+    ctx = chirp_studio.StudioContext(
+        engine, _settings_path(), PLUGIN_DIR / "app" / "studio.html", _version())
+    chirp_studio.serve(ctx, port=getattr(args, "port", 0),
+                       open_browser=not getattr(args, "no_open", False))
+
+
 def _setup(sub) -> None:
     subs = sub.add_subparsers(dest="command", metavar="command")
 
@@ -117,6 +127,9 @@ def _setup(sub) -> None:
     volume = subs.add_parser("volume", help="Show or set master volume (0-1).")
     volume.add_argument("value", nargs="?")
     subs.add_parser("ui", help="Open the control panel or tray.")
+    studio = subs.add_parser("studio", help="Open the local web Studio (Phase 1).")
+    studio.add_argument("--port", type=int, default=0)
+    studio.add_argument("--no-open", action="store_true")
     subs.add_parser("stats", help="Play counts from the event log.")
     trace = subs.add_parser("trace", help="Turn hook tracing on or off.")
     trace.add_argument("state", choices=("on", "off"))
@@ -228,6 +241,8 @@ def _handle(args) -> None:
         _volume_cmd(engine, getattr(args, "value", None))
     elif command == "ui":
         _launch_ui()
+    elif command == "studio":
+        _studio_cmd(engine, args)
     elif command == "pack":
         _pack_cmd(engine, args)
     elif command == "profile":
