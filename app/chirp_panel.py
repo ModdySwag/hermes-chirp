@@ -154,6 +154,8 @@ TIPS_MAP = {
     "LIVE — WHAT HERMES IS DOING": "Every event Hermes emits, as it happens. Double-click a line to prefill the form.",
     "RECORD EVENTS": "Record events to events.jsonl for the monitor.",
     "SETTINGS": "Where settings.json lives.",
+    "PRESETS ▾": "Ready-made profiles: morning, day, evening, night, focus and more.",
+    "▾ MASTER": "Master controls: on/off, volume, gap, surfaces and sound set.",
     "PLAY THE TOUR": "Play every sound once, labelled with the event it belongs to.",
     "WHERE SETTINGS LIVE": "The file Hermes and the panel both read; changes apply within a second.",
     "HELP": "The one-screen explanation: what plays, how to change it, where it is stored.",
@@ -490,19 +492,26 @@ class Panel:
     def _tip(self, widget, text: str) -> None:
         if not hasattr(self, "_tips"):
             self._tips = []
+        if getattr(widget, "_chirp_tip", False):
+            return
         try:
             self._tips.append(Tooltip(widget, text))
+            widget._chirp_tip = True
         except Exception:
             pass
 
+    #: Only real controls get hover explainers; a tip on a static label is noise.
+    _TIP_TARGETS = (tk.Button, tk.Checkbutton, tk.Entry, tk.Scale, tk.Spinbox,
+                    tk.Menubutton, tk.OptionMenu, ttk.Scale, ttk.Combobox)
+
     def _attach_tips(self, container, mapping: dict) -> None:
-        """Attach hover explainers to every descendant whose label matches the map."""
+        """Attach hover explainers to every descendant control whose label matches the map."""
         for widget in container.winfo_children():
             try:
                 label = widget.cget("text")
             except Exception:
                 label = ""
-            if label and str(label) in mapping:
+            if label and str(label) in mapping and isinstance(widget, self._TIP_TARGETS):
                 self._tip(widget, mapping[str(label)])
             try:
                 self._attach_tips(widget, mapping)
@@ -539,9 +548,14 @@ class Panel:
             "gap: how long before this sound may repeat",
             "play this sound once",
         ]
-        for widget, hint in zip(children, hints):
-            if hint:
+        for index, (widget, hint) in enumerate(zip(children, hints)):
+            if not hint:
+                continue
+            if isinstance(widget, self._TIP_TARGETS):
                 self._tip(widget, hint)
+            elif index == 0:
+                # The name is a static label; hang its drop hint on the row itself.
+                self._tip(row, hint)
 
     # ------------------------------------------------------------- drag & drop
 
@@ -731,6 +745,7 @@ class Panel:
         self.v_profile = tk.StringVar(value=str(self.settings.get("active_profile", "default")))
         self.cmb_profile = ttk.Combobox(bar, textvariable=self.v_profile, width=18, state="readonly")
         self.cmb_profile.pack(side="left", padx=6)
+        self._tip(self.cmb_profile, "Saved profile: the layer of settings playing right now.")
         self.cmb_profile.bind("<<ComboboxSelected>>", lambda _e: self._load_selected_profile())
         tk.Button(bar, text="SAVE AS…", command=self._save_as, bg=PANEL, fg=ACCENT, relief="flat",
                   padx=10).pack(side="left", padx=4)
@@ -749,6 +764,8 @@ class Panel:
         self.btn_mode = tk.Button(bar, text="", command=self._toggle_mode, bg=PANEL, fg=ACCENT,
                                   relief="flat", padx=8)
         self.btn_mode.pack(side="left", padx=4)
+        self._tip(self.btn_mode, "Show every section (effects, library, events) or just the basics.")
+        self._tip(self.btn_undo, "Undo the last change made in this panel.")
         self.lbl_auto = tk.Label(bar, text="", bg=BG, fg=DIM, font=("Consolas", 8))
         self.lbl_auto.pack(side="right")
 
@@ -766,7 +783,7 @@ class Panel:
         self._build_alerts()
         self._build_help()
         self._refresh_profiles()
-        self._attach_tips(self.tabs, TIPS_MAP)
+        self._attach_tips(self.root, TIPS_MAP)
         self._hover_buttons(self.root)
         self.tabs.bind("<<NotebookTabChanged>>", self._on_tab_changed)
         self.root.bind("<Control-f>", lambda _e: self._focus_search())
@@ -789,7 +806,18 @@ class Panel:
                 self.tabs.select(len(TAB_TITLES) - 1)  # Help: the first thing a new user sees
             except tk.TclError:
                 pass
-            self.status.configure(text="first run — press PLAY THE TOUR to hear everything", fg=ACCENT)
+
+            def _first_run_status() -> None:
+                # The tab-changed handler fires after this method and overwrites the
+                # status line, so set the cue once the event queue has drained.
+                try:
+                    if self._tab_meta[self.tabs.index(self.tabs.select())][1] == "Help":
+                        self.status.configure(
+                            text="first run — press PLAY THE TOUR to hear everything", fg=ACCENT)
+                except Exception:
+                    pass
+
+            self.root.after_idle(_first_run_status)
 
     def _toggle_mode(self) -> None:
         self.settings["ui_mode"] = "advanced" if str(self.settings.get("ui_mode", "simple")) != "advanced" else "simple"
@@ -812,6 +840,12 @@ class Panel:
         self.lbl_mode_help.configure(text=help_text)
         hidden = []
         user_hidden = {str(title) for title in (self.settings.get("hidden_tabs") or [])}
+        # ttk moves the selection itself when the active tab is hidden, so remember
+        # what the user was reading BEFORE we hide anything.
+        try:
+            before_title = self._tab_meta[self.tabs.index(self.tabs.select())][1]
+        except Exception:
+            before_title = ""
         for index, (frame, title) in enumerate(getattr(self, "_tab_meta", [])):
             path = str(frame)
             is_advanced_tab = index in (1, 3, 4, 5)
@@ -838,13 +872,32 @@ class Panel:
                         pass
         if hidden:
             try:
-                current = self.tabs.index(self.tabs.select())
-                if current in hidden:
-                    visible = [index for index in range(len(self._tab_meta)) if index not in hidden]
-                    if visible:
+                after_title = self._tab_meta[self.tabs.index(self.tabs.select())][1]
+            except Exception:
+                after_title = ""
+            if before_title and after_title != before_title:
+                # ttk silently picked a tab of its own (measured: Effects -> Profiles).
+                # Remember the tab the user was on and choose the nearest surviving one.
+                if before_title not in user_hidden:
+                    self._stashed_tab = before_title
+                visible = [index for index in range(len(self._tab_meta)) if index not in hidden]
+                if visible:
+                    try:
                         self.tabs.select(visible[0])
-            except tk.TclError:
-                pass
+                    except tk.TclError:
+                        pass
+        else:
+            stash = getattr(self, "_stashed_tab", "")
+            if stash:
+                titles = [title for _, title in getattr(self, "_tab_meta", [])]
+                if stash in titles and stash not in user_hidden:
+                    try:
+                        self.tabs.select(titles.index(stash))
+                        self._stashed_tab = ""
+                    except tk.TclError:
+                        pass
+                else:
+                    self._stashed_tab = ""
 
     def _mark_focusable(self, container) -> None:
         """Every interactive control takes keyboard focus; labels stay out of the tab order."""
@@ -1150,17 +1203,21 @@ class Panel:
 
         _label(master, "ALL VOLUME").grid(row=0, column=1, padx=(12, 4))
         self.v_volume = tk.DoubleVar(value=float(self.settings.get("volume", 0.6)) * 100)
-        ttk.Scale(master, from_=0, to=100, variable=self.v_volume, length=200,
-                  command=lambda _v: self._slider_volume()).grid(row=0, column=2, padx=4)
+        self.scale_volume = ttk.Scale(master, from_=0, to=100, variable=self.v_volume, length=200,
+                                      command=lambda _v: self._slider_volume())
+        self.scale_volume.grid(row=0, column=2, padx=4)
+        self._tip(self.scale_volume, "Master volume for every sound. Rows scale on top of this.")
         self.lbl_volume = _label(master, "", ACCENT)
         self.lbl_volume.grid(row=0, column=3, padx=(2, 12))
 
         _label(master, "GAP BETWEEN SOUNDS").grid(row=0, column=4, padx=(12, 4))
         self.v_gap = tk.IntVar(value=int(self.settings.get("min_gap_ms", 90)))
-        tk.Spinbox(master, from_=0, to=2000, increment=10, width=6, textvariable=self.v_gap,
-                   command=lambda: self._set("min_gap_ms", int(self.v_gap.get())),
-                   bg=ROW, fg=TEXT, insertbackground=TEXT, buttonbackground=ROW,
-                   relief="flat").grid(row=0, column=5, sticky="w", padx=(0, 10))
+        self.spn_gap = tk.Spinbox(master, from_=0, to=2000, increment=10, width=6, textvariable=self.v_gap,
+                                  command=lambda: self._set("min_gap_ms", int(self.v_gap.get())),
+                                  bg=ROW, fg=TEXT, insertbackground=TEXT, buttonbackground=ROW,
+                                  relief="flat")
+        self.spn_gap.grid(row=0, column=5, sticky="w", padx=(0, 10))
+        self._tip(self.spn_gap, "Smallest gap between any two sounds, in milliseconds.")
 
         _label(master, "SET EVERY SOUND").grid(row=1, column=0, padx=10, pady=(0, 6), sticky="w")
         self.v_all_level = tk.DoubleVar(value=100.0)
@@ -1171,8 +1228,10 @@ class Panel:
 
         _label(master, "WHERE TO PLAY").grid(row=1, column=4, sticky="w", pady=(0, 6))
         self.v_surfaces = tk.StringVar(value=",".join(self.settings.get("surfaces", ["cli", "tui", "desktop"])))
-        tk.Entry(master, textvariable=self.v_surfaces, bg=ROW, fg=TEXT, insertbackground=TEXT,
-                 relief="flat", width=18).grid(row=1, column=5, sticky="w", pady=(0, 6))
+        self.ent_surfaces = tk.Entry(master, textvariable=self.v_surfaces, bg=ROW, fg=TEXT,
+                                     insertbackground=TEXT, relief="flat", width=18)
+        self.ent_surfaces.grid(row=1, column=5, sticky="w", pady=(0, 6))
+        self._tip(self.ent_surfaces, "Which Hermes surfaces get sound: cli, tui, local, desktop, telegram…")
         self.v_surfaces.trace_add("write", lambda *_: self._set(
             "surfaces", [p for p in (re.sub(r"[^a-z0-9_-]", "", t.strip().lower())
                                      for t in self.v_surfaces.get().split(",")) if p] or ["cli"]))
@@ -1184,6 +1243,7 @@ class Panel:
         self.cmb_pack.configure(bg=ROW, fg=TEXT, activebackground=PANEL, activeforeground=ACCENT,
                                 relief="flat", highlightthickness=0, width=14)
         self.cmb_pack.grid(row=1, column=7, sticky="w", padx=(0, 10), pady=(0, 6))
+        self._tip(self.cmb_pack, "Which folder of WAVs is playing. Packs live under sounds/.")
 
         self.v_think = tk.BooleanVar(value=bool(self.settings.get("think_sounds", False)))
         tk.Checkbutton(master, text="THINKING TICK", variable=self.v_think,
@@ -1205,19 +1265,24 @@ class Panel:
         filt.pack(fill="x", pady=(4, 0))
         tk.Label(filt, text="SHOW", bg=BG, fg=DIM).pack(side="left")
         self.v_filter = tk.StringVar(value="all")
-        ttk.Combobox(filt, textvariable=self.v_filter, state="readonly", width=16,
-                     values=["all", "tools only", "turn & session", "customised only"]).pack(side="left", padx=4)
+        self.cmb_filter = ttk.Combobox(filt, textvariable=self.v_filter, state="readonly", width=16,
+                                       values=["all", "tools only", "turn & session", "customised only"])
+        self.cmb_filter.pack(side="left", padx=4)
+        self._tip(self.cmb_filter, "Filter the list: all sounds, tools only, turn/session, or customised.")
         self.v_filter.trace_add("write", lambda *_: self._render_rows())
         tk.Label(filt, text="SEARCH", bg=BG, fg=DIM).pack(side="left", padx=(10, 2))
         self.v_search = tk.StringVar(value="")
         self.ent_search = tk.Entry(filt, textvariable=self.v_search, width=16, bg=ROW, fg=TEXT,
                                    insertbackground=TEXT, relief="flat")
         self.ent_search.pack(side="left")
+        self._tip(self.ent_search, "Type part of a sound name to narrow the list (Ctrl+F).")
         self.v_search.trace_add("write", lambda *_: self._schedule_search())
         tk.Label(filt, text="SORT", bg=BG, fg=DIM).pack(side="left", padx=(10, 2))
         self.v_sort = tk.StringVar(value=str(self.settings.get("sound_sort", "name")))
-        ttk.Combobox(filt, textvariable=self.v_sort, state="readonly", width=18,
-                     values=list(SORT_MODES)).pack(side="left", padx=4)
+        self.cmb_sort = ttk.Combobox(filt, textvariable=self.v_sort, state="readonly", width=18,
+                                     values=list(SORT_MODES))
+        self.cmb_sort.pack(side="left", padx=4)
+        self._tip(self.cmb_sort, "Order the rows: name, level, length, gap or enabled-first.")
         self.v_sort.trace_add("write", lambda *_: self._sort_changed())
 
         outer = tk.Frame(tab, bg=BG)

@@ -21,6 +21,7 @@ STEPS = [
     ("unit tests", [str(PY), "-m", "unittest", "discover", "-s", "tests"]),
     ("pack UI smoke", [str(PY), "tools/smoke-pack-ui.py"]),
     ("profiles UI smoke", [str(PY), "tools/smoke-profiles-ui.py"]),
+    ("panel UX smoke", [str(PY), "tools/smoke-panel-ux.py"]),
 ]
 
 HERMES = shutil.which("hermes")
