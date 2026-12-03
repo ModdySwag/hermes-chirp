@@ -374,7 +374,7 @@
     <p class="eyebrow">CHIRP STUDIO</p>
     <h2 id="aboutTitle">chirp — a sound layer for Hermes</h2>
     <p class="ver" id="aboutVer">version</p>
-    <p>Observer-only: it listens to lifecycle hooks, plays a WAV, and never blocks a turn. Settings live in <code>settings.json</code> beside the plugin; the Studio, the Tk panel and the tray all write the same file.</p>
+    <p>It listens to the lifecycle hooks, plays a WAV, and never gets in the way of a turn. Settings live in <code>settings.json</code> beside the plugin, and the Studio, the Tk panel and the tray all write that one file.</p>
     <p><a href="https://moddys.net/chirp/" target="_blank" rel="noopener">moddys.net/chirp</a> · <a href="https://github.com/ModdySwag/hermes-chirp" target="_blank" rel="noopener">source</a> · MIT</p>
     <div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn" id="aboutClose">Close</button></div>
   </div>
@@ -477,8 +477,8 @@
         <div class="head">
           <div>
             <div class="eyebrow">SOUND LAYER</div>
-            <h2 id="soundsTitle">Every cue, one console.</h2>
-            <p>Sixteen cues across the session, turn and tool lifecycle. Changes apply to the live gateway within a second.</p>
+            <h2 id="soundsTitle">Every sound in the set.</h2>
+            <p>Sixteen cues for the session, turn and tool hooks. A change here reaches the running gateway within a second.</p>
           </div>
           <div class="actions">
             <button class="btn" id="testAll">Test all</button>
@@ -573,9 +573,10 @@
       <!-- PROFILES -->
       <section class="page" id="page-effects" aria-labelledby="fxTitle">
             <div class="head">
-              <div><p class="eyebrow">EFFECTS</p><h2 id="fxTitle">Shape every cue before it plays.</h2>
-                <p class="sub">Global morph: pitch, tape, crush, echo and wobble, applied in memory at play time. Per-cue presets stay in the inspector.</p></div>
+              <div><p class="eyebrow">EFFECTS</p><h2 id="fxTitle">Change how a cue sounds.</h2>
+                <p class="sub">Pitch, tape, crush, echo and wobble, applied in memory when the cue plays. Set it for everything, or override a single cue.</p></div>
             </div>
+            <div class="grid2">
             <section class="card"><div class="card-in">
               <div class="section-title">PER-CUE OVERRIDE</div>
               <div class="setting"><div><b>Cue</b><span>One cue with its own morph; the rest keep the global settings</span></div>
@@ -602,12 +603,13 @@
               </div>
               <div class="foot" style="padding:0 16px 14px"><button class="btn" id="fxPreview">Preview cue</button><button class="btn primary" id="fxReset">Reset to clean</button></div>
             </div></section>
+            </div>
           </section>
 
           <section class="page" id="page-profiles" aria-labelledby="profilesTitle">
         <div class="head">
-          <div><div class="eyebrow">SETUPS</div><h2 id="profilesTitle">Profiles that follow the day.</h2>
-            <p>Pure overlays on a clean base. Switching never rewrites the layer underneath.</p></div>
+          <div><div class="eyebrow">SETUPS</div><h2 id="profilesTitle">Saved setups for different hours.</h2>
+            <p>A profile only overrides the base settings. Switching to one never changes the layer underneath it.</p></div>
           <div class="actions"><button class="btn primary" id="newProfile">New profile</button></div>
         </div>
         <div class="layout">
@@ -641,8 +643,8 @@
         <div class="head">
           <div>
             <div class="eyebrow">SAFETY NET</div>
-            <h2 id="alTitle">Warnings that reach you.</h2>
-            <p>Alerts write a line here, play a cue and raise a tray balloon. They follow the active profile, and the repeat window keeps one problem from becoming a chorus.</p>
+            <h2 id="alTitle">What chirp warns you about.</h2>
+            <p>An alert writes a line here, plays a cue and raises a tray balloon. Settings follow the active profile, and the repeat window stops one problem from firing over and over.</p>
           </div>
         </div>
         <div class="layout">
@@ -691,8 +693,8 @@
         <div class="head">
           <div>
             <div class="eyebrow">AUTOMATION</div>
-            <h2 id="evTitle">Anything Hermes does, a sound.</h2>
-            <p>Bindings run beside the lifecycle hooks. Pick when it happens and what to play; the monitor shows what Hermes emits right now.</p>
+            <h2 id="evTitle">Triggers you write yourself.</h2>
+            <p>Pick a moment Hermes already reports, choose a sound, and it plays. The monitor on the right shows the events as they arrive.</p>
           </div>
           <div class="actions"><button class="btn" id="evRefresh">Refresh</button></div>
         </div>
@@ -744,8 +746,8 @@
         <div class="head">
           <div>
             <div class="eyebrow">MY SOUNDS</div>
-            <h2 id="libTitle">Your own WAVs, one shelf.</h2>
-            <p>Files in the active set's <code>custom/</code> folder. Assign any of them to a cue, audition it here, or keep it for custom events.</p>
+            <h2 id="libTitle">Your own WAV files.</h2>
+            <p>Everything in the active set's <code>custom/</code> folder. Assign a file to a cue, play it here, or keep it for custom events.</p>
           </div>
           <div class="actions">
             <button class="btn primary" id="libAdd">Add WAV…</button>
@@ -799,8 +801,8 @@
       <!-- SETTINGS -->
       <section class="page" id="page-settings" aria-labelledby="settingsTitle">
         <div class="head">
-          <div><div class="eyebrow">WORKSPACE</div><h2 id="settingsTitle">Settings, without the maze.</h2>
-            <p>Playback, alerts, packs and diagnostics in one surface. Every row explains itself.</p></div>
+          <div><div class="eyebrow">WORKSPACE</div><h2 id="settingsTitle">The settings that are not per-cue.</h2>
+            <p>Playback, quiet hours, surfaces, alerts and the tools, with a line of explanation on every row.</p></div>
           <div class="actions"><button class="btn" id="settingsDiag">Save diagnostics zip</button></div>
         </div>
         <div class="layout">
@@ -842,8 +844,8 @@
       <!-- SOUND SETS -->
       <section class="page" id="page-packs" aria-labelledby="packsTitle">
         <div class="head">
-          <div><div class="eyebrow">LIBRARY</div><h2 id="packsTitle">Sets worth swapping.</h2>
-            <p>Installed sets live in your profile. Rotation steps to the next chosen set at each new session.</p></div>
+          <div><div class="eyebrow">LIBRARY</div><h2 id="packsTitle">Sound sets you can swap.</h2>
+            <p>Installed sets live in your profile. Turn on rotation and each new session picks the next set in the list.</p></div>
           <div class="actions"><button class="btn" id="indexRefresh">Refresh library</button></div>
         </div>
         <div class="layout">
@@ -1265,7 +1267,7 @@ function renderMySounds(){
     const empty = document.createElement("div");
     empty.style.cssText = "padding:26px 16px;color:var(--dim);font-size:12px";
     empty.textContent = S.live
-      ? "No custom sounds yet — Add WAV…, or drop a .wav here."
+      ? "Nothing here yet. Add a WAV, or drop one on this page."
       : "Open this page from the running Studio to see your library.";
     box.appendChild(empty);
   }
@@ -2021,7 +2023,7 @@ function renderEvents(){
   if(!rows.length){
     const empty = document.createElement("div");
     empty.style.cssText = "padding:26px 16px;color:var(--dim);font-size:12px";
-    empty.textContent = S.live ? "No triggers yet — pick WHEN and PLAY below, then Add trigger."
+    empty.textContent = S.live ? "No triggers yet. Pick a moment and a sound below, then Add trigger."
                                : "Open this page from the running Studio to edit triggers.";
     box.appendChild(empty);
   }
@@ -2541,9 +2543,9 @@ renderFxOverride();
 /* ---------- boot ---------- */
 renderList(); renderProfiles(); renderRules(); renderMySounds(); paint(); setTheme("dark");
 if(LIVE){
-  call("/api/state").then(absorb).catch(()=>toast("engine offline — showing demo data"));
-  loadEvents();
-  loadAlerts();
+  call("/api/state")
+    .then(st=>{ absorb(st); loadEvents(); loadAlerts(); })
+    .catch(()=>toast("engine offline — showing demo data"));
 }
 </script>
 </body>
