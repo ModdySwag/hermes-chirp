@@ -24,7 +24,7 @@ chirp is an observer-only plugin: it listens to Hermes lifecycle hooks and plays
 | A subagent starts | `subagent_start` | `subagent` |
 | Context is compacted | `post_compaction` | `compact` |
 
-Surfaces default to `cli` and `tui`. Bots (Telegram, Discord, …) stay silent unless you add their platform name. `pre_tool_call` carries no platform, so chirp resolves it from the session that produced the call, and stays silent for a session it has not seen.
+Surfaces default to `cli`, `tui` and `desktop`. Bots (Telegram, Discord, …) stay silent unless you add their platform name. `pre_tool_call` carries no platform, so chirp resolves it from the session that produced the call, and stays silent for a session it has not seen.
 
 ## Quick start
 
