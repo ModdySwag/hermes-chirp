@@ -470,6 +470,15 @@ def _volume_cmd(engine: Chirp, value: str | None) -> None:
     print(f"volume set to {level:.2f}")
 
 
+def _pack_name_problem(name: str) -> str | None:
+    """Reject anything that could escape the user packs root or shadow the base set."""
+    if str(name) == "default":
+        return "the default pack is the base library and cannot be created or deleted"
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", str(name or "")):
+        return f"bad pack name: {name!r}"
+    return None
+
+
 def _pack_cmd(engine: Chirp, args) -> None:
     sub = getattr(args, "pack_command", None)
     settings = _load_settings()
@@ -495,8 +504,12 @@ def _pack_cmd(engine: Chirp, args) -> None:
         print(f"pack set to {args.name}")
         return
     if sub == "new":
+        problem = _pack_name_problem(args.name)
+        if problem:
+            print(problem)
+            return
         target = user_packs_dir() / args.name
-        if not args.name or target.exists():
+        if target.exists():
             print(f"pack already exists: {target}")
             return
         shutil.copytree(engine._pack_dir(), target)
@@ -544,8 +557,16 @@ def _pack_cmd(engine: Chirp, args) -> None:
               + (f", next session: {upcoming}" if upcoming else ""))
         return
     if sub == "delete":
+        problem = _pack_name_problem(args.name)
+        if problem:
+            print(problem)
+            return
+        for profile_name, profile in (settings.get("profiles") or {}).items():
+            if isinstance(profile, dict) and str(profile.get("pack") or "") == args.name:
+                print(f"profile {profile_name!r} uses this set; switch that profile first")
+                return
         target = user_packs_dir() / args.name
-        if args.name == "default" or not target.is_dir():
+        if not target.is_dir():
             print(f"only packs under {user_packs_dir()} can be deleted: {args.name}")
             return
         shutil.rmtree(target)
@@ -619,6 +640,9 @@ def _profile_cmd(args) -> None:
         profiles.pop(name, None)
         if settings.get("active_profile") == name:
             settings["active_profile"] = "default"
+        settings["auto_profiles"] = [rule for rule in (settings.get("auto_profiles") or [])
+                                     if not (isinstance(rule, dict)
+                                             and str(rule.get("profile") or "") == name)]
         _save_settings(settings)
         print(f"deleted profile: {name}")
 

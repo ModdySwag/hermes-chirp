@@ -623,6 +623,20 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
+    def _local_request(self) -> bool:
+        """Refuse DNS-rebinding and cross-origin requests before any handler runs."""
+        host = str(self.headers.get("Host") or "").strip().lower()
+        if host:
+            name = host.split(":")[0]
+            if name not in {"127.0.0.1", "localhost"} and not host.startswith("[::1]"):
+                return False
+        origin = str(self.headers.get("Origin") or "").strip().lower()
+        if origin:
+            port = self.server.server_address[1]
+            if origin not in {f"http://127.0.0.1:{port}", f"http://localhost:{port}"}:
+                return False
+        return True
+
     def _authorized(self, token: str) -> bool:
         # compare bytes: compare_digest raises TypeError on a non-ASCII str, which used to
         # drop the connection with no response instead of answering 403
@@ -640,6 +654,9 @@ class _Handler(BaseHTTPRequestHandler):
             return 500, {"error": str(exc)}
 
     def do_GET(self):
+        if not self._local_request():
+            self._send(403, {"error": "cross-origin request refused"})
+            return
         parsed = urllib.parse.urlparse(self.path)
         query = urllib.parse.parse_qs(parsed.query)
         if parsed.path in ("/", "/index.html"):
@@ -679,6 +696,9 @@ class _Handler(BaseHTTPRequestHandler):
         self._send(404, {"error": "not found"})
 
     def do_POST(self):
+        if not self._local_request():
+            self._send(403, {"error": "cross-origin request refused"})
+            return
         parsed = urllib.parse.urlparse(self.path)
         try:
             length = int(self.headers.get("Content-Length") or 0)

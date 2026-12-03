@@ -252,8 +252,8 @@ class Player:
 
         fd, path = tempfile.mkstemp(prefix="chirp-", suffix=".wav")
         try:
-            os.write(fd, buf)
-            os.close(fd)
+            with os.fdopen(fd, "wb") as handle:  # closes fd even if the write raises
+                handle.write(buf)
             winsound.PlaySound(path, winsound.SND_FILENAME | winsound.SND_NODEFAULT)
         finally:
             try:

@@ -197,7 +197,7 @@ def install(entry: dict, base_url: str, packs_root: Path, progress=None,
     """Download, verify and install one pack under packs_root/<id>; returns its folder."""
     packs_root = Path(packs_root)
     pack_id = str(entry["id"])
-    if not _NAME_RE.match(pack_id):
+    if not _NAME_RE.match(pack_id) or pack_id == "default":
         raise PackError(f"bad pack id: {pack_id!r}")
     target = packs_root / pack_id
     if target.exists() and not replace:
