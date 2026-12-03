@@ -229,9 +229,18 @@ def _save(ctx: "StudioContext", raw: dict) -> None:
 def _raw_file(ctx: "StudioContext") -> dict:
     try:
         raw = json.loads(ctx.settings_path.read_text(encoding="utf-8"))
-        return raw if isinstance(raw, dict) else {}
     except Exception:
         return {}
+    if not isinstance(raw, dict):
+        return {}
+    # wrong-shaped keys must not crash a handler later (profile UI, alerts, morphs)
+    for key in ("profiles", "alerts", "per_sound", "per_sound_morph", "morph", "surface_volume"):
+        if key in raw and not isinstance(raw[key], dict):
+            raw.pop(key)
+    for key in ("auto_profiles", "events"):
+        if key in raw and not isinstance(raw[key], list):
+            raw.pop(key)
+    return raw
 
 
 def apply_settings(ctx: "StudioContext", body: dict) -> dict:
@@ -502,6 +511,12 @@ def load_index(ctx: "StudioContext", url: str = "") -> dict:
     """Fetch and cache the pack index; annotate which packs are installed."""
     import chirp_packs
     url = str(url or "").strip() or chirp_packs.DEFAULT_INDEX_URL
+    if url.lower().startswith("file://"):
+        # a UNC target (file:////host/share) would make Windows authenticate to a remote host;
+        # a plain local file:// index is the documented way to use a library kept on disk
+        path = urllib.parse.urlparse(url).path
+        if path.startswith("//") or path.startswith("\\\\"):
+            raise ValueError("file:// indexes cannot point at a network share")
     with ctx.lock:
         cached = ctx.index
     index = None

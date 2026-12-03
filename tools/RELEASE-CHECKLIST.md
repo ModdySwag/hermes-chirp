@@ -19,7 +19,7 @@ app\.venv\Scripts\python.exe tools\gate.py
 py -3.11 -m ruff check __init__.py chirp.py chirp_dsp.py app tests tools --select F
 ```
 
-Pass: `PASS: all gates`; 75 tests attempted, 1 skipped when numpy is absent; ruff clean.
+Pass: `PASS: all gates`; 97 tests attempted, 1 skipped when numpy is absent; ruff clean.
 
 ## 2 · Secret and PII scrub
 

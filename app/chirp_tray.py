@@ -148,13 +148,23 @@ class Tray:
                 str(cs.auto_profile_for(data) or ""))
 
     def _is_volume(self, pct: int):
-        return lambda _i: int(round(float(self.settings.get("volume", 0.6)) * 100)) == pct
+        return lambda _i: int(round(float(self.engine._volume()) * 100)) == pct
 
     # ---------------------------------------------------------------- actions
 
     def _persist(self) -> None:
         cs.save(self.path, self.settings)
         self.engine._settings_at = -10.0
+        self.engine._effective_at = -10.0
+
+    def _set(self, key: str, value) -> None:
+        """Write into the layer that is actually playing: a profile overlay wins over the base."""
+        name = str(self.settings.get("active_profile") or "default")
+        profiles = self.settings.get("profiles")
+        if name != "default" and isinstance(profiles, dict) and isinstance(profiles.get(name), dict):
+            profiles[name][key] = value
+        else:
+            self.settings[key] = value
 
     def _profile(self, name: str) -> None:
         profiles = self.settings.get("profiles") or {}
@@ -166,12 +176,12 @@ class Tray:
         _log(f"profile via tray: {name}")
 
     def _toggle(self, _icon, _item) -> None:
-        self.settings["enabled"] = not bool(self.settings.get("enabled", True))
+        self._set("enabled", not bool(self.engine._enabled()))
         self._persist()
         self.icon.update_menu()
 
     def _volume(self, pct: int) -> None:
-        self.settings["volume"] = pct / 100.0
+        self._set("volume", pct / 100.0)
         self._persist()
         self._play("prompt")
         self.icon.update_menu()
@@ -186,7 +196,7 @@ class Tray:
 
         now = datetime.now()
         end = now + timedelta(hours=1)
-        self.settings["quiet_hours"] = {"from": now.strftime("%H:%M"), "to": end.strftime("%H:%M")}
+        self._set("quiet_hours", {"from": now.strftime("%H:%M"), "to": end.strftime("%H:%M")})
         self._persist()
         self._notify("Sounds are off for one hour", "chirp — panic")
         self.icon.update_menu()

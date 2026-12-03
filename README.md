@@ -67,7 +67,7 @@ hermes chirp alert test
 hermes chirp diagnostics [--zip PATH]     # redacted settings, doctor, logs, tails
 hermes chirp config get [key] | set <key> <value> | unset <key>   # dotted keys work: alerts.context_pct
 hermes chirp trace on | off               # hook tracing to logs/chirp-trace.log
-hermes chirp stats                        # play counts from events.jsonl
+hermes chirp stats                        # hook-firing counts from events.jsonl (not play counts)
 ```
 
 Profile and pack commands edit the same `settings.json` the panel writes, so the two stay in sync.
@@ -100,7 +100,7 @@ folder as well if you want them gone.
 
 - master on/off, master volume, minimum gap between sounds, surfaces, pack
 - THINKING TICK (opt-in): a soft tick when a reply starts streaming
-- collapsible sections (▾/▸) that remember their state — MASTER, PREFERENCES, ASSIGN A SOUND, AUTO RULES, LIVE MONITOR, ALERT SETTINGS — and View → Sections hides/shows whole tabs
+- collapsible sections (▾/▸) that remember their state — MASTER, PREFERENCES, ASSIGN A SOUND, SWITCH BY TIME OF DAY, LIVE MONITOR, ALERT SETTINGS — and View → Sections hides/shows whole tabs
 - one row per sound: on/off, level (a share of master), length (trim the WAV in milliseconds), gap (cooldown before that sound can repeat), and a play button
 - TEST ALL walks the pack; RESET returns to defaults
 - COPY DIAGNOSTICS puts a support summary on the clipboard; SAVE DIAGNOSTICS ZIP writes the same bundle as a file (`chirp-diagnostics-<time>.zip` next to the plugin)
@@ -119,7 +119,7 @@ powershell -ExecutionPolicy Bypass -File <plugin>\app\install_ui.ps1
 
 That creates `<plugin>\app\.venv` with pystray+pillow, writes `HKCU\...\Run\ChirpTray`, and starts it hidden. `-NoAutostart` or `-NoStart` skip either half.
 
-Settings file: `<plugin>\settings.json` (overlaid on `plugins.entries.chirp.settings`, so both work). Shape:
+Settings file: `<plugin>\settings.json`. Shape:
 
 ```json
 {
@@ -138,7 +138,7 @@ Settings file: `<plugin>\settings.json` (overlaid on `plugins.entries.chirp.sett
 
 **Profiles** snapshot everything (levels, morph, assignments, quiet hours, surface volumes) under a name. The header dropdown loads one; SAVE AS… creates one; DELETE removes it. Profiles are **overlays**: the default layer underneath is never overwritten, and edits made while a profile is active save into that profile. **Auto profiles** switch by the clock: add a rule like `22:00 → 07:00 = night`, and that profile applies without touching anything (windows wrap past midnight, first match wins). Export/Import move a whole setup as JSON.
 
-**Morpher** — six effects, applied when the sound is loaded (so playback stays instant): PITCH (±12 semitones), TAPE (0.5×–2× speed/pitch), CRUSH (16→3 bits), ECHO, WOBBLE, HUMANISE (random pitch in cents so repeats never sound identical), plus REVERSE. RANDOMIZE rolls a new character; RESET MORPH clears it. Per-sound overrides sit on the right of the MORPH tab — pick a sound, dial it in, CLEAR OVERRIDE to fall back to global. BAKE TO CUSTOM… writes the morphed result into the pack and assigns it to that event.
+**Morpher** — six effects, applied when the sound is loaded (so playback stays instant): PITCH (±12 semitones), TAPE (0.5×–2× speed/pitch), CRUSH (16→3 bits), ECHO, WOBBLE, HUMANISE (random pitch in cents so repeats never sound identical), plus REVERSE. RANDOMIZE rolls a new character; RESET MORPH clears it. Per-sound overrides sit on the right of the MORPH tab — pick a sound, dial it in, CLEAR OVERRIDE to fall back to global. SAVE AS NEW SOUND… writes the morphed result into the pack and assigns it to that event.
 
 **Library** — ADD WAV… copies a file into the pack's `custom/` folder, AUDITION plays it, DELETE removes it. ASSIGN TO EVENT swaps any event's sound for a custom or pack file; CLEAR restores the default.
 
@@ -152,7 +152,7 @@ Settings file: `<plugin>\settings.json` (overlaid on `plugins.entries.chirp.sett
 
 ## Configuration
 
-Settings live under `plugins.entries.chirp.settings` (edit them with `hermes plugins config chirp`, or `/chirp` for the common ones):
+Settings live in `<plugin>\settings.json` (edit them with `hermes chirp config ...`, or `/chirp` for the common ones):
 
 | Key | Default | Meaning |
 |---|---|---|
@@ -163,7 +163,7 @@ Settings live under `plugins.entries.chirp.settings` (edit them with `hermes plu
 Sound plays on the machine running the gateway. A Desktop app pointed at a remote gateway
 plays there, not on the laptop in front of you.
 | `pack` | `default` | folder under `sounds/`, or under `$HERMES_HOME/chirp-packs/` |
-| `pack_index_url` | `""` | pack library index for GET MORE PACKS; empty uses the hosted moddys.net library |
+| `pack_index_url` | `""` | pack library index for GET MORE PACKS; empty uses the GitHub `packs-v1` release index |
 | `session_sounds` | `true` | boot chime |
 | `turn_sounds` | `true` | prompt, done, error, stop |
 | `tool_sounds` | `true` | per-tool clicks |
