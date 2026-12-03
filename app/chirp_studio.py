@@ -411,6 +411,26 @@ def apply_settings(ctx: "StudioContext", body: dict) -> dict:
                 else:
                     morphs[sound] = dict(cs.MORPH_PRESETS[morph_name])
 
+    if isinstance(body.get("morph"), dict):
+        source = body["morph"]
+        morph = target.get("morph") if isinstance(target.get("morph"), dict) else {}
+        morph = dict(morph)
+        if "pitch" in source:
+            morph["pitch"] = round(_clamp(source["pitch"], -24, 24), 2)
+        if "tape" in source:
+            morph["tape"] = round(_clamp(source["tape"], 0.25, 4.0), 3)
+        if "crush" in source:
+            morph["crush"] = int(_clamp(source["crush"], 3, 16))
+        if "echo" in source:
+            morph["echo"] = round(_clamp(source["echo"], 0.0, 1.0), 3)
+        if "wobble" in source:
+            morph["wobble"] = round(_clamp(source["wobble"], 0.0, 1.0), 3)
+        if "humanise" in source:
+            morph["humanise"] = round(_clamp(source["humanise"], 0.0, 1.0), 3)
+        if "reverse" in source:
+            morph["reverse"] = bool(source["reverse"])
+        target["morph"] = morph
+
     _save(ctx, raw)
     return build_state(ctx)
 

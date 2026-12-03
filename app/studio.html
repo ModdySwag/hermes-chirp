@@ -308,7 +308,7 @@
       <button role="menuitem" data-cmd="page:packs">Sound sets</button>
       <div class="msep"></div>
       <button role="menuitem" data-cmd="theme">Toggle theme</button>
-      <button role="menuitem" disabled>Effects<span class="soon">SOON</span></button>
+      <button role="menuitem" data-cmd="page:effects">Effects</button>
       <button role="menuitem" disabled>My sounds<span class="soon">SOON</span></button>
       <button role="menuitem" disabled>Custom events<span class="soon">SOON</span></button>
     </div>
@@ -375,6 +375,10 @@
       <button data-page="sounds" aria-current="page" aria-label="Sounds">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 14v-4M8 18V6M12 16V8M16 19V5M20 14v-4"/></svg>
         <span>Sounds</span><span class="count" id="soundsCount">16</span>
+      </button>
+      <button data-page="effects" aria-label="Effects">
+        <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M4 12h4l2-6 4 12 2-6h4"/></svg>
+        <span>Effects</span>
       </button>
       <button data-page="profiles" aria-label="Profiles">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 20c.8-3.4 3.3-5.2 6.5-5.2s5.7 1.8 6.5 5.2"/></svg>
@@ -521,7 +525,26 @@
       </section>
 
       <!-- PROFILES -->
-      <section class="page" id="page-profiles" aria-labelledby="profilesTitle">
+      <section class="page" id="page-effects" aria-labelledby="fxTitle">
+            <div class="head">
+              <div><p class="eyebrow">EFFECTS</p><h2 id="fxTitle">Shape every cue before it plays.</h2>
+                <p class="sub">Global morph: pitch, tape, crush, echo and wobble, applied in memory at play time. Per-cue presets stay in the inspector.</p></div>
+            </div>
+            <section class="card"><div class="card-in">
+              <div class="section-title">GLOBAL MORPH</div>
+              <div class="controls" style="padding:0 16px 10px">
+                <div class="ctrl"><div class="row"><span class="k">PITCH</span><span class="v" id="fxPitchVal">0 st</span></div><input id="fxPitch" type="range" min="-24" max="24" step="1" value="0" style="width:100%" aria-label="Morph pitch in semitones"></div>
+                <div class="ctrl"><div class="row"><span class="k">TAPE</span><span class="v" id="fxTapeVal">1.00×</span></div><input id="fxTape" type="range" min="0.25" max="4" step="0.05" value="1" style="width:100%" aria-label="Tape speed"></div>
+                <div class="ctrl"><div class="row"><span class="k">CRUSH</span><span class="v" id="fxCrushVal">16 bit</span></div><input id="fxCrush" type="range" min="3" max="16" step="1" value="16" style="width:100%" aria-label="Bit crush depth"></div>
+                <div class="ctrl"><div class="row"><span class="k">ECHO</span><span class="v" id="fxEchoVal">0%</span></div><input id="fxEcho" type="range" min="0" max="1" step="0.05" value="0" style="width:100%" aria-label="Echo mix"></div>
+                <div class="ctrl"><div class="row"><span class="k">WOBBLE</span><span class="v" id="fxWobbleVal">0%</span></div><input id="fxWobble" type="range" min="0" max="1" step="0.05" value="0" style="width:100%" aria-label="Wobble mix"></div>
+                <div class="setting"><div><b>Reverse</b><span>Play every cue backwards</span></div><div class="ctl2"><button class="switch" id="fxReverse" role="switch" aria-checked="false" aria-label="Reverse every cue"></button></div></div>
+              </div>
+              <div class="foot" style="padding:0 16px 14px"><button class="btn" id="fxPreview">Preview cue</button><button class="btn primary" id="fxReset">Reset to clean</button></div>
+            </div></section>
+          </section>
+
+          <section class="page" id="page-profiles" aria-labelledby="profilesTitle">
         <div class="head">
           <div><div class="eyebrow">SETUPS</div><h2 id="profilesTitle">Profiles that follow the day.</h2>
             <p>Pure overlays on a clean base. Switching never rewrites the layer underneath.</p></div>
@@ -1569,6 +1592,55 @@ const aboutCloseBtn = document.querySelector("#aboutClose");
 if(aboutCloseBtn) aboutCloseBtn.onclick = closeAbout;
 const aboutScrimEl = document.querySelector("#aboutScrim");
 if(aboutScrimEl) aboutScrimEl.addEventListener("click", e => { if(e.target === aboutScrimEl) closeAbout(); });
+
+/* ---------- effects page ---------- */
+function fxValues(){
+  return {pitch: Number($("#fxPitch").value), tape: Number($("#fxTape").value),
+          crush: Number($("#fxCrush").value), echo: Number($("#fxEcho").value),
+          wobble: Number($("#fxWobble").value),
+          reverse: $("#fxReverse").getAttribute("aria-checked") === "true"};
+}
+function fxLabel(){
+  $("#fxPitchVal").textContent = $("#fxPitch").value + " st";
+  $("#fxTapeVal").textContent = Number($("#fxTape").value).toFixed(2) + "×";
+  $("#fxCrushVal").textContent = $("#fxCrush").value + " bit";
+  $("#fxEchoVal").textContent = Math.round(Number($("#fxEcho").value) * 100) + "%";
+  $("#fxWobbleVal").textContent = Math.round(Number($("#fxWobble").value) * 100) + "%";
+}
+function renderFx(){
+  const m = (S.morph && typeof S.morph === "object") ? S.morph : {};
+  $("#fxPitch").value = m.pitch != null ? m.pitch : 0;
+  $("#fxTape").value = m.tape != null ? m.tape : 1;
+  $("#fxCrush").value = m.crush != null ? m.crush : 16;
+  $("#fxEcho").value = m.echo != null ? m.echo : 0;
+  $("#fxWobble").value = m.wobble != null ? m.wobble : 0;
+  $("#fxReverse").setAttribute("aria-checked", String(!!m.reverse));
+  fxLabel();
+}
+["fxPitch", "fxTape", "fxCrush", "fxEcho", "fxWobble"].forEach(id => {
+  const el = document.querySelector("#" + id);
+  el.addEventListener("input", fxLabel);
+  el.addEventListener("change", () => commit({morph: fxValues()}));
+});
+document.querySelector("#fxReverse").onclick = () => {
+  const el = document.querySelector("#fxReverse");
+  el.setAttribute("aria-checked", String(el.getAttribute("aria-checked") !== "true"));
+  commit({morph: fxValues()});
+};
+document.querySelector("#fxReset").onclick = () => {
+  document.querySelector("#fxPitch").value = 0;
+  document.querySelector("#fxTape").value = 1;
+  document.querySelector("#fxCrush").value = 16;
+  document.querySelector("#fxEcho").value = 0;
+  document.querySelector("#fxWobble").value = 0;
+  document.querySelector("#fxReverse").setAttribute("aria-checked", "false");
+  fxLabel();
+  commit({morph: {pitch: 0, tape: 1, crush: 16, echo: 0, wobble: 0, reverse: false}});
+  toast("morph reset to clean");
+};
+document.querySelector("#fxPreview").onclick = () => preview(S.selected);
+document.querySelector('.nav button[data-page="effects"]').addEventListener("click", renderFx);
+renderFx();
 
 /* ---------- boot ---------- */
 renderList(); renderProfiles(); renderRules(); paint(); setTheme("dark");
