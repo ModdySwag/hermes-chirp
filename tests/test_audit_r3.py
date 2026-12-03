@@ -101,7 +101,7 @@ class PackSafetyTests(unittest.TestCase):
     def test_local_file_index_is_still_allowed(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             index = Path(tmp) / "packs.json"
-            _write(index, {"schema": 1, "base_url": "file:///" + tmp.replace("\\", "/"),
+            _write(index, {"schema": 1, "base_url": Path(tmp).as_uri(),
                            "packs": [{"id": "demo", "zip": "demo.zip",
                                       "sha256": "0" * 64, "bytes": 10}]})
             self.assertEqual([p["id"] for p in chirp_packs.fetch_index(index.as_uri())["packs"]],
