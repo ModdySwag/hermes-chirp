@@ -1,0 +1,1228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta name="description" content="The working reference for chirp, the sound-effects plugin for Hermes: install, Studio, commands, settings, packs, API, and failure modes.">
+<title>chirp — reference</title>
+<style>
+  :root{
+    --bg:#0a0a0b; --bg2:#0e0f10; --panel:#131416; --panel2:#181a1c; --panel3:#1e2023;
+    --line:#26282b; --line2:#35383c; --ink:#f0efed; --muted:#a3a19d; --dim:#787672;
+    --accent:#e7a54f; --accent-ink:#231404; --danger:#ff8181; --ok:#7fe0a6;
+    --sans:"Segoe UI Variable Text","Segoe UI",system-ui,sans-serif;
+    --mono:"Cascadia Code",Consolas,ui-monospace,monospace;
+    --max:72ch;
+  }
+  *{box-sizing:border-box}
+  html{background:var(--bg);scroll-behavior:smooth}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:var(--sans);font-size:16px;line-height:1.65;
+    overflow-wrap:break-word;-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility;
+  }
+  ::selection{background:var(--accent);color:var(--accent-ink)}
+
+  .skip{
+    position:absolute;left:16px;top:-80px;z-index:50;background:var(--accent);color:var(--accent-ink);
+    padding:10px 14px;border-radius:10px;font:600 13px/1.2 var(--sans);text-decoration:none;
+    transition:top .15s ease;
+  }
+  .skip:focus{top:16px}
+
+  .shell{
+    width:min(1320px,100%);margin:0 auto;padding:0 40px;
+    display:grid;grid-template-columns:216px minmax(0,1fr);column-gap:72px;
+  }
+  main{min-width:0;max-width:960px;padding:0 0 80px}
+
+  /* ---------- left rail ---------- */
+  .rail{
+    position:sticky;top:0;align-self:start;height:100vh;overflow:auto;
+    padding:52px 0 34px;display:flex;flex-direction:column;justify-content:space-between;gap:48px;
+  }
+  .rail-label{
+    margin:0 0 18px;font:10px/1.2 var(--mono);letter-spacing:.18em;text-transform:uppercase;color:var(--dim);
+  }
+  .rail-nav ol{list-style:none;margin:0;padding:0}
+  .rail-nav li{margin:0}
+  .rail-nav a{
+    display:grid;grid-template-columns:24px minmax(0,1fr);gap:8px;align-items:baseline;
+    margin-left:-13px;padding:7px 0 7px 12px;border-left:1px solid transparent;
+    color:var(--muted);text-decoration:none;font-size:13px;line-height:1.3;
+    transition:color .15s ease,border-color .15s ease;
+  }
+  .rail-nav a span{font:10px/1.4 var(--mono);color:var(--dim)}
+  .rail-nav a:hover{color:var(--ink)}
+  .rail-nav a.active{color:var(--ink);border-left-color:var(--accent)}
+  .rail-nav a.active span{color:var(--accent)}
+  .rail-foot{
+    border-top:1px solid var(--line);padding-top:14px;
+    font:11px/1.8 var(--mono);color:var(--dim);letter-spacing:.02em;
+  }
+  .rail-foot b{color:var(--muted);font-weight:500}
+
+  /* ---------- masthead ---------- */
+  .masthead{padding:64px 0 56px}
+  .kicker{
+    margin:0;font:10.5px/1.3 var(--mono);letter-spacing:.18em;text-transform:uppercase;color:var(--muted);
+  }
+  .kicker .mark{
+    display:inline-block;width:7px;height:7px;margin-right:9px;background:var(--accent);
+    vertical-align:1px;
+  }
+  .masthead h1{
+    margin:22px 0 26px;font-size:clamp(80px,11.5vw,148px);line-height:.84;
+    letter-spacing:-.065em;font-weight:600;color:var(--ink);
+  }
+  .promise{
+    max-width:36ch;margin:0;font-size:clamp(19px,2.1vw,24px);line-height:1.42;
+    letter-spacing:-.015em;color:var(--ink);
+  }
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin:30px 0 0;padding:0;list-style:none}
+  .chip{
+    display:inline-flex;align-items:center;gap:6px;min-height:31px;padding:7px 10px;
+    border:1px solid var(--line2);border-radius:10px;background:var(--panel);
+    font:10.5px/1 var(--mono);letter-spacing:.11em;text-transform:uppercase;color:var(--muted);
+  }
+  .chip strong{font-weight:500;color:var(--ink)}
+  .chip-version{border-color:rgba(231,165,79,.45);color:var(--accent)}
+  .masthead-note{
+    display:grid;grid-template-columns:150px minmax(0,1fr);gap:20px;max-width:760px;
+    margin-top:38px;padding-top:16px;border-top:1px solid var(--line);
+    color:var(--muted);font-size:14px;line-height:1.6;
+  }
+  .masthead-note .k{
+    padding-top:3px;font:10px/1.3 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--dim);
+  }
+  .masthead-note p{margin:0}
+
+  /* ---------- mobile contents ---------- */
+  .toc-mobile{display:none;margin:26px 0 0;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+  .toc-mobile summary{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:14px 16px;cursor:pointer;list-style:none;
+    font:11px/1.3 var(--mono);letter-spacing:.15em;text-transform:uppercase;color:var(--ink);
+  }
+  .toc-mobile summary::-webkit-details-marker{display:none}
+  .toc-mobile summary::after{content:"+";font:16px/1 var(--mono);color:var(--accent)}
+  .toc-mobile[open] summary::after{content:"−"}
+  .toc-mobile .count{color:var(--dim);font-weight:400;letter-spacing:.08em}
+  .toc-mobile ol{list-style:none;margin:0;padding:2px 16px 14px;border-top:1px solid var(--line)}
+  .toc-mobile li{margin:0}
+  .toc-mobile a{
+    display:flex;gap:10px;padding:8px 0;border-bottom:1px solid var(--line);
+    color:var(--muted);text-decoration:none;font-size:14px;
+  }
+  .toc-mobile li:last-child a{border-bottom:0}
+  .toc-mobile a span{min-width:20px;padding-top:2px;font:10px/1.4 var(--mono);color:var(--dim)}
+  .toc-mobile a.active{color:var(--ink)}
+  .toc-mobile a.active span{color:var(--accent)}
+
+  /* ---------- sections ---------- */
+  .doc section{
+    border-top:1px solid var(--line);padding-top:30px;margin-top:64px;scroll-margin-top:24px;
+  }
+  .sec-head{
+    display:grid;grid-template-columns:52px minmax(0,1fr);gap:8px;align-items:start;margin-bottom:26px;
+  }
+  .sec-num{padding-top:9px;font:11px/1.2 var(--mono);letter-spacing:.08em;color:var(--accent)}
+  .overline{
+    margin:0 0 7px;font:10px/1.3 var(--mono);letter-spacing:.17em;text-transform:uppercase;color:var(--dim);
+  }
+  h2{
+    margin:0;font-size:clamp(26px,3vw,31px);line-height:1.12;letter-spacing:-.025em;font-weight:600;
+  }
+  h3{margin:32px 0 9px;font-size:17px;line-height:1.35;letter-spacing:-.01em;font-weight:600}
+  h4{
+    margin:22px 0 7px;font:10px/1.3 var(--mono);letter-spacing:.16em;text-transform:uppercase;color:var(--accent);
+  }
+  .prose{max-width:var(--max)}
+  .doc p{margin:0 0 15px}
+  .doc ul,.doc ol{max-width:var(--max);margin:0 0 18px;padding-left:22px}
+  .doc li{margin:0 0 7px;padding-left:2px}
+  .doc li::marker{color:var(--accent)}
+  .doc a{color:var(--accent);text-decoration:none;border-bottom:1px solid rgba(231,165,79,.35)}
+  .doc a:hover{border-bottom-color:var(--accent)}
+  strong{font-weight:600;color:var(--ink)}
+  em{font-style:italic;color:var(--ink)}
+  .muted{color:var(--muted)}
+  .nowrap{white-space:nowrap}
+
+  /* ---------- inline code ---------- */
+  :not(pre) > code{
+    font-family:var(--mono);font-size:.86em;font-variant-ligatures:none;
+    background:var(--panel2);border:1px solid var(--line);border-radius:5px;
+    padding:1px 5px;color:var(--ink);overflow-wrap:anywhere;
+  }
+
+  /* ---------- tables ---------- */
+  .table-wrap{
+    max-width:100%;margin:18px 0 26px;overflow-x:auto;
+    border:1px solid var(--line);border-radius:10px;background:var(--panel);
+  }
+  .table-wrap:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+  table{width:100%;min-width:700px;border-collapse:collapse;font-size:14px;line-height:1.5}
+  thead th{
+    padding:11px 14px;border-bottom:1px solid var(--line2);background:var(--panel2);
+    font:10px/1.25 var(--mono);letter-spacing:.13em;text-transform:uppercase;color:var(--dim);
+    text-align:left;vertical-align:bottom;white-space:nowrap;
+  }
+  td{padding:11px 14px;border-bottom:1px solid var(--line);vertical-align:top;color:var(--muted)}
+  tbody tr:last-child td{border-bottom:0}
+  td:first-child{color:var(--ink)}
+  td code{font-size:.9em}
+  td strong{font-weight:600}
+  tr.group th{
+    padding:9px 14px;border-top:1px solid var(--line2);border-bottom:1px solid var(--line);
+    background:var(--bg2);font:10px/1.3 var(--mono);letter-spacing:.16em;text-transform:uppercase;
+    color:var(--accent);font-weight:500;text-align:left;
+  }
+  tr.group:first-child th{border-top:0}
+  .table-wrap.paths table{min-width:640px}
+  .table-wrap.paths td code{white-space:normal;overflow-wrap:anywhere}
+  .table-wrap.api table{min-width:820px}
+
+  /* ---------- notes ---------- */
+  .note{
+    max-width:var(--max);margin:22px 0;padding:15px 18px;
+    border:1px solid var(--line);border-left:2px solid var(--accent);border-radius:10px;
+    background:var(--panel);color:var(--muted);font-size:14.5px;line-height:1.6;
+  }
+  .note p{max-width:none;margin:0 0 10px}
+  .note p:last-child{margin:0}
+  .note .k{
+    display:block;margin-bottom:7px;font:10px/1.3 var(--mono);
+    letter-spacing:.16em;text-transform:uppercase;color:var(--accent);
+  }
+  .note strong{color:var(--ink)}
+  .note.danger{border-left-color:var(--danger)}
+  .note.danger .k{color:var(--danger)}
+
+  /* ---------- code blocks ---------- */
+  .code{
+    max-width:100%;margin:18px 0 24px;overflow:hidden;
+    border:1px solid var(--line);border-radius:10px;background:var(--bg2);
+  }
+  .code-head{
+    display:flex;align-items:center;justify-content:space-between;gap:12px;
+    padding:8px 10px 8px 14px;border-bottom:1px solid var(--line);background:var(--panel);
+  }
+  .code-lang{font:10px/1.3 var(--mono);letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
+  .copy{
+    appearance:none;border:1px solid var(--line2);background:transparent;color:var(--muted);
+    border-radius:7px;padding:5px 9px;cursor:pointer;
+    font:10px/1.2 var(--mono);letter-spacing:.1em;text-transform:uppercase;
+    transition:color .15s ease,border-color .15s ease;
+  }
+  .copy:hover{color:var(--accent);border-color:var(--accent)}
+  .copy.ok{color:var(--ok);border-color:var(--ok)}
+  .code pre{
+    margin:0;padding:15px 16px;overflow-x:auto;tab-size:2;
+    font:13.5px/1.65 var(--mono);font-variant-ligatures:none;color:var(--ink);
+  }
+  .code pre code{font:inherit;background:none;border:0;padding:0;color:inherit;white-space:pre}
+
+  /* ---------- figures ---------- */
+  .fig{max-width:100%;margin:28px 0 30px}
+  .fig img{
+    display:block;width:100%;height:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel);
+  }
+  .fig figcaption{
+    display:grid;grid-template-columns:152px minmax(0,1fr);gap:14px;
+    padding-top:10px;color:var(--muted);font-size:13px;line-height:1.5;
+  }
+  .fig .tag{
+    padding-top:2px;font:10px/1.4 var(--mono);letter-spacing:.12em;text-transform:uppercase;color:var(--accent);
+  }
+
+  /* ---------- key lists ---------- */
+  .twocol{display:grid;grid-template-columns:1fr 1fr;gap:16px;max-width:100%;margin:14px 0 22px}
+  .keybox{border:1px solid var(--line);border-radius:10px;background:var(--panel);padding:15px 16px}
+  .keybox h4{margin:0 0 9px}
+  .keybox p{margin:0;font:12.5px/1.75 var(--mono);color:var(--muted);overflow-wrap:anywhere}
+
+  /* ---------- footer ---------- */
+  .foot{
+    display:flex;justify-content:space-between;gap:28px;
+    margin-top:72px;padding:26px 0 60px;border-top:1px solid var(--line);
+    color:var(--dim);font-size:12.5px;line-height:1.6;
+  }
+  .foot p{max-width:52ch;margin:0}
+  .foot b{color:var(--ink);font-weight:600}
+
+  .sr-only{
+    position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;
+    clip:rect(0,0,0,0);white-space:nowrap;border:0;
+  }
+
+  :focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
+
+  @media (max-width:1100px){
+    .shell{display:block;padding:0 28px}
+    .rail{display:none}
+    .toc-mobile{display:block}
+    main{max-width:none;padding-top:36px}
+    .masthead{padding-top:44px}
+  }
+  @media (max-width:700px){
+    .shell{padding:0 18px}
+    .masthead{padding:38px 0 46px}
+    .masthead h1{font-size:clamp(72px,22vw,104px)}
+    .masthead-note{grid-template-columns:1fr;gap:6px}
+    .sec-head{grid-template-columns:34px minmax(0,1fr);gap:6px}
+    h2{font-size:26px}
+    .fig figcaption{grid-template-columns:1fr;gap:5px}
+    .twocol{grid-template-columns:1fr}
+    .foot{display:block}
+    .foot p{margin-top:8px}
+    .doc section{margin-top:52px}
+  }
+  @media (prefers-reduced-motion:reduce){
+    html{scroll-behavior:auto}
+    *,*::before,*::after{animation:none!important;transition:none!important}
+  }
+
+  /* ---------- print ---------- */
+  @page{margin:18mm}
+  @media print{
+    :root{
+      --bg:#fff;--bg2:#fff;--panel:#fff;--panel2:#f6f6f6;--panel3:#eee;
+      --line:#d2d2d2;--line2:#b9b9b9;--ink:#000;--muted:#333;--dim:#555;
+      --accent:#7a4a00;--danger:#8a0000;--ok:#1d6b3a;
+    }
+    html,body{background:#fff;color:#000}
+    body{font-size:10.5pt;line-height:1.55}
+    .shell{display:block;max-width:none;padding:0}
+    main{max-width:none;padding:0}
+    .rail,.toc-mobile,.skip,.copy{display:none!important}
+    .masthead{padding:0 0 18pt}
+    .masthead h1{font-size:56pt;margin:8pt 0 14pt}
+    .promise{font-size:13pt}
+    .doc section{margin-top:20pt;padding-top:12pt}
+    h2{font-size:18pt}
+    h3{font-size:12pt}
+    .prose,.doc p,.doc ul,.doc ol,.note{max-width:none}
+    a{color:#000;text-decoration:none;border-bottom:0}
+    .table-wrap{overflow:visible;border-color:#bbb;break-inside:avoid;page-break-inside:avoid}
+    table{min-width:0;font-size:9pt}
+    thead th{background:#f2f2f2;color:#000;border-color:#bbb}
+    td{border-color:#ddd}
+    tr.group th{background:#eee;color:#000;border-color:#bbb}
+    .code,.note,.fig,.keybox{break-inside:avoid;page-break-inside:avoid}
+    .code pre{white-space:pre-wrap;word-break:break-word}
+    .code-head{background:#f2f2f2}
+    .fig img{border-color:#bbb}
+    .note{border-color:#bbb;border-left-color:#7a4a00}
+    h2,h3,h4{break-after:avoid;page-break-after:avoid}
+    .foot{display:block;margin-top:24pt;padding:12pt 0 0;border-color:#bbb}
+  }
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+
+<div class="shell">
+  <aside class="rail">
+    <nav class="rail-nav" aria-label="On this page">
+      <p class="rail-label">On this page</p>
+      <ol>
+        <li><a href="#what"><span>01</span>What it is</a></li>
+        <li><a href="#quickstart"><span>02</span>Quick start</a></li>
+        <li><a href="#studio"><span>03</span>The Studio</a></li>
+        <li><a href="#commands"><span>04</span>Command reference</a></li>
+        <li><a href="#settings"><span>05</span>Settings reference</a></li>
+        <li><a href="#profiles"><span>06</span>Profiles and auto rules</a></li>
+        <li><a href="#packs"><span>07</span>Sound sets</a></li>
+        <li><a href="#api"><span>08</span>Studio API</a></li>
+        <li><a href="#troubleshooting"><span>09</span>Troubleshooting</a></li>
+        <li><a href="#files"><span>10</span>Files and logs</a></li>
+        <li><a href="#privacy"><span>11</span>Privacy and safety</a></li>
+        <li><a href="#developers"><span>12</span>For developers</a></li>
+      </ol>
+    </nav>
+    <div class="rail-foot">
+      <div><b>CHIRP 0.27.0</b></div>
+      <div>16 cues · 30 hooks</div>
+      <div>Observer only</div>
+    </div>
+  </aside>
+
+  <main id="main">
+    <header class="masthead">
+      <p class="kicker"><span class="mark" aria-hidden="true"></span>Hermes plugin · reference</p>
+      <h1>CHIRP</h1>
+      <p class="promise">A chime when Hermes starts, a tick when a prompt leaves, a click for every tool, a sting when the turn lands, a buzz on failure, and a warp chirp when the model changes.</p>
+      <ul class="chips" aria-label="At a glance">
+        <li class="chip"><strong>16</strong> cues</li>
+        <li class="chip">Windows</li>
+        <li class="chip">MIT</li>
+        <li class="chip">local only</li>
+        <li class="chip chip-version">v0.27.0</li>
+      </ul>
+      <div class="masthead-note">
+        <span class="k">What this page is</span>
+        <p>The working reference for chirp 0.27.0: install, the Studio, every command and settings key, how packs are verified, the local API, and the failure modes worth recognising.</p>
+      </div>
+    </header>
+
+    <details class="toc-mobile">
+      <summary><span>Contents</span><span class="count">12 sections</span></summary>
+      <ol>
+        <li><a href="#what"><span>01</span>What it is</a></li>
+        <li><a href="#quickstart"><span>02</span>Quick start</a></li>
+        <li><a href="#studio"><span>03</span>The Studio</a></li>
+        <li><a href="#commands"><span>04</span>Command reference</a></li>
+        <li><a href="#settings"><span>05</span>Settings reference</a></li>
+        <li><a href="#profiles"><span>06</span>Profiles and auto rules</a></li>
+        <li><a href="#packs"><span>07</span>Sound sets</a></li>
+        <li><a href="#api"><span>08</span>Studio API</a></li>
+        <li><a href="#troubleshooting"><span>09</span>Troubleshooting</a></li>
+        <li><a href="#files"><span>10</span>Files and logs</a></li>
+        <li><a href="#privacy"><span>11</span>Privacy and safety</a></li>
+        <li><a href="#developers"><span>12</span>For developers</a></li>
+      </ol>
+    </details>
+
+    <div class="doc">
+      <section id="what" aria-labelledby="what-title">
+        <div class="sec-head">
+          <span class="sec-num">01</span>
+          <div>
+            <p class="overline">The shape of it</p>
+            <h2 id="what-title">What it is</h2>
+          </div>
+        </div>
+        <div class="prose">
+          <p>chirp is a Hermes plugin that gives the terminal a small, deliberate sound layer. It listens to lifecycle hooks — session start, prompt, each tool call, turn end, model change — and plays a short WAV from a local pack. The shipped pack carries sixteen cues; a pack is a folder of mono 16-bit WAVs.</p>
+          <p>It is observer-only. Every hook returns immediately, every callback is wrapped, and playback runs on one daemon thread with a bounded queue. A missing file, a dead audio device, a malformed WAV, or an edge case in the morpher cannot raise into Hermes or change a tool result. The worst case is silence.</p>
+          <p>Surfaces decide where sound is allowed. The default is <code>cli</code> and <code>tui</code>; bots such as Telegram and Discord stay silent unless you add their platform name. Each surface can carry its own volume multiplier, each cue can be switched off, and profiles can swap the whole setup without overwriting the base layer. <code>HERMES_CHIRP=0</code> is the hard kill switch.</p>
+        </div>
+      </section>
+
+      <section id="quickstart" aria-labelledby="quickstart-title">
+        <div class="sec-head">
+          <span class="sec-num">02</span>
+          <div>
+            <p class="overline">From a folder to a chime</p>
+            <h2 id="quickstart-title">Quick start</h2>
+          </div>
+        </div>
+        <div class="prose">
+          <p>The plugin lives in the profile's plugin directory, under the folder name <code>chirp</code>. Copy the Python modules, the manifest, <code>sounds/</code> and <code>app/</code>; <code>packs/</code> is build material, not runtime.</p>
+        </div>
+
+        <h3>1. Copy the plugin</h3>
+        <div class="code">
+          <div class="code-head"><span class="code-lang">powershell</span><button class="copy" type="button" data-copy>Copy</button></div>
+          <pre><code>cd ~\hermes-chirp
+$plugin = "$env:HERMES_HOME\plugins\chirp"
+New-Item -ItemType Directory -Force $plugin | Out-Null
+Copy-Item __init__.py, chirp.py, chirp_dsp.py, plugin.yaml -Destination $plugin
+Copy-Item sounds, app -Destination $plugin -Recurse</code></pre>
+        </div>
+        <p class="muted">Use the <code>$HERMES_HOME</code> of the profile you actually run. The folder must be named <code>chirp</code>; the plugin loader uses the directory name.</p>
+
+        <h3>2. Enable it once</h3>
+        <div class="code">
+          <div class="code-head"><span class="code-lang">shell</span><button class="copy" type="button" data-copy>Copy</button></div>
+          <pre><code>hermes plugins enable chirp</code></pre>
+        </div>
+
+        <h3>3. Install the panel and tray</h3>
+        <div class="prose">
+          <p>The panel and tray have their own venv. The installer uses <code>uv</code>, creates <code>app\.venv</code>, installs <code>pystray</code>, <code>pillow</code> and <code>tkinterdnd2</code>, registers <code>HKCU\...\Run\ChirpTray</code>, and starts the tray hidden. <code>-NoAutostart</code> and <code>-NoStart</code> skip either half.</p>
+        </div>
+        <div class="code">
+          <div class="code-head"><span class="code-lang">powershell</span><button class="copy" type="button" data-copy>Copy</button></div>
+          <pre><code>powershell -ExecutionPolicy Bypass -File "$env:HERMES_HOME\plugins\chirp\app\install_ui.ps1"</code></pre>
+        </div>
+
+        <h3>4. Check it and play one cue</h3>
+        <div class="code">
+          <div class="code-head"><span class="code-lang">shell</span><button class="copy" type="button" data-copy>Copy</button></div>
+          <pre><code>hermes chirp doctor
+hermes chirp play boot</code></pre>
+        </div>
+        <div class="prose">
+          <p><code>doctor</code> checks <code>winsound</code>, the pack directory, all sixteen expected WAVs, the panel palette's WCAG pairs, the live config and the <code>HERMES_CHIRP</code> kill switch. <code>play boot</code> forces one cue through the same path the hooks use; it ignores mute, surfaces and quiet hours, so it is the cleanest test of the audio chain.</p>
+          <p>A healthy doctor ends with <code>All good.</code> A missing cue is reported by name. A custom pack can be partial and still play because a missing cue falls back to <code>tool_generic.wav</code>, but the doctor will still call the gap a problem.</p>
+        </div>
+
+        <aside class="note">
+          <span class="k">Settings path</span>
+          <p>Settings live at <code>&lt;plugin&gt;\settings.json</code>. <code>CHIRP_SETTINGS</code> overrides that path for the engine, CLI, panel and Studio; if you set it for one process, set it for all of them. <code>rotation.json</code> sits beside the settings file. The JSONL logs sit beside the plugin.</p>
+        </aside>
+      </section>
+
+      <section id="studio" aria-labelledby="studio-title">
+        <div class="sec-head">
+          <span class="sec-num">03</span>
+          <div>
+            <p class="overline">The local console</p>
+            <h2 id="studio-title">The Studio</h2>
+          </div>
+        </div>
+        <div class="prose">
+          <p>The Studio is a local web console over the same engine. It is a single HTML file served by <code>chirp_studio.py</code>; there is no build step, no npm, and no external asset.</p>
+        </div>
+        <div class="code">
+          <div class="code-head"><span class="code-lang">shell</span><button class="copy" type="button" data-copy>Copy</button></div>
+          <pre><code>hermes chirp studio
+hermes chirp studio --port 8792 --no-open</code></pre>
+        </div>
+        <div class="prose">
+          <p>The server binds <code>127.0.0.1</code>. With no <code>--port</code> it takes an ephemeral port; <code>--no-open</code> stops the browser launch. It prints the full URL once, including the token, and blocks until Ctrl+C.</p>
+          <p>Every write goes through the same <code>settings.json</code> the panel and CLI use. Profile-scoped keys go into the active profile; <code>pack_rotation</code> and the auto rules stay top-level. The engine re-reads settings at most once a second, so a change lands in a running gateway without a restart.</p>
+          <p>The page opened from disk (<code>app/studio.html</code>) is a demo with sample data. The live page is the one the server prints.</p>
+        </div>
+
+        <div class="table-wrap" role="region" aria-label="The four Studio pages" tabindex="0">
+          <table>
+            <thead><tr><th scope="col">Page</th><th scope="col">What you do there</th></tr></thead>
+            <tbody>
+              <tr><td><strong>Sounds</strong></td><td>Master volume and mute; the sixteen cue rows with on/off, level, trim, gap and morph preset; preview one cue; test the whole set; replace a cue's WAV (written to the active pack's <code>custom/</code> and assigned to that cue); reset a cue.</td></tr>
+              <tr><td><strong>Profiles</strong></td><td>Use, create, duplicate and delete overlays; see each profile's volume and pack; edit auto rules against a live day plan. A new profile snapshots the effective layer.</td></tr>
+              <tr><td><strong>Sound sets</strong></td><td>Installed sets with cue counts, use/delete, the rotation switch and per-set checkboxes, the pack index URL, and install or reinstall with progress. Deletion is limited to user-installed sets.</td></tr>
+              <tr><td><strong>Settings</strong></td><td>Thinking tick, minimum gap, surfaces, quiet hours, the three alert thresholds and the pack library summary. The sidebar's Alerts item opens this page; alerts do not have a separate screen.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <figure class="fig">
+          <img src="../screenshots/studio-sounds.png" alt="The chirp Studio Sounds page: master output at 60 percent, a waveform, sixteen cue rows, and a selected-cue inspector for the done sound." loading="lazy" decoding="async" width="1440" height="900">
+          <figcaption><span class="tag">Studio / Sounds</span><span>Master output, the sixteen cue rows, and the inspector for the selected cue. Every change is written to the same <code>settings.json</code> the CLI reads.</span></figcaption>
+        </figure>
+
+        <aside class="note">
+          <span class="k">Not a remote console</span>
+          <p>The Studio is bound to loopback and gated by a per-process token. It is not intended to be exposed on a network interface. The API section has the exact token rule.</p>
+        </aside>
+      </section>
+
+      <section id="commands" aria-labelledby="commands-title">
+        <div class="sec-head">
+          <span class="sec-num">04</span>
+          <div>
+            <p class="overline">The whole surface</p>
+            <h2 id="commands-title">Command reference</h2>
+          </div>
+        </div>
+        <div class="prose">
+          <p>Every subcommand registered in <code>__init__.py</code>. Examples assume the plugin is enabled and <code>hermes</code> is on PATH. Unless a row says read-only, the command writes <code>settings.json</code>; profile-scoped keys go into the active profile, global keys into the base layer. <code>play</code> and <code>test</code> force playback; almost everything else respects the filters.</p>
+        </div>
+
+        <h3>Core</h3>
+        <div class="table-wrap" role="region" aria-label="Core chirp commands" tabindex="0">
+          <table>
+            <thead><tr><th scope="col">Command</th><th scope="col">Example</th><th scope="col">What it changes</th></tr></thead>
+            <tbody>
+              <tr><td><code>list</code></td><td><code>hermes chirp list</code></td><td>Read-only. Prints the playing pack, its sound names and a fixed event map.</td></tr>
+              <tr><td><code>play &lt;name&gt;</code></td><td><code>hermes chirp play boot</code></td><td>Read-only. Force-plays one cue by stem; bypasses enabled, surfaces, per-cue mute, quiet hours and gaps. Prints <code>played</code> or <code>could not play</code>.</td></tr>
+              <tr><td><code>test [name]</code></td><td><code>hermes chirp test done</code></td><td>Read-only. Plays every cue in the pack (or one named cue) with its duration, then <code>done.</code></td></tr>
+              <tr><td><code>doctor [--contrast]</code></td><td><code>hermes chirp doctor --contrast</code></td><td>Read-only. Checks winsound, pack dir, the sixteen expected stems, palette contrast, config and kill switch. <code>--contrast</code> prints the full WCAG table.</td></tr>
+              <tr><td><code>volume [0-1]</code></td><td><code>hermes chirp volume 0.4</code></td><td>Writes <code>volume</code>. No value prints the current level; a value is clamped to 0–1 and plays <code>prompt</code> as confirmation.</td></tr>
+              <tr><td><code>ui</code></td><td><code>hermes chirp ui</code></td><td>No settings. Opens the Tk panel, or the tray if <code>app\.venv</code> exists.</td></tr>
+              <tr><td><code>studio [--port] [--no-open]</code></td><td><code>hermes chirp studio --port 8792 --no-open</code></td><td>No settings until a page writes. Serves the local Studio; blocks until Ctrl+C.</td></tr>
+              <tr><td><code>stats</code></td><td><code>hermes chirp stats</code></td><td>Read-only. Counts the last 5,000 lines of <code>events.jsonl</code> by hook and prints the top 15.</td></tr>
+              <tr><td><code>trace on|off</code></td><td><code>hermes chirp trace on</code></td><td>Writes or removes the <code>TRACE</code> marker in the plugin folder. Hook lines go to <code>$HERMES_HOME/logs/chirp-trace.log</code>.</td></tr>
+              <tr><td><code>diagnostics [--zip [PATH]]</code></td><td><code>hermes chirp diagnostics --zip</code></td><td>Read-only; optionally writes a zip. Prints doctor, recent alerts and events, and panel/tray tails.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Config</h3>
+        <div class="table-wrap" role="region" aria-label="chirp config commands" tabindex="0">
+          <table>
+            <thead><tr><th scope="col">Command</th><th scope="col">Example</th><th scope="col">What it changes</th></tr></thead>
+            <tbody>
+              <tr><td><code>config get [key]</code></td><td><code>hermes chirp config get alerts.context_pct</code></td><td>Read-only. With no key, dumps the effective settings (defaults filled, active profile overlaid), with secret-looking keys masked. With a key, prints that value or <code>(unset)</code>.</td></tr>
+              <tr><td><code>config set &lt;key&gt; &lt;value&gt;</code></td><td><code>hermes chirp config set volume 0.35</code></td><td>Writes. Dotted keys work (<code>alerts.context_pct</code>). <code>on</code>/<code>yes</code>/<code>off</code>/<code>no</code> become booleans; otherwise JSON is tried, then the raw string. Values are stored as given; playback clamps ranges.</td></tr>
+              <tr><td><code>config unset &lt;key&gt;</code></td><td><code>hermes chirp config unset quiet_hours</code></td><td>Writes. Removes the key from the active profile (if it is a profile key and a profile is active) or from the base, so the code default applies again.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Profiles and presets</h3>
+        <div class="table-wrap" role="region" aria-label="chirp profile and preset commands" tabindex="0">
+          <table>
+            <thead><tr><th scope="col">Command</th><th scope="col">Example</th><th scope="col">What it changes</th></tr></thead>
+            <tbody>
+              <tr><td><code>profile list</code></td><td><code>hermes chirp profile list</code></td><td>Read-only. <code>default</code> plus saved profiles, with <code>*</code> on the effective one.</td></tr>
+              <tr><td><code>profile use &lt;name&gt;</code></td><td><code>hermes chirp profile use night</code></td><td>Sets <code>active_profile</code>. Does not copy values into the base.</td></tr>
+              <tr><td><code>profile save &lt;name&gt;</code></td><td><code>hermes chirp profile save desk</code></td><td>Snapshots the effective values of the eighteen <code>PROFILE_KEYS</code> under <code>&lt;name&gt;</code> and makes it active.</td></tr>
+              <tr><td><code>profile delete &lt;name&gt;</code></td><td><code>hermes chirp profile delete desk</code></td><td>Removes a saved profile; if it was active, <code>active_profile</code> returns to <code>default</code>. The CLI does not remove auto rules that name it; the Studio does.</td></tr>
+              <tr><td><code>profile duplicate &lt;src&gt; &lt;dst&gt;</code></td><td><code>hermes chirp profile duplicate night late</code></td><td>Deep-copies a saved profile to a new name; the active profile is unchanged.</td></tr>
+              <tr><td><code>profile rename &lt;old&gt; &lt;new&gt;</code></td><td><code>hermes chirp profile rename late night-owl</code></td><td>Renames a saved profile and updates <code>active_profile</code> and any auto rules that named it.</td></tr>
+              <tr><td><code>preset list</code></td><td><code>hermes chirp preset list</code></td><td>Read-only. Prints the built-in preset names.</td></tr>
+              <tr><td><code>preset install &lt;name&gt;</code></td><td><code>hermes chirp preset install focus</code></td><td>Builds a full profile from a preset, saves it, and activates it.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Packs, events and alerts</h3>
+        <div class="table-wrap" role="region" aria-label="chirp pack, event and alert commands" tabindex="0">
+          <table>
+            <thead><tr><th scope="col">Command</th><th scope="col">Example</th><th scope="col">What it changes</th></tr></thead>
+            <tbody>
+              <tr><td><code>pack list</code></td><td><code>hermes chirp pack list</code></td><td>Read-only. <code>*</code> marks the playing set; each row says <code>user</code> or <code>plugin</code>.</td></tr>
+              <tr><td><code>pack use &lt;name&gt;</code></td><td><code>hermes chirp pack use lofi-study</code></td><td>Writes <code>pack</code> in the active layer. The name must be installed.</td></tr>
+              <tr><td><code>pack new &lt;name&gt;</code></td><td><code>hermes chirp pack new my-pack</code></td><td>Copies the current pack into <code>$HERMES_HOME/chirp-packs/&lt;name&gt;</code> and switches to it.</td></tr>
+              <tr><td><code>pack delete &lt;name&gt;</code></td><td><code>hermes chirp pack delete my-pack</code></td><td>Deletes a user-installed pack only; <code>default</code> and shipped packs are protected. If it was playing, <code>pack</code> returns to <code>default</code>.</td></tr>
+              <tr><td><code>pack rotate</code></td><td><code>hermes chirp pack rotate show</code></td><td>Read-only. Prints on/off, how many chosen sets are installed, and the next set.</td></tr>
+              <tr><td><code>pack rotate on|off</code></td><td><code>hermes chirp pack rotate on</code></td><td>Writes <code>pack_rotation.enabled</code> at the base layer.</td></tr>
+              <tr><td><code>pack rotate set &lt;pack&gt; ...</code></td><td><code>hermes chirp pack rotate set lofi-study ambient-drone</code></td><td>Writes the installed subset to <code>pack_rotation.packs</code> and enables rotation. Unknown names are ignored.</td></tr>
+              <tr><td><code>pack rotate next</code></td><td><code>hermes chirp pack rotate next</code></td><td>Advances <code>rotation.json</code> now; this process plays the chosen set immediately, and the next session continues from there.</td></tr>
+              <tr><td><code>event list</code></td><td><code>hermes chirp event list</code></td><td>Read-only. Numbered bindings with hook, field/regex, sound and cooldown.</td></tr>
+              <tr><td><code>event add &lt;hook&gt; &lt;sound&gt;</code></td><td><code>hermes chirp event add post_tool_call tool_generic --field tool_name --regex "mcp__"</code></td><td>Appends an observer-hook binding. <code>--field</code> and <code>--regex</code> narrow the match; <code>--cooldown-ms</code> defaults to 500; <code>--label</code> is display text.</td></tr>
+              <tr><td><code>event remove &lt;n&gt;</code></td><td><code>hermes chirp event remove 1</code></td><td>Removes binding <code>&lt;n&gt;</code> (1-based).</td></tr>
+              <tr><td><code>alert test</code></td><td><code>hermes chirp alert test</code></td><td>Writes a <code>turn_failed</code> alert to <code>alerts.jsonl</code> and plays <code>error</code>; bypasses that kind's rate limit, not the alerts master switch.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h4>Bindable observer hooks</h4>
+        <div class="code">
+          <div class="code-head"><span class="code-lang">text</span><button class="copy" type="button" data-copy>Copy</button></div>
+          <pre><code>post_tool_call  pre_verify  pre_auxiliary_call  post_auxiliary_call
+on_session_open  on_session_reset  on_session_finalize  on_session_delete
+on_skill_lifecycle  subagent_stop  agent_loop_stopped  post_approval_response
+on_human_input_request  on_human_input_resolved
+kanban_task_completed  kanban_task_blocked  post_curator_run
+on_stream_start  on_stream_end</code></pre>
+        </div>
+        <p class="muted">These are the hooks chirp records and binds; they do not have built-in cues. The main lifecycle hooks already have their own sounds and are not the binding surface.</p>
+
+        <h3>Slash commands</h3>
+        <div class="table-wrap" role="region" aria-label="chirp slash commands" tabindex="0">
+          <table>
+            <thead><tr><th scope="col">Slash</th><th scope="col">Example</th><th scope="col">What it changes</th></tr></thead>
+            <tbody>
+              <tr><td><code>/chirp</code></td><td><code>/chirp</code></td><td>Read-only status: on/off, volume, pack, effective profile, sound count.</td></tr>
+              <tr><td><code>/chirp on|off</code></td><td><code>/chirp off</code></td><td>Writes <code>enabled</code> in the active layer.</td></tr>
+              <tr><td><code>/chirp volume &lt;0-1&gt;</code></td><td><code>/chirp volume 0.4</code></td><td>Writes <code>volume</code>, then plays <code>prompt</code>.</td></tr>
+              <tr><td><code>/chirp test</code></td><td><code>/chirp test</code></td><td>Plays <code>prompt</code> once.</td></tr>
+              <tr><td><code>/chirp profile &lt;name&gt;</code></td><td><code>/chirp profile night</code></td><td>Sets <code>active_profile</code>.</td></tr>
+              <tr><td><code>/chirp preset &lt;name&gt;</code></td><td><code>/chirp preset focus</code></td><td>Installs a preset as a full profile and activates it.</td></tr>
+              <tr><td><code>/chirp pack &lt;name&gt;</code></td><td><code>/chirp pack lofi-study</code></td><td>Writes <code>pack</code> in the active layer.</td></tr>
+              <tr><td><code>/chirp pack rotate ...</code></td><td><code>/chirp pack rotate next</code></td><td>Toggles rotation or advances it; <code>next</code> changes what this process plays.</td></tr>
+              <tr><td><code>/chirp morph &lt;preset&gt;</code></td><td><code>/chirp morph ghost</code></td><td>Writes the global <code>morph</code> object from a preset.</td></tr>
+              <tr><td><code>/chirp mute [topic]</code></td><td><code>/chirp mute tools</code></td><td>Sets the matching group flag to false. Topics: <code>tools</code>, <code>turn</code>, <code>session</code>, <code>ui</code>, <code>model</code>, <code>think</code>, <code>all</code>; no topic means <code>all</code>.</td></tr>
+              <tr><td><code>/chirp unmute [topic]</code></td><td><code>/chirp unmute all</code></td><td>Sets <code>enabled</code> true, or the matching group flag true.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <aside class="note">
+          <span class="k">What mute means</span>
+          <p><code>/chirp mute all</code> is not a separate mute flag; it sets <code>enabled: false</code>. <code>/chirp unmute all</code> sets it back. The per-topic forms set <code>tool_sounds</code>, <code>turn_sounds</code>, <code>session_sounds</code>, <code>ui_sounds</code>, <code>model_sounds</code> or <code>think_sounds</code>.</p>
+        </aside>
+      </section>
+
+      <section id="settings" aria-labelledby="settings-title">
+        <div class="sec-head">
+          <span class="sec-num">05</span>
+          <div>
+            <p class="overline">Every key in DEFAULTS</p>
+            <h2 id="settings-title">Settings reference</h2>
+          </div>
+        </div>
+        <div class="prose">
+          <p><code>settings.json</code> is allowed to be sparse. <code>with_defaults</code> merges the file over <code>DEFAULTS</code> on every read, one level deep for nested objects, so a file containing only <code>{"volume":0.35}</code> still has every key when read. <code>hermes chirp config get</code> prints that merged view.</p>
+        </div>
+
+        <div class="table-wrap" role="region" aria-label="Settings keys, types, defaults and effects" tabindex="0">
+          <table>
+            <thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr class="group"><th colspan="3">Playback</th></tr>
+              <tr><td><code>enabled</code></td><td>bool · <code>true</code></td><td>Master switch. <code>HERMES_CHIRP=0</code> overrides it.</td></tr>
+              <tr><td><code>volume</code></td><td>float · <code>0.6</code></td><td>Master gain, clamped 0–1, applied to samples before playback.</td></tr>
+              <tr><td><code>min_gap_ms</code></td><td>int · <code>90</code></td><td>Global floor between any two accepted cues, in milliseconds.</td></tr>
+              <tr><td><code>per_sound</code></td><td>object · <code>{}</code></td><td>Per-cue overrides. Each entry may carry <code>enabled</code> (true), <code>volume</code> (1.0), <code>trim_ms</code> (0) and <code>gap_ms</code> (220).</td></tr>
+              <tr><td><code>morph</code></td><td>object · <code>{pitch:0, tape:1, reverse:false, crush:16, echo:0, wobble:0, humanise:0}</code></td><td>Global morpher: pitch in semitones, tape speed, reverse, crush bit depth, echo mix, wobble depth, humanise in cents.</td></tr>
+              <tr><td><code>per_sound_morph</code></td><td>object · <code>{}</code></td><td>Per-cue morpher overrides, merged on top of the global object.</td></tr>
+              <tr><td><code>assign</code></td><td>object · <code>{}</code></td><td>Cue to filename. The engine looks in the pack root, then <code>custom/</code>; the Studio's Replace WAV writes there.</td></tr>
+              <tr><td><code>quiet_hours</code></td><td>object · <code>{"from":"","to":""}</code></td><td>Mute window in local time. Empty disables; a window may cross midnight. Alerts ignore it.</td></tr>
+              <tr><td><code>session_sounds</code></td><td>bool · <code>true</code></td><td><code>boot</code> on plugin load and session start.</td></tr>
+              <tr><td><code>turn_sounds</code></td><td>bool · <code>true</code></td><td><code>prompt</code>, <code>done</code>, <code>error</code>, <code>stop</code>.</td></tr>
+              <tr><td><code>tool_sounds</code></td><td>bool · <code>true</code></td><td>Per-tool clicks.</td></tr>
+              <tr><td><code>model_sounds</code></td><td>bool · <code>true</code></td><td><code>model</code> warp on <code>/model</code> and when the running model changes.</td></tr>
+              <tr><td><code>ui_sounds</code></td><td>bool · <code>true</code></td><td><code>approval</code>, <code>subagent</code>, <code>compact</code>.</td></tr>
+              <tr><td><code>think_sounds</code></td><td>bool · <code>false</code></td><td><code>think</code> when a reply starts streaming; opt-in.</td></tr>
+
+              <tr class="group"><th colspan="3">Surfaces</th></tr>
+              <tr><td><code>surfaces</code></td><td>list · <code>["cli","tui"]</code></td><td>Platform names that get sound; <code>all</code> allows every surface. Bots stay silent unless listed.</td></tr>
+              <tr><td><code>surface_volume</code></td><td>object · <code>{}</code></td><td>Per-surface multipliers, for example <code>{"tui":0.8}</code>. Clamped 0–2 at play.</td></tr>
+
+              <tr class="group"><th colspan="3">Alerts</th></tr>
+              <tr><td><code>alerts</code></td><td>object · <code>{enabled:true, balloon:true, context_pct:80, stall_min:5, repeat_min:10, kinds:{...}}</code></td><td>Alert master switch, tray balloons, thresholds and per-kind toggles. Detailed below.</td></tr>
+
+              <tr class="group"><th colspan="3">Packs</th></tr>
+              <tr><td><code>pack</code></td><td>string · <code>"default"</code></td><td>Pack folder under the user root or the plugin's <code>sounds/</code>. A profile can carry its own.</td></tr>
+              <tr><td><code>pack_index_url</code></td><td>string · <code>""</code></td><td>Alternative <code>packs.json</code> URL (http(s) or file) for the panel's library. Empty uses the built-in GitHub release index.</td></tr>
+              <tr><td><code>pack_rotation</code></td><td>object · <code>{"enabled":false,"packs":[]}</code></td><td>Rotate sound sets per session. Global, not captured in profiles.</td></tr>
+
+              <tr class="group"><th colspan="3">Profiles</th></tr>
+              <tr><td><code>profiles</code></td><td>object · <code>{}</code></td><td>Saved overlays, name to object. Managed by the CLI, panel and Studio.</td></tr>
+              <tr><td><code>active_profile</code></td><td>string · <code>"default"</code></td><td>Chosen overlay. <code>default</code> means the base layer.</td></tr>
+              <tr><td><code>auto_profiles</code></td><td>list · <code>[]</code></td><td>Time windows that override <code>active_profile</code>; first match wins.</td></tr>
+
+              <tr class="group"><th colspan="3">UI and events</th></tr>
+              <tr><td><code>monitor</code></td><td>bool · <code>true</code></td><td>Record observer-hook firings to <code>events.jsonl</code> for the live monitor and <code>stats</code>.</td></tr>
+              <tr><td><code>events</code></td><td>list · <code>[]</code></td><td>Custom observer bindings: <code>{hook, field, regex, sound, cooldown_ms, enabled, label?}</code>.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h4>Inside <code>alerts</code></h4>
+        <div class="table-wrap" role="region" aria-label="Nested alerts settings" tabindex="0">
+          <table>
+            <thead><tr><th scope="col">Key</th><th scope="col">Type / default</th><th scope="col">What it does</th></tr></thead>
+            <tbody>
+              <tr><td><code>enabled</code></td><td>bool · <code>true</code></td><td>Alerts fire at all.</td></tr>
+              <tr><td><code>balloon</code></td><td>bool · <code>true</code></td><td>Tray raises a balloon for warnings and errors.</td></tr>
+              <tr><td><code>context_pct</code></td><td>int · <code>80</code></td><td>Context alert at this percentage of the window.</td></tr>
+              <tr><td><code>stall_min</code></td><td>int · <code>5</code></td><td>Warn when a turn runs longer than this; 0 disables the timer.</td></tr>
+              <tr><td><code>repeat_min</code></td><td>int · <code>10</code></td><td>Per-kind rate limit, in minutes.</td></tr>
+              <tr><td><code>kinds</code></td><td>object · all true</td><td>Per-kind switches: <code>model_dropout</code>, <code>context</code>, <code>stall</code>, <code>intervention</code>, <code>turn_failed</code>.</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="muted"><code>model_dropout</code> and <code>turn_failed</code> play <code>error</code>; <code>context</code>, <code>stall</code> and <code>intervention</code> play <code>approval</code>. Alerts ignore quiet hours.</p>
+
+        <h3>Profile keys versus global keys</h3>
+        <div class="twocol">
+          <div class="keybox">
+            <h4>PROFILE_KEYS · 18</h4>
+            <p>enabled · volume · min_gap_ms · surfaces · pack · session_sounds · turn_sounds · tool_sounds · model_sounds · ui_sounds · think_sounds · per_sound · morph · per_sound_morph · assign · quiet_hours · surface_volume · alerts</p>
+          </div>
+          <div class="keybox">
+            <h4>GLOBAL_KEYS · base only</h4>
+            <p>profiles · active_profile · auto_profiles · events · monitor · ui_mode · pack_index_url · pack_rotation · window_geometry · ui_sections · hidden_tabs · sound_sort</p>
+          </div>
+        </div>
+        <div class="prose">
+          <p><code>PROFILE_KEYS</code> are the eighteen keys a profile may carry. <code>profile save</code> snapshots exactly these. <code>profile use</code> only sets <code>active_profile</code>; it never writes the profile into the base. <code>config set</code> and the Studio write a profile key into the active profile when one is active, and into the base when <code>default</code> is active.</p>
+          <p><code>GLOBAL_KEYS</code> stay at the top level. They are not captured by <code>profile save</code>, even if changed while a profile is active. The list includes the profile machinery itself, the event bindings and monitor, the pack index URL and rotation, and interface state that is not part of <code>DEFAULTS</code> (<code>ui_mode</code>, <code>window_geometry</code>, <code>ui_sections</code>, <code>hidden_tabs</code>, <code>sound_sort</code>).</p>
+          <p>The practical consequence: a profile can change <code>pack</code> but not <code>pack_index_url</code>; it can change alert thresholds but not the event monitor; switching profiles never reorders your packs or changes where the library comes from.</p>
+          <p>An unset key is not the same as a key set to its default. Unset falls through to the code default, which matters when that default changes. <code>config unset</code> removes the key; <code>config get</code> shows the value that would actually play.</p>
+        </div>
+
+        <figure class="fig">
+          <img src="../screenshots/studio-settings.png" alt="The chirp Studio Settings page: playback controls for thinking tick, minimum gap, surfaces and quiet hours, alert thresholds, and a pack library summary." loading="lazy" decoding="async" width="1440" height="900">
+          <figcaption><span class="tag">Studio / Settings</span><span>Playback, quiet hours and the three alert thresholds. The Studio writes the same profile-aware keys as <code>config set</code>.</span></figcaption>
+        </figure>
+      </section>
+
+      <section id="profiles" aria-labelledby="profiles-title">
+        <div class="sec-head">
+          <span class="sec-num">06</span>
+          <div>
+            <p class="overline">Layers, not copies</p>
+            <h2 id="profiles-title">Profiles and auto rules</h2>
+          </div>
+        </div>
+        <div class="prose">
+          <p>A profile is an overlay, not a copy. The base layer is always underneath; <code>default</code> means "use the base".</p>
+          <p><code>profiles</code> is a dictionary of named objects. A profile saved by the CLI or Studio carries all eighteen <code>PROFILE_KEYS</code>; a hand-written partial object is also valid, because the engine does <code>merged.update(profile)</code> on read. Missing keys fall through to the base.</p>
+          <p>Using a profile sets <code>active_profile</code> and nothing else. Editing while it is active writes profile-scoped keys into that profile; the base stays untouched. <code>profile save</code> snapshots the effective values under a new name and makes it active. <code>profile delete</code> returns to <code>default</code> if the deleted profile was active; the CLI leaves auto rules that name it in place, while the Studio removes them.</p>
+          <p>Presets are built-in profiles: <code>focus</code>, <code>morning</code>, <code>day</code>, <code>evening</code>, <code>night</code>, <code>late-night</code>, <code>gaming</code>, <code>cinema</code>, <code>retro</code>, <code>lofi</code>, <code>robot</code>, <code>chipmunk</code>, <code>deep</code>, <code>presentation</code>, <code>quiet-tools</code>, <code>everything</code>, <code>max-fun</code>. <code>preset install &lt;name&gt;</code> expands one from <code>DEFAULTS</code> and saves the full snapshot.</p>
+        </div>
+
+        <h3>Auto rules</h3>
+        <div class="prose">
+          <p><code>auto_profiles</code> is a list of windows. Each is <code>{from, to, profile}</code> with <code>HH:MM</code> times in local time. The engine checks rules in order and the first match wins; a rule with a bad time or a missing profile is skipped. A window where <code>from</code> is later than <code>to</code> wraps midnight. Auto beats <code>active_profile</code> while the window is open, and is re-evaluated on read (cached for at most a second), so no restart is needed when the clock crosses a boundary.</p>
+        </div>
+        <div class="code">
+          <div class="code-head"><span class="code-lang">json</span><button class="copy" type="button" data-copy>Copy</button></div>
+          <pre><code>{
+  "profiles": {
+    "night": {
+      "volume": 0.25,
+      "tool_sounds": false,
+      "morph": { "pitch": -2, "tape": 1.0, "crush": 16,
+                 "echo": 0.25, "wobble": 0.15, "humanise": 0 }
+    }
+  },
+  "active_profile": "default",
+  "auto_profiles": [
+    { "from": "23:00", "to": "06:00", "profile": "night" }
+  ]
+}</code></pre>
+        </div>
+        <div class="prose">
+          <p>The profile above is a partial overlay; every key it omits comes from the base. That is valid, and it is often the clearest way to write a night mode by hand.</p>
+        </div>
+        <aside class="note">
+          <span class="k">Order matters</span>
+          <p>Put specific windows before broad ones. A catch-all <code>00:00–23:59</code> at the top will starve every rule beneath it. Wrap is legal: <code>23:00–06:00</code> means what it says.</p>
+        </aside>
+
+        <figure class="fig">
+          <img src="../screenshots/studio-profiles.png" alt="The chirp Studio Profiles page: profile cards for default, focus and night, a day plan, and an auto-rule list with a 23:00 to 06:00 night window." loading="lazy" decoding="async" width="1440" height="900">
+          <figcaption><span class="tag">Studio / Profiles</span><span>Saved overlays, the live day plan, and the first-match auto rules. The base layer is visible as <code>default</code>.</span></figcaption>
+        </figure>
+      </section>
+
+      <section id="packs" aria-labelledby="packs-title">
+        <div class="sec-head">
+          <span class="sec-num">07</span>
+          <div>
+            <p class="overline">Folders, zips, rotation</p>
+            <h2 id="packs-title">Sound sets</h2>
+          </div>
+        </div>
+        <div class="prose">
+          <p>A sound set is a folder. The format is deliberately plain: WAVs named after cues, plus optional metadata.</p>
+        </div>
+
+        <h3>Layout</h3>
+        <div class="code">
+          <div class="code-head"><span class="code-lang">text</span><button class="copy" type="button" data-copy>Copy</button></div>
+          <pre><code>packs/lofi-study/
+  pack.json
+  README.md            optional
+  boot.wav
+  prompt.wav
+  think.wav
+  ...
+  stop.wav</code></pre>
+        </div>
+        <div class="prose">
+          <p>The build script expects all sixteen stems in a pack it will publish: <code>boot</code>, <code>prompt</code>, <code>think</code>, <code>done</code>, <code>error</code>, <code>model</code>, <code>tool_term</code>, <code>tool_write</code>, <code>tool_read</code>, <code>tool_net</code>, <code>tool_browser</code>, <code>tool_generic</code>, <code>approval</code>, <code>subagent</code>, <code>compact</code>, <code>stop</code>. A local pack may be partial; a missing cue falls back to <code>tool_generic.wav</code>, and if that is absent too, playback stays quiet.</p>
+        </div>
+
+        <h3>pack.json</h3>
+        <div class="code">
+          <div class="code-head"><span class="code-lang">json</span><button class="copy" type="button" data-copy>Copy</button></div>
+          <pre><code>{
+  "title": "Lofi Study",
+  "description": "Warm felt-piano cues with tape-soft edges.",
+  "tags": ["lofi", "study", "warm"],
+  "author": "Moddy",
+  "license": "MIT"
+}</code></pre>
+        </div>
+        <p class="muted"><code>make-pack-index.py</code> reads <code>title</code>, <code>description</code> and <code>tags</code>; the Studio reads <code>title</code> for its list. <code>author</code> and <code>license</code> are informational.</p>
+
+        <h3>The index</h3>
+        <div class="code">
+          <div class="code-head"><span class="code-lang">json</span><button class="copy" type="button" data-copy>Copy</button></div>
+          <pre><code>{
+  "schema": 1,
+  "base_url": "https://example.com/packs/",
+  "packs": [
+    {
+      "id": "lofi-study",
+      "title": "Lofi Study",
+      "description": "Warm felt-piano cues with tape-soft edges.",
+      "tags": ["lofi", "study"],
+      "zip": "lofi-study.zip",
+      "bytes": 1304764,
+      "sha256": "&lt;sha256 of the zip&gt;"
+    }
+  ]
+}</code></pre>
+        </div>
+        <div class="prose">
+          <p><code>schema</code> must be 1. <code>base_url</code> must be <code>http://</code>, <code>https://</code> or <code>file://</code>. Each entry needs a name-safe <code>id</code> and <code>zip</code> (letters, digits, dot, dash, underscore; the zip ends in <code>.zip</code>), and a <code>sha256</code>. <code>bytes</code> is checked when present. An entry without a SHA-256 is refused rather than trusted.</p>
+        </div>
+
+        <h3>Build and publish</h3>
+        <div class="code">
+          <div class="code-head"><span class="code-lang">shell</span><button class="copy" type="button" data-copy>Copy</button></div>
+          <pre><code>python tools/make-pack-index.py --base-url https://example.com/packs/</code></pre>
+        </div>
+        <div class="prose">
+          <p>The script checks each <code>packs/&lt;genre&gt;/</code> folder for the sixteen stems, writes <code>&lt;genre&gt;.zip</code> containing <code>&lt;genre&gt;/pack.json</code> and the WAVs, and rewrites <code>packs.json</code> with the zip's byte count and SHA-256. Host the zips and <code>packs.json</code> together, or point <code>pack_index_url</code> at a local <code>file://</code> index.</p>
+        </div>
+
+        <h3>Install checks</h3>
+        <ul>
+          <li><strong>Index shape.</strong> Schema 1, an allowed base URL, at least one valid pack. Path-like ids or zip names are dropped.</li>
+          <li><strong>Download.</strong> Hard cap 64 MiB; declared <code>bytes</code> must match; SHA-256 is mandatory and must match. Any failure deletes the temp file.</li>
+          <li><strong>Archive.</strong> Valid zip, at most 512 members, at most 256 MiB total uncompressed, at most 32 MiB per member. Absolute paths and <code>..</code> are refused; every member must live under <code>&lt;id&gt;/</code>; at least one WAV must exist at the pack root.</li>
+          <li><strong>Install.</strong> Extracted into <code>$HERMES_HOME/chirp-packs/&lt;id&gt;/</code>. A replace moves the old folder aside and restores it if the move fails.</li>
+        </ul>
+        <p class="muted">These checks are the reason the Studio can install a pack from a URL without handing the archive to a general-purpose unzip.</p>
+
+        <h3>Where packs live</h3>
+        <div class="prose">
+          <p>Installed user packs live in <code>$HERMES_HOME/chirp-packs/&lt;pack&gt;/</code>. Shipped packs live in <code>&lt;plugin&gt;\sounds\&lt;pack&gt;\</code>. The engine searches the user root first, then the plugin root, so a user pack can shadow a shipped name. If <code>HERMES_HOME</code> is unset (tray autostart is the usual case), the user root is the <code>chirp-packs</code> folder beside the profile's <code>plugins/</code> directory.</p>
+          <p>Installed packs survive plugin updates; the shipped <code>sounds/</code> folder does not.</p>
+        </div>
+
+        <h3>Rotation</h3>
+        <div class="prose">
+          <p>Rotation is engine-side and per session. <code>pack_rotation</code> is global: <code>{enabled, packs}</code>. At <code>on_session_start</code>, if rotation is enabled and the surface is allowed, the engine reads <code>rotation.json</code> beside the settings file, picks <code>packs[next % len]</code>, increments <code>next</code>, and plays that set for the rest of the process. Only installed names count. Silent surfaces do not advance the pointer, so a bot session does not consume a turn. <code>pack rotate next</code> advances immediately.</p>
+        </div>
+
+        <figure class="fig">
+          <img src="../screenshots/studio-packs.png" alt="The chirp Studio Sound sets page: three installed sets with cue counts, a rotation panel with per-set checkboxes, and the remote pack library with install buttons." loading="lazy" decoding="async" width="1440" height="900">
+          <figcaption><span class="tag">Studio / Sound sets</span><span>Installed sets, the per-session rotation, and the library. The index is cached for five minutes; installs run as background jobs.</span></figcaption>
+        </figure>
+      </section>
+
+      <section id="api" aria-labelledby="api-title">
+        <div class="sec-head">
+          <span class="sec-num">08</span>
+          <div>
+            <p class="overline">The local JSON surface</p>
+            <h2 id="api-title">Studio API</h2>
+          </div>
+        </div>
+        <div class="prose">
+          <p>The Studio page is static HTML over a small JSON API. The server is <code>ThreadingHTTPServer</code> on <code>127.0.0.1</code>; no framework and no external dependency.</p>
+        </div>
+        <aside class="note danger">
+          <span class="k">Token rule</span>
+          <p><code>StudioContext.token</code> is <code>secrets.token_urlsafe(18)</code>, generated once per process. GET endpoints take <code>?token=...</code>; POST endpoints take a <code>token</code> field in the JSON body. Comparison uses <code>secrets.compare_digest</code>, and a mismatch returns <code>403 {"error":"bad token"}</code>. The root HTML is served without a token; the API is not. Restarting the Studio invalidates the old URL.</p>
+        </aside>
+
+        <div class="table-wrap api" role="region" aria-label="Studio API endpoints" tabindex="0">
+          <table>
+            <thead><tr><th scope="col">Method and path</th><th scope="col">Parameters</th><th scope="col">Returns</th></tr></thead>
+            <tbody>
+              <tr><td><code>GET /api/state</code></td><td><code>token</code></td><td>Full state: version, enabled, volume, profile, active_profile, auto, profiles, profile_list, pack, packs, pack_list, think, surfaces, min_gap, quiet, alerts, rotation, auto_rules, sounds.</td></tr>
+              <tr><td><code>GET /api/pack/index</code></td><td><code>token</code>; optional <code>url</code></td><td><code>{url, base_url, packs:[...]}</code>; each entry is annotated <code>installed</code>. Cached five minutes per URL.</td></tr>
+              <tr><td><code>GET /api/pack/job</code></td><td><code>token</code>; <code>id</code></td><td><code>{id, pack, state, pct, message, folder?}</code>; 404 for an unknown job.</td></tr>
+              <tr><td><code>POST /api/settings</code></td><td><code>token</code>; any of <code>volume</code>, <code>enabled</code>, <code>think</code>, <code>min_gap</code>, <code>surfaces</code>, <code>quiet</code>, <code>alerts</code>, <code>pack</code>, <code>rotation</code>, <code>sound</code> + <code>sound_enabled</code>/<code>sound_level</code>/<code>sound_trim</code>/<code>sound_gap</code>/<code>sound_morph</code>/<code>sound_reset</code></td><td>Updated state. Numbers are clamped; unknown sound ids are ignored.</td></tr>
+              <tr><td><code>POST /api/play</code></td><td><code>token</code>; <code>sound</code></td><td><code>{ok}</code>. Force-plays through the live engine; ignores mute, quiet hours and surfaces.</td></tr>
+              <tr><td><code>POST /api/profile</code></td><td><code>token</code>; <code>action</code> (<code>use</code>, <code>new</code>, <code>duplicate</code>, <code>delete</code>), <code>name</code>, optional <code>source</code></td><td>Updated state, or 400/404/409 with <code>{error}</code>.</td></tr>
+              <tr><td><code>POST /api/auto_profile</code></td><td><code>token</code>; <code>rules</code> list of <code>{from, to, profile}</code></td><td>Updated state. Replaces the whole list; at most 24 rules; <code>HH:MM</code> and existing profiles only.</td></tr>
+              <tr><td><code>POST /api/pack/install</code></td><td><code>token</code>; <code>id</code>; optional <code>url</code>, <code>replace</code></td><td><code>{job}</code>. Download and extract run in a background thread; poll the job endpoint.</td></tr>
+              <tr><td><code>POST /api/pack/delete</code></td><td><code>token</code>; <code>name</code></td><td>Updated state. Refuses <code>default</code> and the base active set; removes the set from rotation.</td></tr>
+              <tr><td><code>POST /api/sound/file</code></td><td><code>token</code>; <code>sound</code>; <code>data</code> (base64 or data URL); optional <code>filename</code></td><td>Updated state with <code>assigned</code>. Requires RIFF/WAVE, caps at 10 MB, writes to the active pack's <code>custom/</code>.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>One write, full state back</h3>
+        <div class="code">
+          <div class="code-head"><span class="code-lang">json</span><button class="copy" type="button" data-copy>Copy</button></div>
+          <pre><code>{"token": "&lt;current token&gt;", "volume": 0.35, "sound": "done", "sound_level": 0.8}</code></pre>
+        </div>
+        <div class="prose">
+          <p>The response is the full state, so a client can re-render without a second GET. Profile-aware writes: <code>volume</code>, <code>enabled</code>, <code>think</code>, <code>min_gap</code>, <code>surfaces</code>, <code>quiet</code>, <code>alerts</code>, <code>pack</code> and the per-sound fields land in the active profile. <code>pack_rotation</code> and auto rules are written at the base layer.</p>
+          <p>Surfaces are limited to twelve valid names, each 1–24 characters of <code>a-z</code>, <code>0-9</code>, <code>_</code> or <code>-</code>. Quiet hours are accepted only as a pair of <code>HH:MM</code> values or as two empty strings. <code>POST /api/sound/file</code> sanitises the filename, rejects anything without a RIFF/WAVE header, and returns the assignment it wrote.</p>
+        </div>
+      </section>
+
+      <section id="troubleshooting" aria-labelledby="troubleshooting-title">
+        <div class="sec-head">
+          <span class="sec-num">09</span>
+          <div>
+            <p class="overline">When it is quiet</p>
+            <h2 id="troubleshooting-title">Troubleshooting</h2>
+          </div>
+        </div>
+        <div class="prose">
+          <p>Start with <code>hermes chirp doctor</code> and <code>hermes chirp play boot</code>. The first checks the environment; the second bypasses every filter.</p>
+        </div>
+
+        <div class="table-wrap" role="region" aria-label="Troubleshooting chirp" tabindex="0">
+          <table>
+            <thead><tr><th scope="col">Symptom</th><th scope="col">Check</th><th scope="col">What to do</th></tr></thead>
+            <tbody>
+              <tr><td>No sound anywhere.</td><td><code>HERMES_CHIRP</code> is not <code>0</code>; <code>enabled</code> is true; <code>volume</code> is above 0; the current surface is in <code>surfaces</code>; the pack exists.</td><td><code>hermes chirp play boot</code> forces the path. If it prints <code>played boot</code> and you hear nothing, check the Windows output device and its volume. If it prints <code>could not play</code>, the file is missing or the device refused it.</td></tr>
+              <tr><td>A gateway or bot is silent.</td><td>The default <code>surfaces</code> is <code>cli,tui</code>; bot platforms are not included. <code>pre_tool_call</code> carries no platform, so chirp resolves it from the session and stays silent for a session it has not seen.</td><td>Add the platform name (for example <code>telegram</code>) or <code>all</code> to <code>surfaces</code>; use <code>surface_volume</code> if you want that platform quieter.</td></tr>
+              <tr><td>The panel's preview is silent; the CLI is audible.</td><td>Both paths call the same <code>play()</code> → <code>_buffer()</code> → <code>_wrap_wav()</code>. <code>SND_MEMORY</code> needs a complete RIFF image, not raw PCM. Check that the panel and CLI load the same plugin copy and settings file; read <code>panel.log</code>.</td><td>Launch the panel from the same <code>HERMES_HOME</code> (and <code>CHIRP_SETTINGS</code>, if set). If you are on an old or forked build that hands raw frames to <code>SND_MEMORY</code>, update it; the current engine wraps the buffer and falls back to a temp file with <code>SND_FILENAME</code>.</td></tr>
+              <tr><td>A settings change does nothing.</td><td>The engine re-reads <code>settings.json</code> at most once a second. It may be reading a different file: <code>CHIRP_SETTINGS</code> wins over <code>&lt;plugin&gt;\settings.json</code>. A profile overlay can also hide a base value. Malformed JSON is renamed <code>settings.json.corrupt-&lt;timestamp&gt;</code> and defaults are used.</td><td>Run <code>hermes chirp config get &lt;key&gt;</code> to see the effective value; set it with <code>hermes chirp config set</code>, or use the Studio/panel pointed at the same settings path. Wait a second. Restore from <code>settings.json.bak</code> if a bad edit was renamed.</td></tr>
+              <tr><td>A pack install fails at SHA-256.</td><td>The <code>sha256</code> in <code>packs.json</code> must match the exact zip; <code>bytes</code> must match too. An entry with no SHA-256 is refused.</td><td>Rebuild <code>packs.json</code> with <code>python tools/make-pack-index.py --base-url ...</code>, re-upload the zip, and retry. Use <code>replace</code> to reinstall over an existing folder; a failed download deletes its temp file.</td></tr>
+              <tr><td>The Studio answers <code>bad token</code>.</td><td>The token is per process. The URL from an earlier run will not work after a restart; GET uses the query, POST uses the body.</td><td>Use the URL printed by the current <code>hermes chirp studio</code>. If you lost it, stop and start the command.</td></tr>
+              <tr><td>The Studio port is already in use.</td><td><code>--port</code> is bound, or another Studio is running.</td><td>Omit <code>--port</code> to take an ephemeral port, or choose another. The bind is loopback-only.</td></tr>
+              <tr><td>A traceback mentions numpy.</td><td>numpy is optional. <code>_scale_frames</code> tries a float32 numpy path and falls back to <code>_scale_frames_python</code>; morph is always stdlib.</td><td>Nothing is required for playback. If you want the faster path, install numpy into the environment that runs the plugin; do not expect a morph change from installing it into the panel venv.</td></tr>
+              <tr><td><code>RuntimeError: main thread is not in main loop</code> in the panel.</td><td>Tk is main-thread only. Pack index and download workers post jobs to a queue drained by <code>_pack_pump</code>; a widget call from a worker raises this.</td><td>Close and reopen the panel, update to the current build, and attach <code>panel.log</code> to a report. Do not call Tk widgets from a thread or a plugin hook.</td></tr>
+              <tr><td>You want less motion.</td><td>The panel's hover feedback is a colour transition with no movement. The Studio honours <code>prefers-reduced-motion</code>.</td><td>Turn off Windows animations if you want no transitions; chirp's audio is unaffected. This page also disables smooth scrolling and transitions under the same preference.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section id="files" aria-labelledby="files-title">
+        <div class="sec-head">
+          <span class="sec-num">10</span>
+          <div>
+            <p class="overline">What lives where</p>
+            <h2 id="files-title">Files and logs</h2>
+          </div>
+        </div>
+        <div class="prose">
+          <p>Everything chirp owns lives under the plugin or under <code>$HERMES_HOME/chirp-packs</code>.</p>
+        </div>
+
+        <div class="table-wrap paths" role="region" aria-label="chirp file map" tabindex="0">
+          <table>
+            <thead><tr><th scope="col">Path</th><th scope="col">What it is</th></tr></thead>
+            <tbody>
+              <tr><td><code>plugin.yaml</code></td><td>Manifest: version, Windows gate, the thirty hooks, and the config schema.</td></tr>
+              <tr><td><code>__init__.py</code></td><td>Registration, the <code>hermes chirp</code> CLI, the <code>/chirp</code> slash handler.</td></tr>
+              <tr><td><code>chirp.py</code></td><td>Engine, player thread, hooks, rotation, memory bounds.</td></tr>
+              <tr><td><code>chirp_dsp.py</code></td><td>Pure-stdlib morpher.</td></tr>
+              <tr><td><code>sounds/default/</code></td><td>The sixteen shipped WAVs.</td></tr>
+              <tr><td><code>sounds/&lt;pack&gt;/custom/</code></td><td>Replaced or assigned WAVs for that pack.</td></tr>
+              <tr><td><code>app/chirp_settings.py</code></td><td>DEFAULTS, profile keys, presets, palette, contrast and dotted-key helpers.</td></tr>
+              <tr><td><code>app/chirp_panel.py</code></td><td>Tk control panel.</td></tr>
+              <tr><td><code>app/chirp_tray.py</code></td><td>Tray icon and alert balloons.</td></tr>
+              <tr><td><code>app/chirp_studio.py</code></td><td>Studio server and JSON API.</td></tr>
+              <tr><td><code>app/studio.html</code></td><td>Studio page; the off-disk copy runs on demo data.</td></tr>
+              <tr><td><code>app/chirp_packs.py</code></td><td>Index validation, download, SHA check, zip-slip-safe extract.</td></tr>
+              <tr><td><code>app/chirp_diag.py</code></td><td>Doctor lines, redaction, text and zip diagnostics.</td></tr>
+              <tr><td><code>settings.json</code></td><td>The live settings file, beside the plugin or at <code>CHIRP_SETTINGS</code>.</td></tr>
+              <tr><td><code>rotation.json</code></td><td>The rotation pointer, beside the settings file.</td></tr>
+              <tr><td><code>$HERMES_HOME/chirp-packs/&lt;id&gt;/</code></td><td>User-installed packs.</td></tr>
+              <tr><td><code>packs/</code></td><td>Pack build folders, zips and <code>packs.json</code>.</td></tr>
+              <tr><td><code>tools/gate.py</code></td><td>One-command local gate.</td></tr>
+              <tr><td><code>tools/make-pack-index.py</code></td><td>Zips pack folders and rewrites <code>packs.json</code>.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Logs</h3>
+        <div class="table-wrap paths" role="region" aria-label="chirp logs" tabindex="0">
+          <table>
+            <thead><tr><th scope="col">File</th><th scope="col">Contents and retention</th></tr></thead>
+            <tbody>
+              <tr><td><code>events.jsonl</code></td><td>One JSON line per observer-hook firing when <code>monitor</code> is on: <code>ts</code>, <code>hook</code>, <code>fields</code>. Trimmed at 512 KB, keeping the newest 400 lines.</td></tr>
+              <tr><td><code>alerts.jsonl</code></td><td>One JSON line per alert: <code>ts</code>, <code>kind</code>, <code>severity</code>, <code>message</code>, <code>detail</code>. Trimmed at 256 KB, keeping the newest 400 lines.</td></tr>
+              <tr><td><code>panel.log</code></td><td>The Tk panel's own log. Diagnostics include its last 200 lines.</td></tr>
+              <tr><td><code>tray.log</code></td><td>The tray's import and runtime log. Diagnostics include its last 200 lines.</td></tr>
+              <tr><td><code>&lt;HERMES_HOME&gt;\logs\chirp-trace.log</code></td><td>Hook trace lines when tracing is on. Falls back to the plugin folder if Hermes home is unavailable; <code>HERMES_CHIRP_TRACE_FILE</code> overrides the path.</td></tr>
+              <tr><td><code>chirp-diagnostics-&lt;time&gt;.zip</code></td><td>Written only when requested, next to the plugin unless a path is given.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Diagnostics</h3>
+        <div class="code">
+          <div class="code-head"><span class="code-lang">shell</span><button class="copy" type="button" data-copy>Copy</button></div>
+          <pre><code>hermes chirp diagnostics
+hermes chirp diagnostics --zip
+hermes chirp diagnostics --zip C:\temp\chirp.zip</code></pre>
+        </div>
+        <div class="prose">
+          <p>The zip contains <code>diagnostics.txt</code>, <code>settings-redacted.json</code>, <code>alerts-tail.txt</code>, <code>events-tail.txt</code>, <code>panel-log.txt</code> and <code>tray-log.txt</code>. Redaction masks any key matching <code>key</code>, <code>token</code>, <code>secret</code> or <code>password</code>, recursively.</p>
+          <p><code>settings.json.bak</code> is the previous file before the last save. A corrupt file is renamed <code>settings.json.corrupt-&lt;timestamp&gt;</code> instead of being overwritten, so a bad edit is recoverable.</p>
+        </div>
+      </section>
+
+      <section id="privacy" aria-labelledby="privacy-title">
+        <div class="sec-head">
+          <span class="sec-num">11</span>
+          <div>
+            <p class="overline">The constraints</p>
+            <h2 id="privacy-title">Privacy and safety</h2>
+          </div>
+        </div>
+        <div class="prose">
+          <p>The design constraint is simple: sound is decoration, so it must never become a failure mode.</p>
+        </div>
+        <ul>
+          <li><strong>Local only.</strong> No telemetry, no analytics, no audio capture, no remote logging.</li>
+          <li><strong>Network.</strong> The only outbound calls are the pack index fetch and pack zip download (<code>urllib.request</code>, <code>http(s)</code> or <code>file</code>). The Studio binds <code>127.0.0.1</code>; it does not listen on a LAN address.</li>
+          <li><strong>Sound cannot fail a turn.</strong> Hooks are observer-only, callbacks are wrapped, playback is queued on a daemon thread, and every failure is caught or logged. Missing files are quiet.</li>
+          <li><strong>Token per process.</strong> The Studio token is generated with <code>secrets.token_urlsafe(18)</code>, compared with <code>compare_digest</code>, and only gates the API. Treat the printed URL as a local secret while the process runs.</li>
+          <li><strong>Writes are explicit.</strong> <code>settings.json</code>, <code>rotation.json</code>, <code>events.jsonl</code>, <code>alerts.jsonl</code>, <code>panel.log</code>, <code>tray.log</code>, custom WAVs in a pack, installed packs, and a diagnostics zip only when you ask. Nothing else.</li>
+          <li><strong>Kill switches.</strong> <code>HERMES_CHIRP=0</code>, <code>enabled: false</code>, a quiet-hours window, a surface not in <code>surfaces</code>, or a cue switched off.</li>
+        </ul>
+        <aside class="note">
+          <span class="k">What it never does</span>
+          <p>chirp never records microphone audio, never sends prompt text, tool output or settings anywhere, and never changes a tool result. The event monitor records scalar hook fields locally when <code>monitor</code> is on; it does not ship them.</p>
+        </aside>
+      </section>
+
+      <section id="developers" aria-labelledby="developers-title">
+        <div class="sec-head">
+          <span class="sec-num">12</span>
+          <div>
+            <p class="overline">The machinery</p>
+            <h2 id="developers-title">For developers</h2>
+          </div>
+        </div>
+        <div class="prose">
+          <p>The shape is small on purpose: an observer engine, one player thread, a cache, and a pure-stdlib morpher.</p>
+        </div>
+
+        <h3>Hooks</h3>
+        <div class="table-wrap" role="region" aria-label="chirp hook map" tabindex="0">
+          <table>
+            <thead><tr><th scope="col">Hook</th><th scope="col">Cue</th><th scope="col">Notes</th></tr></thead>
+            <tbody>
+              <tr><td><code>plugin load</code></td><td><code>boot</code></td><td>Interactive CLI only, after a 0.8 s timer; <code>hermes</code> subcommands do not chime.</td></tr>
+              <tr><td><code>on_session_start</code></td><td><code>boot</code></td><td>Rotates the set first when rotation is on and the surface is allowed.</td></tr>
+              <tr><td><code>pre_llm_call</code></td><td><code>prompt</code> / <code>model</code></td><td>Prompt is skipped on the first turn. A changed model plays <code>model</code> and returns before the prompt cue.</td></tr>
+              <tr><td><code>post_llm_call</code></td><td><code>done</code></td><td>Cancels the stall timer.</td></tr>
+              <tr><td><code>on_session_end</code></td><td><code>error</code> / <code>stop</code></td><td>Failed plays <code>error</code> and records a <code>turn_failed</code> alert; interrupted plays <code>stop</code>.</td></tr>
+              <tr><td><code>pre_tool_call</code></td><td><code>tool_*</code></td><td>Exact map, then prefix heuristics. Platform comes from the session map; an unknown session stays silent.</td></tr>
+              <tr><td><code>api_request_error</code></td><td><code>error</code></td><td>Also records a <code>model_dropout</code> alert.</td></tr>
+              <tr><td><code>post_api_request</code></td><td>—</td><td>Context alert at <code>alerts.context_pct</code>.</td></tr>
+              <tr><td><code>pre_command</code></td><td><code>model</code> / <code>boot</code> / <code>compact</code> / <code>stop</code></td><td><code>/model</code>; <code>/new</code> and <code>/clear</code>; <code>/compact</code>; <code>/stop</code>.</td></tr>
+              <tr><td><code>pre_approval_request</code></td><td><code>approval</code></td><td>Also records an <code>intervention</code> alert.</td></tr>
+              <tr><td><code>subagent_start</code></td><td><code>subagent</code></td><td>UI group.</td></tr>
+              <tr><td><code>post_compaction</code></td><td><code>compact</code></td><td>UI group.</td></tr>
+              <tr><td><code>on_stream_start</code></td><td><code>think</code></td><td>Only when <code>think_sounds</code> is true; platform from the session or the payload.</td></tr>
+              <tr><td><code>other observer hooks</code></td><td>—</td><td>Recorded to <code>events.jsonl</code> when <code>monitor</code> is on; custom bindings may play.</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <h3>Player and cache</h3>
+        <div class="prose">
+          <p>One daemon thread named <code>chirp-player</code>, one <code>queue.Queue(maxsize=8)</code>. <code>submit</code> uses <code>put_nowait</code>; a full queue drops the cue instead of growing. The thread calls <code>winsound.PlaySound(buf, SND_MEMORY | SND_NODEFAULT)</code> and falls back to a temp <code>.wav</code> with <code>SND_FILENAME</code> if memory playback fails. On the next <code>play()</code>, a dead thread is replaced.</p>
+          <ul>
+            <li>The cache key is the resolved file path, volume rounded to two decimals (stored ×100), <code>trim_ms</code>, the seven-field morph tuple, the humanise pitch offset, and the file's <code>mtime_ns</code> plus size.</li>
+            <li>The bound is 128 entries; the oldest insertion is evicted. The cache is cleared whenever the effective settings object changes.</li>
+            <li>Session maps (<code>_models</code>, <code>_sessions</code>) are capped at 512 entries with <code>_remember</code>.</li>
+            <li>Settings and effective views are re-read at most once a second.</li>
+          </ul>
+        </div>
+
+        <h3>DSP</h3>
+        <div class="prose">
+          <p>Pure stdlib on mono 16-bit PCM. Effects run in this order: reverse → tape → pitch → crush → echo → wobble. <code>pitch</code> is semitones (the panel offers −12 to 12; the engine accepts −24 to 24), <code>tape</code> is a speed multiplier, <code>crush</code> is bit depth, <code>echo</code> and <code>wobble</code> are 0–1 mixes. <code>humanise</code> is not a morph stage: it picks a random pitch offset in cents at play time, which is why repeat cues are not identical. Morphs are capped at ten seconds and soft-limited to int16.</p>
+          <p>numpy, when importable, is used only for sample scaling; morph stays stdlib so the panel and engine sound the same.</p>
+        </div>
+
+        <h3>Gates</h3>
+        <div class="code">
+          <div class="code-head"><span class="code-lang">shell</span><button class="copy" type="button" data-copy>Copy</button></div>
+          <pre><code>python tools/gate.py
+python -m unittest discover -s tests
+py -3.11 -m ruff check __init__.py chirp.py chirp_dsp.py app tests tools --select F</code></pre>
+        </div>
+        <div class="prose">
+          <p><code>tools/gate.py</code> runs <code>unittest discover -s tests</code>, both Tk smokes, and — when <code>hermes</code> is on PATH — <code>hermes plugins validate .</code> and <code>hermes chirp doctor --contrast</code>. It runs every gate, counts failures, and exits non-zero if any fail. CI (<code>.github/workflows/gate.yml</code>) runs the unit tests and both smokes on Ubuntu with xvfb; it does not run the Windows-only doctor.</p>
+          <p>The static check used on this tree is the pyflakes floor. The broader ruff rules are dominated by deliberate blind excepts: a sound layer must never raise.</p>
+        </div>
+      </section>
+
+      <footer class="foot">
+        <p><b>chirp 0.27.0</b> · MIT · Windows · observer-only</p>
+        <p>One HTML file. The only assets it loads are the four screenshots beside it.</p>
+      </footer>
+    </div>
+  </main>
+</div>
+
+<span class="sr-only" id="copy-status" aria-live="polite"></span>
+
+<script>
+(function () {
+  "use strict";
+
+  var links = Array.prototype.slice.call(
+    document.querySelectorAll('.rail-nav a[href^="#"], .toc-mobile a[href^="#"]')
+  );
+  var byId = {};
+  links.forEach(function (a) {
+    var id = a.getAttribute("href").slice(1);
+    if (!byId[id]) byId[id] = [];
+    byId[id].push(a);
+  });
+
+  function setActive(id) {
+    links.forEach(function (a) {
+      a.classList.remove("active");
+      a.removeAttribute("aria-current");
+    });
+    (byId[id] || []).forEach(function (a) {
+      a.classList.add("active");
+      a.setAttribute("aria-current", "location");
+    });
+  }
+
+  var sections = Array.prototype.slice.call(document.querySelectorAll("main section[id]"));
+  if (sections.length) setActive(sections[0].id);
+
+  if ("IntersectionObserver" in window && sections.length) {
+    var visible = new Map();
+    var observer = new IntersectionObserver(function (entries) {
+      entries.forEach(function (entry) {
+        if (entry.isIntersecting) visible.set(entry.target.id, entry.target);
+        else visible.delete(entry.target.id);
+      });
+      var list = Array.from(visible.values()).sort(function (a, b) {
+        return a.getBoundingClientRect().top - b.getBoundingClientRect().top;
+      });
+      if (list.length) setActive(list[0].id);
+    }, { rootMargin: "-15% 0px -72% 0px", threshold: 0 });
+
+    sections.forEach(function (section) { observer.observe(section); });
+
+    var bottomTimer = 0;
+    window.addEventListener("scroll", function () {
+      if (bottomTimer) return;
+      bottomTimer = window.setTimeout(function () {
+        bottomTimer = 0;
+        var doc = document.documentElement;
+        if (window.innerHeight + window.scrollY >= doc.scrollHeight - 2) {
+          setActive(sections[sections.length - 1].id);
+        }
+      }, 120);
+    }, { passive: true });
+  }
+
+  var mobileToc = document.querySelector(".toc-mobile");
+  if (mobileToc) {
+    mobileToc.addEventListener("click", function (event) {
+      if (event.target.closest("a") && window.matchMedia("(max-width: 1100px)").matches) {
+        mobileToc.open = false;
+      }
+    });
+  }
+
+  var status = document.getElementById("copy-status");
+
+  async function writeClipboard(text) {
+    try {
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(text);
+        return true;
+      }
+    } catch (error) { /* fall through */ }
+
+    var area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.top = "-1000px";
+    area.style.left = "0";
+    document.body.appendChild(area);
+    area.focus();
+    area.select();
+    area.setSelectionRange(0, text.length);
+    var ok = false;
+    try { ok = document.execCommand("copy"); } catch (error) { ok = false; }
+    area.remove();
+    return ok;
+  }
+
+  document.addEventListener("click", async function (event) {
+    var button = event.target.closest("[data-copy]");
+    if (!button) return;
+    var block = button.closest(".code");
+    if (!block) return;
+    var code = block.querySelector("code");
+    if (!code) return;
+
+    var text = code.textContent.replace(/\n$/, "");
+    var original = button.dataset.label || button.textContent;
+    button.dataset.label = original;
+
+    var ok = await writeClipboard(text);
+    button.textContent = ok ? "Copied" : "Copy failed";
+    button.classList.toggle("ok", ok);
+    if (status) status.textContent = ok ? "Copied to clipboard" : "Copy failed";
+
+    window.clearTimeout(button._copyTimer);
+    button._copyTimer = window.setTimeout(function () {
+      button.textContent = original;
+      button.classList.remove("ok");
+      if (status) status.textContent = "";
+    }, 1600);
+  });
+})();
+</script>
+</body>
+</html>
