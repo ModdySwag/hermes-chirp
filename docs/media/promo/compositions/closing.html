@@ -1,0 +1,163 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #0a0a0b;
+      color: #f0efed;
+      font-family: "Inter", system-ui, sans-serif;
+      overflow: hidden;
+    }
+    .meta {
+      position: absolute;
+      top: 62px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 15px;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .meta-l {
+      left: 192px;
+      color: rgba(240, 239, 237, 0.82);
+    }
+    .meta-r {
+      right: 192px;
+      color: #a3a19d;
+    }
+    .hair {
+      position: absolute;
+      top: 108px;
+      left: 192px;
+      right: 192px;
+      height: 1px;
+      background: rgba(240, 239, 237, 0.12);
+    }
+    .c-eyebrow {
+      position: absolute;
+      top: 330px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 15px;
+      letter-spacing: 0.22em;
+      text-transform: uppercase;
+      color: #a3a19d;
+    }
+    .c-word {
+      position: absolute;
+      top: 356px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-size: 252px;
+      font-weight: 900;
+      line-height: 0.95;
+      letter-spacing: -0.055em;
+      color: #f0efed;
+    }
+    .c-rule {
+      position: absolute;
+      top: 630px;
+      left: 0;
+      right: 0;
+      margin: 0 auto;
+      width: 120px;
+      height: 3px;
+      background: #e7a54f;
+    }
+    .c-pill-row {
+      position: absolute;
+      top: 668px;
+      left: 0;
+      right: 0;
+      display: flex;
+      justify-content: center;
+    }
+    .c-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 14px;
+      padding: 18px 28px;
+      background: #131416;
+      border: 1px solid rgba(240, 239, 237, 0.14);
+      border-radius: 10px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 25px;
+      letter-spacing: 0.01em;
+      color: #f0efed;
+      white-space: nowrap;
+    }
+    .c-dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #7fe0a6;
+      flex: none;
+    }
+    .c-foot {
+      position: absolute;
+      top: 928px;
+      left: 0;
+      right: 0;
+      text-align: center;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 14px;
+      letter-spacing: 0.16em;
+      color: rgba(163, 161, 157, 0.9);
+    }
+    .c-foot em {
+      font-style: normal;
+      color: #a3a19d;
+    }
+  </style>
+  <div
+    id="root"
+    data-composition-id="closing"
+    data-width="1920"
+    data-height="1080"
+    data-composition-variables='[{"id":"url","type":"string","label":"Repo URL","default":"github.com/ModdySwag/hermes-chirp"}]'
+  >
+    <div class="meta meta-l">Chirp</div>
+    <div class="meta meta-r">Sound layer — Hermes</div>
+    <div class="hair"></div>
+
+    <div id="c-eyebrow" class="c-eyebrow">Sound effects for the Hermes CLI</div>
+    <div id="c-word" class="c-word">chirp</div>
+    <div id="c-rule" class="c-rule"></div>
+    <div class="c-pill-row">
+      <div id="c-pill" class="c-pill">
+        <span class="c-dot"></span>
+        <span data-var-text="url">github.com/ModdySwag/hermes-chirp</span>
+      </div>
+    </div>
+    <div id="c-foot" class="c-foot">local-only · <em>MIT</em> · Windows</div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    tl.fromTo(
+      "#c-eyebrow",
+      { opacity: 0, y: 8 },
+      { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" },
+      0.02,
+    );
+    tl.fromTo(
+      "#c-word",
+      { opacity: 0, y: 12, filter: "blur(12px)" },
+      { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.7, ease: "power3.out" },
+      0.06,
+    );
+    tl.fromTo("#c-rule", { opacity: 0 }, { opacity: 1, duration: 0.45, ease: "power2.out" }, 0.42);
+    tl.fromTo(
+      "#c-pill",
+      { opacity: 0, y: 8 },
+      { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" },
+      0.5,
+    );
+    tl.fromTo("#c-foot", { opacity: 0 }, { opacity: 1, duration: 0.4, ease: "power2.out" }, 0.8);
+
+    window.__timelines["closing"] = tl;
+  </script>
+</template>

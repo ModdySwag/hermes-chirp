@@ -1,9 +1,10 @@
 """Unit tests for the chirp plugin engine and DSP (stdlib unittest only).
 
-Run with the panel venv:
+Run from the repo root with the panel venv:
 
-    ~/hermes-chirp/app/.venv/Scripts/python.exe \
-        -m unittest discover -s ~/hermes-chirp/tests -v
+    app/.venv/Scripts/python.exe -m unittest discover -s tests -v
+
+(or `python -m unittest discover -s tests -v` on a POSIX host).
 
 Every engine test gets its own temp plugin dir (chirp.PLUGIN_DIR) and temp
 HERMES_HOME, so the real settings.json, sounds and git tree are never touched.

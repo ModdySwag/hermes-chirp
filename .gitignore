@@ -7,3 +7,6 @@ chirp-trace.log
 packs/*.zip
 packs/_work/
 .pytest_cache/
+dist/
+CONTINUATION-*.md
+docs/media/promo/.hyperframes/

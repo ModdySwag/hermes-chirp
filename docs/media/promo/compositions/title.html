@@ -1,0 +1,154 @@
+<template>
+  <style>
+    #root {
+      position: absolute;
+      inset: 0;
+      background: #0a0a0b;
+      color: #f0efed;
+      font-family: "Inter", system-ui, sans-serif;
+      overflow: hidden;
+    }
+    #t-content {
+      position: absolute;
+      inset: 0;
+    }
+    .t-meta {
+      position: absolute;
+      top: 54px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      letter-spacing: 0.2em;
+      text-transform: uppercase;
+      white-space: nowrap;
+    }
+    .t-meta-l {
+      left: 192px;
+      color: rgba(240, 239, 237, 0.82);
+    }
+    .t-meta-r {
+      right: 192px;
+      color: #a3a19d;
+    }
+    .t-hair {
+      position: absolute;
+      top: 112px;
+      left: 192px;
+      right: 192px;
+      height: 1px;
+      background: rgba(240, 239, 237, 0.12);
+    }
+    .t-eyebrow {
+      position: absolute;
+      left: 192px;
+      top: 340px;
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      letter-spacing: 0.16em;
+      text-transform: uppercase;
+      color: #e7a54f;
+    }
+    .t-word {
+      position: absolute;
+      left: 182px;
+      top: 378px;
+      font-size: 208px;
+      font-weight: 900;
+      line-height: 0.86;
+      letter-spacing: -0.045em;
+      color: #f0efed;
+      white-space: nowrap;
+    }
+    .t-rule {
+      position: absolute;
+      left: 192px;
+      top: 592px;
+      width: 224px;
+      height: 3px;
+      background: #e7a54f;
+      transform-origin: left center;
+    }
+    .t-tagline {
+      position: absolute;
+      left: 192px;
+      top: 628px;
+      font-size: 56px;
+      font-weight: 400;
+      letter-spacing: -0.015em;
+      color: #a3a19d;
+      white-space: nowrap;
+    }
+    .t-facts {
+      position: absolute;
+      right: 192px;
+      top: 340px;
+      width: 348px;
+    }
+    .t-fact {
+      display: block;
+      padding: 18px 0 19px;
+      border-top: 1px solid rgba(240, 239, 237, 0.1);
+      font-family: "JetBrains Mono", monospace;
+      font-size: 28px;
+      letter-spacing: 0.1em;
+      text-transform: uppercase;
+      color: rgba(240, 239, 237, 0.92);
+      text-align: right;
+      white-space: nowrap;
+    }
+    .t-fact em {
+      font-style: normal;
+      color: #e7a54f;
+    }
+  </style>
+  <div id="root" data-composition-id="title" data-width="1920" data-height="1080">
+    <div id="t-content">
+      <div class="t-meta t-meta-l">Chirp</div>
+      <div class="t-meta t-meta-r">Sound layer — Hermes</div>
+      <div class="t-hair"></div>
+
+      <div id="t-eyebrow" class="t-eyebrow">Hermes plugin</div>
+      <div id="t-word" class="t-word">CHIRP</div>
+      <div id="t-rule" class="t-rule"></div>
+      <div id="t-tagline" class="t-tagline">a sound layer for Hermes</div>
+
+      <div class="t-facts">
+        <span class="t-fact"><em>16</em> cues</span>
+        <span class="t-fact"><em>3</em> profiles</span>
+        <span class="t-fact"><em>32</em> packs</span>
+        <span class="t-fact">a local Studio</span>
+      </div>
+    </div>
+  </div>
+  <script>
+    const tl = gsap.timeline({ paused: true });
+
+    tl.fromTo(
+      "#t-eyebrow",
+      { opacity: 0, y: 8 },
+      { opacity: 1, y: 0, duration: 0.4, ease: "power3.out" },
+      0.04,
+    );
+    tl.fromTo(
+      "#t-word",
+      { opacity: 0, y: 14, filter: "blur(10px)" },
+      { opacity: 1, y: 0, filter: "blur(0px)", duration: 0.62, ease: "power3.out" },
+      0.1,
+    );
+    tl.fromTo("#t-rule", { scaleX: 0 }, { scaleX: 1, duration: 0.5, ease: "power2.inOut" }, 0.4);
+    tl.fromTo(
+      "#t-tagline",
+      { opacity: 0, y: 10 },
+      { opacity: 1, y: 0, duration: 0.45, ease: "power3.out" },
+      0.46,
+    );
+    tl.fromTo(
+      ".t-fact",
+      { opacity: 0, y: 8 },
+      { opacity: 1, y: 0, duration: 0.35, stagger: 0.06, ease: "power3.out" },
+      0.54,
+    );
+    tl.to("#t-content", { opacity: 0, filter: "blur(6px)", duration: 0.2, ease: "power2.in" }, 1.16);
+
+    window.__timelines["title"] = tl;
+  </script>
+</template>

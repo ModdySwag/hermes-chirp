@@ -1,4 +1,4 @@
-# chirp 0.27.0 — release notes (draft, not published)
+# chirp 0.27.1 — release notes
 
 A sound layer for Hermes. Sixteen cues across the session, turn and tool lifecycle, a control panel,
 profiles that follow the day, and now a local web Studio. Everything is local, everything is optional,
@@ -56,16 +56,16 @@ panel venv. No network calls except the pack index and pack downloads.
 ## Honest limits
 
 - Playback is Windows-only (winsound). The panel and CLI work anywhere Python does.
-- The default pack library URL points at the `packs-v1` GitHub release, which does not exist yet; set
-  the library field to a local `file://` index until it does.
+- The default pack library URL points at the `packs-v1` GitHub release on `ModdySwag/hermes-chirp`;
+  a local `file://` index works if you would rather keep the packs on disk.
 - The thinking tick is opt-in and plays only when that group is enabled.
 - The Studio is a localhost surface, not a remote control: it binds 127.0.0.1 and refuses requests
   without the run's token.
 
-## Verified for this draft
+## Verified for this build
 
 - `python tools/gate.py` — 75 tests, both smokes, validate, doctor.
 - Studio proven in a real browser: volume, mute, per-cue toggles and levels, preview, profiles
   (duplicate/use/delete), auto rules, settings, a file:// library with two installs, rotation, WAV
   replace, and pack delete.
-- Nothing pushed, nothing published. The release checklist lives in `tools/RELEASE-CHECKLIST.md`.
+- The release checklist lives in `tools/RELEASE-CHECKLIST.md`; the full guide is `docs/guide/index.html`.

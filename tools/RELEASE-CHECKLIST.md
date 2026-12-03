@@ -1,20 +1,20 @@
-# chirp release checklist — 0.27.0
+# chirp release checklist — 0.27.1
 
-Status: **NOT RUN**. Every step below is prepared, none has been executed. Nothing is pushed and
-nothing is published. Run it top to bottom, on the owner's word, and keep the outputs.
+The publish order for a public build. Run it top to bottom and keep the outputs; every number it
+asks for goes into the release body.
 
 ## 0 · Before you start
 
-- [ ] Owner has tested the local Studio and the panel and said go.
+- [ ] The owner has run the local Studio and the panel and said go.
 - [ ] `git status` is clean except for the release files being added.
-- [ ] The version is final: `plugin.yaml` `version: 0.27.0` (About and diagnostics read it).
-- [ ] `~\hermes-chirp\docs\screenshots\` holds current stills (studio-sounds,
-      studio-profiles, studio-settings, studio-packs). Re-shoot if the UI changed.
+- [ ] The version is final: `plugin.yaml` `version: 0.27.1` (About and diagnostics read it).
+- [ ] `docs/screenshots/` holds current stills (`studio-sounds`, `studio-profiles`, `studio-settings`,
+      `studio-packs`). Re-shoot if the UI changed.
 
 ## 1 · Gates
 
 ```powershell
-cd ~\hermes-chirp
+cd <repo>
 app\.venv\Scripts\python.exe tools\gate.py
 py -3.11 -m ruff check __init__.py chirp.py chirp_dsp.py app tests tools --select F
 ```
@@ -25,28 +25,29 @@ Pass: `PASS: all gates`; 75 tests attempted, 1 skipped when numpy is absent; ruf
 
 ```powershell
 git grep -I -nE "AIza[0-9A-Za-z_-]{35}|AKIA[0-9A-Z]{16}|gh[pousr]_[A-Za-z0-9]{20,}|-----BEGIN [A-Z ]*PRIVATE KEY-----"
-git grep -I -nE "C:[\\/]Users[\\/]Moddy|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]+\.[0-9]+"
+git grep -I -nE "C:[\\/]Users[\\/]|100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])\.[0-9]+\.[0-9]+"
 git log --format="%an <%ae>" | sort -u
 ```
 
-Pass: no key-shaped hits in the tree; personal paths only in docs you deliberately exclude (the
-guide and release notes must not carry his home paths); commit identity is the public one. Scan the
-history too before the first push (`git rev-list --objects --all | ... | git cat-file --batch`).
+Pass: no key-shaped hits; no absolute home paths in the tracked tree; commit identity is the public
+one (`admin@moddys.net`). Session handoff notes (`CONTINUATION-*.md`, `AUDIT-*.md`) stay untracked —
+they carry the author's local paths.
 
 ## 3 · Artifacts
 
 ```powershell
-# rebuild the 32 pack zips + index (zips are generated artifacts, gitignored)
+# 32 pack zips + index. Only re-run if a pack folder changed: the zips are byte-stable, and this
+# command rewrites packs.json with the hashes it just produced.
 python tools\make-pack-index.py
 
 # source artifact — tracked files only, never a folder zip
-git archive --format=zip -9 --prefix=chirp-0.27.0/ -o dist\chirp-0.27.0-source.zip HEAD
+git archive --format=zip -9 --prefix=chirp-0.27.1/ -o dist\chirp-0.27.1-source.zip HEAD
 ```
 
 Record size + sha256 for every file that will be published:
 
 ```powershell
-Get-FileHash packs\packs.json,dist\chirp-0.27.0-source.zip -Algorithm SHA256
+Get-FileHash packs\packs.json,dist\chirp-0.27.1-source.zip -Algorithm SHA256
 Get-ChildItem packs\*.zip | Measure-Object Length -Sum
 ```
 
@@ -57,28 +58,32 @@ gh repo view ModdySwag/hermes-chirp   # 404 = the name is free
 gh repo create ModdySwag/hermes-chirp --public --source . --push
 gh repo edit ModdySwag/hermes-chirp --homepage https://moddys.net/chirp/ --description "A sound layer for Hermes" --add-topic hermes --add-topic audio --add-topic plugin
 
-# the packs release the index points at (DEFAULT_INDEX_URL + packs.json base_url both say packs-v1)
+# the pack release the index points at (DEFAULT_INDEX_URL and packs.json base_url both say packs-v1)
 gh release create packs-v1 packs\*.zip packs\packs.json --title "chirp sound packs v1" --notes-file tools\RELEASE-PACKS.md
+
+# the plugin release itself
+gh release create v0.27.1 dist\chirp-0.27.1-source.zip --title "chirp 0.27.1" --notes-file docs\RELEASE-0.27.1.md
 ```
 
-Pass: `gh release view packs-v1 --json assets` lists 33 assets (32 zips + packs.json); both
-`DEFAULT_INDEX_URL` and `packs.json` `base_url` resolve.
+Pass: `gh release view packs-v1 --json assets` lists 33 assets (32 zips + `packs.json`);
+`gh release view v0.27.1 --json assets` lists the source zip; both URLs in `packs.json` resolve.
 
 ## 5 · Prove the release
 
-- [ ] `hermes chirp pack list` on the installed 0.27.0.
+- [ ] `hermes chirp pack list` on the installed build.
 - [ ] Studio → Sound sets → Load with the default GitHub URL → 32 packs listed.
 - [ ] Install one pack; sha verified; the folder lands in `<profile>\chirp-packs\<id>`.
 - [ ] `hermes chirp pack rotate next` prints the next set.
-- [ ] Fresh-clone proof: clone into scratch, run the tests, boot the Studio, hit `/api/state`.
+- [ ] Fresh-clone proof: clone into a scratch dir, run `python tools/gate.py`, boot the Studio, hit
+      `/api/state`.
 
 ## 6 · moddys.net
 
-The page draft is `~\moddys-landing\chirp-2026-12-03\index.html` (unpublished). The
-guide is `~\hermes-chirp\docs\guide\index.html`.
+The product-page draft lives outside this repo (in the author's landing folder) until it is published;
+the guide is in this repo at `docs/guide/index.html`.
 
-- [ ] Owner reviews both locally (serve the folders, never `file://`).
-- [ ] Publish the product page as `deploy/chirp/index.html` in the site repo, with `assets/` copied.
+- [ ] Owner reviews the draft and the guide locally (serve the folders, never `file://`).
+- [ ] Publish the product page as `deploy/chirp/index.html` in the site tree, with `assets/` copied.
 - [ ] Link it from the RACK front door as a unit (name, still, loop, `data-cta`), and from
       `/downloads/` once a binary exists.
 - [ ] Upload only the changed files (`upload-site.py --only ...`), then re-fetch each URL and compare

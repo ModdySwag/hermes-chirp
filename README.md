@@ -89,7 +89,7 @@ Every change is written to `settings.json` beside the plugin and picked up by th
 
 `hermes chirp studio` serves the same settings as a local web console on `127.0.0.1` (an unguessable token in the URL gates the API). It hydrates live from the engine: master volume, mute, per-cue on/off, level, length, gap, morph and preview all write straight to `settings.json`. Opened from disk (`app/studio.html`) it falls back to demo data.
 
-The full guide — every command, every setting, the Studio API, the pack format and the troubleshooting table — lives in [`docs/guide/index.html`](docs/guide/index.html). Release notes for this build are in [`docs/RELEASE-0.27.0.md`](docs/RELEASE-0.27.0.md); the publish order is in [`tools/RELEASE-CHECKLIST.md`](tools/RELEASE-CHECKLIST.md).
+The full guide — every command, every setting, the Studio API, the pack format and the troubleshooting table — lives in [`docs/guide/index.html`](docs/guide/index.html). Release notes for this build are in [`docs/RELEASE-0.27.1.md`](docs/RELEASE-0.27.1.md); the publish order is in [`tools/RELEASE-CHECKLIST.md`](tools/RELEASE-CHECKLIST.md).
 
 The tray icon (right-click) has: chirp on/off, volume presets, a few test sounds, the control panel, and quit. To install the tray's little venv and register it at login:
 
