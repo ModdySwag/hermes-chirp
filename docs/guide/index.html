@@ -363,7 +363,7 @@
       </ul>
       <div class="masthead-note">
         <span class="k">What this page is</span>
-        <p>The working reference for chirp 0.28.2: install, the Studio, every command and settings key, how packs are verified, the local API, and the failure modes worth recognising.</p>
+        <p>How to install it, what every command and settings key does, how the Studio talks to the engine, and what to check when a cue doesn't play.</p>
       </div>
     </header>
 
@@ -390,13 +390,13 @@
         <div class="sec-head">
           <span class="sec-num">01</span>
           <div>
-            <p class="overline">The shape of it</p>
+            <p class="overline">01 / Observer plugin</p>
             <h2 id="what-title">What it is</h2>
           </div>
         </div>
         <div class="prose">
-          <p>chirp is a Hermes plugin that gives the terminal a small, deliberate sound layer. It listens to lifecycle hooks — session start, prompt, each tool call, turn end, model change — and plays a short WAV from a local pack. The shipped pack carries sixteen cues; a pack is a folder of mono 16-bit WAVs.</p>
-          <p>It is observer-only. Every hook returns immediately, every callback is wrapped, and playback runs on one daemon thread with a bounded queue. A missing file, a dead audio device, a malformed WAV, or an edge case in the morpher cannot raise into Hermes or change a tool result. The worst case is silence.</p>
+          <p>chirp plays a short WAV at each step of a Hermes session: a chime when it starts, a tick when a prompt goes out, a click for every tool call, a sting when the turn ends. It listens to lifecycle hooks and nothing else, and it plays from a local pack. The shipped pack has sixteen cues; a pack is a folder of mono 16-bit WAVs.</p>
+          <p>It only observes. Every hook returns immediately, every callback is wrapped, and playback runs on one daemon thread with a bounded queue. A missing file, a dead audio device, a malformed WAV or a bug in the morpher can't raise into Hermes or change a tool result; if something does go wrong, you get silence.</p>
           <p>Surfaces decide where sound is allowed. The default is <code>cli</code>, <code>tui</code> and <code>desktop</code>; bots such as Telegram and Discord stay silent unless you add their platform name. Each surface can carry its own volume multiplier, each cue can be switched off, and profiles can swap the whole setup without overwriting the base layer. <code>HERMES_CHIRP=0</code> is the hard kill switch.</p>
         </div>
       </section>
@@ -405,7 +405,7 @@
         <div class="sec-head">
           <span class="sec-num">02</span>
           <div>
-            <p class="overline">From a folder to a chime</p>
+            <p class="overline">02 / Install</p>
             <h2 id="quickstart-title">Quick start</h2>
           </div>
         </div>
@@ -471,7 +471,7 @@ hermes chirp play boot</code></pre>
         <div class="sec-head">
           <span class="sec-num">03</span>
           <div>
-            <p class="overline">The local console</p>
+            <p class="overline">03 / Loopback console</p>
             <h2 id="studio-title">The Studio</h2>
           </div>
         </div>
@@ -516,7 +516,7 @@ hermes chirp studio --port 8792 --no-open</code></pre>
         <div class="sec-head">
           <span class="sec-num">04</span>
           <div>
-            <p class="overline">The whole surface</p>
+            <p class="overline">04 / Subcommands</p>
             <h2 id="commands-title">Command reference</h2>
           </div>
         </div>
@@ -634,7 +634,7 @@ on_stream_start  on_stream_end</code></pre>
         <div class="sec-head">
           <span class="sec-num">05</span>
           <div>
-            <p class="overline">Every key in DEFAULTS</p>
+            <p class="overline">05 / settings.json</p>
             <h2 id="settings-title">Settings reference</h2>
           </div>
         </div>
@@ -730,7 +730,7 @@ on_stream_start  on_stream_end</code></pre>
         <div class="sec-head">
           <span class="sec-num">06</span>
           <div>
-            <p class="overline">Layers, not copies</p>
+            <p class="overline">06 / Overlays and clocks</p>
             <h2 id="profiles-title">Profiles and auto rules</h2>
           </div>
         </div>
@@ -780,7 +780,7 @@ on_stream_start  on_stream_end</code></pre>
         <div class="sec-head">
           <span class="sec-num">07</span>
           <div>
-            <p class="overline">Folders, zips, rotation</p>
+            <p class="overline">07 / Folders and zips</p>
             <h2 id="packs-title">Sound sets</h2>
           </div>
         </div>
@@ -879,7 +879,7 @@ on_stream_start  on_stream_end</code></pre>
         <div class="sec-head">
           <span class="sec-num">08</span>
           <div>
-            <p class="overline">The local JSON surface</p>
+            <p class="overline">08 / JSON endpoints</p>
             <h2 id="api-title">Studio API</h2>
           </div>
         </div>
@@ -924,7 +924,7 @@ on_stream_start  on_stream_end</code></pre>
         <div class="sec-head">
           <span class="sec-num">09</span>
           <div>
-            <p class="overline">When it is quiet</p>
+            <p class="overline">09 / When a cue is silent</p>
             <h2 id="troubleshooting-title">Troubleshooting</h2>
           </div>
         </div>
@@ -956,7 +956,7 @@ on_stream_start  on_stream_end</code></pre>
         <div class="sec-head">
           <span class="sec-num">10</span>
           <div>
-            <p class="overline">What lives where</p>
+            <p class="overline">10 / Paths</p>
             <h2 id="files-title">Files and logs</h2>
           </div>
         </div>
@@ -1023,12 +1023,12 @@ hermes chirp diagnostics --zip C:\temp\chirp.zip</code></pre>
         <div class="sec-head">
           <span class="sec-num">11</span>
           <div>
-            <p class="overline">The constraints</p>
+            <p class="overline">11 / Boundaries</p>
             <h2 id="privacy-title">Privacy and safety</h2>
           </div>
         </div>
         <div class="prose">
-          <p>The design constraint is simple: sound is decoration, so it must never become a failure mode.</p>
+          <p>Sound is decoration. It must never become a reason a turn fails.</p>
         </div>
         <ul>
           <li><strong>Local only.</strong> No telemetry, no analytics, no audio capture, no remote logging.</li>
@@ -1048,12 +1048,12 @@ hermes chirp diagnostics --zip C:\temp\chirp.zip</code></pre>
         <div class="sec-head">
           <span class="sec-num">12</span>
           <div>
-            <p class="overline">The machinery</p>
+            <p class="overline">12 / Internals</p>
             <h2 id="developers-title">For developers</h2>
           </div>
         </div>
         <div class="prose">
-          <p>The shape is small on purpose: an observer engine, one player thread, a cache, and a pure-stdlib morpher.</p>
+          <p>Four parts: an observer engine, one player thread, a buffer cache, and a morpher written against the standard library.</p>
         </div>
 
         <h3>Hooks</h3>
