@@ -1003,6 +1003,14 @@ class Tray:
 
 
 def main() -> None:
+    if os.name == "nt":
+        try:
+            import ctypes
+            # Must match the Start Menu shortcut's AppUserModelID, or Windows
+            # brands the balloon as "Python".
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Moddy.Chirp")
+        except Exception:
+            pass
     guard = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
         guard.bind(("127.0.0.1", LOCK_PORT))

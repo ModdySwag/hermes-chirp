@@ -33,6 +33,13 @@ if (-not $NoAutostart) {
     Write-Host "autostart registered (HKCU Run\ChirpTray)"
 }
 
+$identity = Join-Path $here 'register_toast_identity.ps1'
+if (Test-Path $identity) {
+    & $identity
+} else {
+    Write-Host "warning: register_toast_identity.ps1 missing; toasts will show as Python"
+}
+
 if (-not $NoStart) {
     Start-Process -FilePath $venvPyw -ArgumentList ('"' + $tray + '"') -WindowStyle Hidden
     Write-Host "tray started"

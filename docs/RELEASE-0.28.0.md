@@ -31,6 +31,9 @@ corrected to `cli,tui,desktop` in the README, guide intro and settings table.
 **Fixes in the same build.** The tray honours `CHIRP_SETTINGS` (tests and
 non-default homes), alert/cue-mute writes use flat dotted paths (they were
 nesting `alerts.alerts` and `per_sound.per_sound`), and Volume's per-surface
-entry no longer nests the whole Advanced menu.
+entry no longer nests the whole Advanced menu. Windows toasts now say **chirp**
+with the bird icon instead of **Python**: the installer registers a Start Menu
+shortcut carrying `AppUserModelID=Moddy.Chirp`, and the tray sets the same ID
+at startup.
 
 Tests: 110 run (1 skip when numpy is absent), gate PASS. Nothing is published.
