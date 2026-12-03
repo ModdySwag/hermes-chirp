@@ -252,6 +252,7 @@ class Chirp:
         self._alert_at: dict[str, float] = {}
         self._stall_timer: threading.Timer | None = None
         self._binding_at: dict[str, float] = {}
+        self._rotation_pack = ""
         self._trace_path = self._resolve_trace_path()
         self._player = Player()
 
@@ -400,12 +401,77 @@ class Chirp:
     # ------------------------------------------------------------------ engine
 
     def _pack_dir(self) -> Path:
+        if self._rotation_pack:
+            for root in packs_roots():
+                candidate = root / self._rotation_pack
+                if candidate.is_dir():
+                    return candidate
         pack = str(self._cfg("pack", "default") or "default").strip()
         for root in packs_roots():
             candidate = root / pack
             if candidate.is_dir():
                 return candidate
         return SOUNDS_DIR / "default"
+
+    # ------------------------------------------------------------------ rotation
+
+    def _settings_file(self) -> Path:
+        return Path(os.environ.get("CHIRP_SETTINGS") or (PLUGIN_DIR / "settings.json"))
+
+    def rotation_state_path(self) -> Path:
+        """Where the rotation pointer lives — beside the settings file being used."""
+        return self._settings_file().with_name("rotation.json")
+
+    def rotation_cfg(self, raw: dict | None = None) -> dict:
+        data = (raw if raw is not None else self._settings()).get("pack_rotation") or {}
+        if not isinstance(data, dict):
+            data = {}
+        packs = [str(pack) for pack in (data.get("packs") or []) if str(pack).strip()]
+        return {"enabled": _coerce_bool(data.get("enabled", False), False), "packs": packs}
+
+    def _rotation_index(self) -> int:
+        try:
+            data = json.loads(self.rotation_state_path().read_text(encoding="utf-8"))
+            return max(0, int(data.get("next", 0) or 0))
+        except Exception:
+            return 0
+
+    def _installed_rotation_packs(self, raw: dict | None = None) -> list[str]:
+        cfg = self.rotation_cfg(raw)
+        if not cfg["enabled"]:
+            return []
+        installed = set(list_packs())
+        return [pack for pack in cfg["packs"] if pack in installed]
+
+    def rotation_next_pack(self, raw: dict | None = None) -> str | None:
+        """Peek at the pack the next session would play (None when rotation is off)."""
+        packs = self._installed_rotation_packs(raw)
+        if not packs:
+            return None
+        return packs[self._rotation_index() % len(packs)]
+
+    def rotation_advance(self) -> str | None:
+        """Step the rotation pointer and make the chosen pack the one this engine plays."""
+        packs = self._installed_rotation_packs()
+        if not packs:
+            return None
+        index = self._rotation_index()
+        pick = packs[index % len(packs)]
+        try:
+            path = self.rotation_state_path()
+            path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = path.with_name(path.name + ".tmp")
+            tmp.write_text(json.dumps({"next": index + 1}) + "\n", encoding="utf-8")
+            os.replace(tmp, path)
+        except OSError:
+            pass
+        self._rotation_pack = pick
+        return pick
+
+    def _maybe_rotate(self) -> None:
+        pick = self.rotation_advance()
+        if pick:
+            logger.info("chirp: rotated to pack %s", pick)
 
     def _volume(self) -> float:
         return max(0.0, min(1.0, _coerce_float(self._cfg("volume", 0.6), 0.6)))
@@ -420,7 +486,7 @@ class Chirp:
             stamp = (stat.st_mtime_ns, stat.st_size)
         except OSError:
             stamp = (0, 0)
-        key = (sound, int(volume * 100), int(trim_ms), morph, round(extra_pitch, 2), stamp)
+        key = (str(path), int(volume * 100), int(trim_ms), morph, round(extra_pitch, 2), stamp)
         with self._lock:
             if key in self._cache:
                 return self._cache[key]
@@ -526,8 +592,12 @@ class Chirp:
             "tool": "tool_sounds",
             "model": "model_sounds",
             "ui": "ui_sounds",
+            "think": "think_sounds",
         }.get(group)
-        return True if key is None else _coerce_bool(self._cfg(key, True), True)
+        if key is None:
+            return True
+        default = group != "think"  # the streaming tick is opt-in
+        return _coerce_bool(self._cfg(key, default), default)
 
     def alert(self, kind: str, message: str, severity: str = "warning", detail: str = "") -> bool:
         """Record one alert (JSONL next to the plugin) and play its sound. Rate-limited per kind."""
@@ -641,6 +711,12 @@ class Chirp:
 
         def handler(**kwargs):
             try:
+                if hook_name == "on_stream_start" and self.group_enabled("think"):
+                    session_id = str(kwargs.get("session_id") or "")
+                    platform = (kwargs.get("platform") or self._sessions.get(session_id)
+                                or kwargs.get("surface"))
+                    if platform:
+                        self.play("think", platform=platform, event="stream_start")
                 self._record_event(hook_name, kwargs)
                 self._dispatch_bindings(hook_name, kwargs)
             except Exception:
@@ -671,6 +747,12 @@ class Chirp:
             self._models[str(session_id)] = str(model)
         if session_id and platform:
             self._sessions[str(session_id)] = str(platform)
+        # Rotate before the boot chime so the new session starts on its own set.
+        try:
+            if self._enabled() and self._allow(platform):
+                self._maybe_rotate()
+        except Exception:
+            pass
         if self.group_enabled("session"):
             self.play("boot", platform=platform, event="session_start")
 

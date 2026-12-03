@@ -270,6 +270,94 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(first["hook"], "post_tool_call")
         self.assertEqual(first["fields"]["tool_name"], "terminal")
 
+    # ------------------------------------------------- (8) pack rotation
+
+    def _make_rotating_engine(self, installed: list[str], chosen: list[str]) -> tuple[Path, Path, chirp.Chirp]:
+        settings = _default_settings()
+        settings["pack_rotation"] = {"enabled": True, "packs": chosen}
+        plugin_dir, home, engine = self._make_engine(settings)
+        for name in installed:
+            _write_wav(home / "chirp-packs" / name / "boot.wav")
+        engine._player.submit = lambda *_args: None
+        return plugin_dir, home, engine
+
+    def test_rotation_cycles_the_chosen_packs_per_session(self) -> None:
+        plugin_dir, _home, engine = self._make_rotating_engine(
+            ["alpha", "beta", "gamma"], ["alpha", "beta", "gamma"])
+
+        picks = []
+        for _ in range(4):
+            engine.hook_session_start(session_id="s", platform="cli")
+            picks.append(engine._pack_dir().name)
+
+        self.assertEqual(picks, ["alpha", "beta", "gamma", "alpha"])
+        state = json.loads((plugin_dir / "rotation.json").read_text(encoding="utf-8"))
+        self.assertEqual(state["next"], 4)
+        self.assertEqual(engine.rotation_next_pack(), "beta")
+
+    def test_rotation_skips_packs_that_are_not_installed(self) -> None:
+        _plugin_dir, _home, engine = self._make_rotating_engine(
+            ["beta"], ["missing", "beta"])
+
+        engine.hook_session_start(platform="cli")
+
+        self.assertEqual(engine._pack_dir().name, "beta")
+
+    def test_rotation_does_not_advance_for_silent_surfaces(self) -> None:
+        plugin_dir, _home, engine = self._make_rotating_engine(
+            ["alpha", "beta"], ["alpha", "beta"])
+
+        engine.hook_session_start(session_id="bot", platform="telegram")
+
+        self.assertFalse((plugin_dir / "rotation.json").exists())
+        self.assertEqual(engine._pack_dir().name, "default")
+
+    def test_rotation_off_keeps_the_selected_pack(self) -> None:
+        settings = _default_settings()
+        settings["pack"] = "beta"
+        settings["pack_rotation"] = {"enabled": False, "packs": ["alpha", "beta"]}
+        plugin_dir, home, engine = self._make_engine(settings)
+        _write_wav(home / "chirp-packs" / "beta" / "boot.wav")
+        engine._player.submit = lambda *_args: None
+
+        engine.hook_session_start(platform="cli")
+
+        self.assertEqual(engine._pack_dir().name, "beta")
+        self.assertIsNone(engine.rotation_next_pack())
+        self.assertFalse((plugin_dir / "rotation.json").exists())
+
+    # --------------------------------------------------- (9) thinking tick
+
+    def test_thinking_tick_is_opt_in(self) -> None:
+        _plugin_dir, _home, engine = self._make_engine(_default_settings())
+        self.assertFalse(engine.group_enabled("think"))
+
+        settings = _default_settings()
+        settings["think_sounds"] = True
+        _plugin_dir, _home, engine = self._make_engine(settings)
+        self.assertTrue(engine.group_enabled("think"))
+
+    def test_stream_start_plays_think_only_when_enabled(self) -> None:
+        settings = _default_settings()
+        settings["think_sounds"] = True
+        _plugin_dir, _home, engine = self._make_engine(settings)
+        calls: list[tuple[tuple, dict]] = []
+        engine.play = lambda *args, **kwargs: calls.append((args, kwargs)) or True
+
+        engine.custom_hook("on_stream_start")(surface="cli", session_id="s1")
+
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0][0], ("think",))
+        self.assertEqual(calls[0][1]["platform"], "cli")
+        self.assertEqual(calls[0][1]["event"], "stream_start")
+
+        settings["think_sounds"] = False
+        _plugin_dir, _home, engine = self._make_engine(settings)
+        calls = []
+        engine.play = lambda *args, **kwargs: calls.append((args, kwargs)) or True
+        engine.custom_hook("on_stream_start")(surface="cli")
+        self.assertEqual(calls, [])
+
     # ------------------------------------------------- (7) corrupt settings file
 
     def test_corrupt_settings_are_preserved_and_defaults_returned(self) -> None:

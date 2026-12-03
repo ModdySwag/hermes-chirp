@@ -111,7 +111,8 @@ def _setup(sub) -> None:
     play.add_argument("name")
     test = subs.add_parser("test", help="Play every sound in the pack (optionally one).")
     test.add_argument("name", nargs="?")
-    subs.add_parser("doctor", help="Check winsound, the pack and the config.")
+    subs.add_parser("doctor", help="Check winsound, the pack and the config.").add_argument(
+        "--contrast", action="store_true", help="Print the panel palette contrast table.")
     volume = subs.add_parser("volume", help="Show or set master volume (0-1).")
     volume.add_argument("value", nargs="?")
     subs.add_parser("ui", help="Open the control panel or tray.")
@@ -128,6 +129,10 @@ def _setup(sub) -> None:
     pack_use = pack_subs.add_parser("use"); pack_use.add_argument("name")
     pack_new = pack_subs.add_parser("new"); pack_new.add_argument("name")
     pack_del = pack_subs.add_parser("delete"); pack_del.add_argument("name")
+    pack_rotate = pack_subs.add_parser("rotate", help="Rotate sound sets on every new session.")
+    pack_rotate.add_argument("state", nargs="?", default="show",
+                             choices=("show", "on", "off", "set"))
+    pack_rotate.add_argument("names", nargs="*")
 
     profile = subs.add_parser("profile", help="List, switch, save or delete profiles.")
     profile_subs = profile.add_subparsers(dest="profile_command")
@@ -206,7 +211,7 @@ def _handle(args) -> None:
     elif command == "test":
         _test_all(engine, getattr(args, "name", None))
     elif command == "doctor":
-        _doctor(engine)
+        _doctor(engine, getattr(args, "contrast", False))
     elif command == "volume":
         _volume_cmd(engine, getattr(args, "value", None))
     elif command == "ui":
@@ -364,6 +369,38 @@ def _pack_cmd(engine: Chirp, args) -> None:
         _put_effective(settings, "pack", args.name)
         _save_settings(settings)
         print(f"created pack {target} (now playing)")
+        return
+    if sub == "rotate":
+        rotation = settings.get("pack_rotation")
+        if not isinstance(rotation, dict):
+            rotation = {"enabled": False, "packs": []}
+        rotor = str(getattr(args, "state", "show") or "show")
+        names = [str(name) for name in (getattr(args, "names", None) or [])]
+        if rotor == "set":
+            unknown = [name for name in names if name not in packs]
+            chosen = [name for name in names if name in packs]
+            if not chosen:
+                print("usage: hermes chirp pack rotate set <pack> [pack ...]")
+                return
+            rotation["packs"] = chosen
+            rotation["enabled"] = True
+            settings["pack_rotation"] = rotation
+            _save_settings(settings)
+            print("rotation set to: " + ", ".join(chosen) + " (on)")
+            if unknown:
+                print("ignored (not installed): " + ", ".join(unknown))
+            return
+        if rotor == "on":
+            rotation["enabled"] = True
+        elif rotor == "off":
+            rotation["enabled"] = False
+        settings["pack_rotation"] = rotation
+        if rotor in ("on", "off"):
+            _save_settings(settings)
+        chosen = [name for name in (rotation.get("packs") or []) if name in packs]
+        upcoming = engine.rotation_next_pack(raw=settings) if rotation.get("enabled") else None
+        print(f"rotation: {'on' if rotation.get('enabled') else 'off'} — {len(chosen)} set(s)"
+              + (f", next session: {upcoming}" if upcoming else ""))
         return
     if sub == "delete":
         target = user_packs_dir() / args.name
@@ -650,8 +687,23 @@ def _slash(raw_args: str) -> str:
         return f"chirp preset installed and playing: {name}"
     if command == "pack":
         if len(argv) < 2:
-            return "usage: /chirp pack <name>   (hermes chirp pack list shows them)"
+            return "usage: /chirp pack <name|rotate on|off>   (hermes chirp pack list shows them)"
         name = argv[1]
+        if name == "rotate":
+            action = argv[2].lower() if len(argv) > 2 else "show"
+            settings = _load_settings()
+            rotation = settings.get("pack_rotation")
+            if not isinstance(rotation, dict):
+                rotation = {"enabled": False, "packs": []}
+            if action in ("on", "off"):
+                rotation["enabled"] = action == "on"
+                settings["pack_rotation"] = rotation
+                _save_settings(settings)
+                _bump(engine)
+                return f"chirp rotation: {action}"
+            upcoming = engine.rotation_next_pack(raw=settings)
+            return (f"chirp rotation: {'on' if rotation.get('enabled') else 'off'} — "
+                    f"next: {upcoming or '(no sets chosen)'}")
         if name not in list_packs():
             return f"chirp: no such pack: {name}"
         settings = _load_settings()
@@ -674,7 +726,7 @@ def _slash(raw_args: str) -> str:
     if command in {"mute", "unmute"}:
         topic = argv[1].lower() if len(argv) > 1 else "all"
         flags = {"tools": "tool_sounds", "turn": "turn_sounds", "session": "session_sounds",
-                 "ui": "ui_sounds", "model": "model_sounds"}
+                 "ui": "ui_sounds", "model": "model_sounds", "think": "think_sounds"}
         on = command == "unmute"
         settings = _load_settings()
         if topic == "all":
@@ -682,7 +734,7 @@ def _slash(raw_args: str) -> str:
         elif topic in flags:
             _put_effective(settings, flags[topic], on)
         else:
-            return "usage: /chirp mute|unmute [tools|turn|session|ui|model|all]"
+            return "usage: /chirp mute|unmute [tools|turn|session|ui|model|think|all]"
         _save_settings(settings)
         _bump(engine)
         return f"chirp {'unmuted' if on else 'muted'}: {topic}"
@@ -690,7 +742,7 @@ def _slash(raw_args: str) -> str:
             "pack <name>|morph <preset>|mute tools]")
 
 
-def _doctor(engine: Chirp) -> None:
+def _doctor(engine: Chirp, contrast: bool = False) -> None:
     problems = 0
     try:
         import winsound  # noqa: F401
@@ -706,7 +758,7 @@ def _doctor(engine: Chirp) -> None:
         problems += 1
         print(f"  [!!] pack dir missing: {pack_dir}")
 
-    expected = ["boot", "prompt", "done", "error", "model", "approval", "subagent",
+    expected = ["boot", "prompt", "think", "done", "error", "model", "approval", "subagent",
                 "compact", "stop", "tool_term", "tool_write", "tool_read", "tool_net",
                 "tool_browser", "tool_generic"]
     for stem in expected:
@@ -716,6 +768,18 @@ def _doctor(engine: Chirp) -> None:
         else:
             problems += 1
             print(f"  [!!] missing {stem}.wav")
+
+    rows = cs.contrast_report()
+    failing = [row for row in rows if not row[3]]
+    for label, ratio, floor, _ok in failing:
+        problems += 1
+        print(f"  [!!] contrast {label}: {ratio:.2f}:1 (needs {floor:.1f}:1)")
+    if contrast:
+        print("  palette contrast (WCAG AA):")
+        for label, ratio, floor, ok in rows:
+            print(f"  [{'ok' if ok else '!!'}] {label}: {ratio:.2f}:1 (needs {floor:.1f}:1)")
+    elif not failing:
+        print(f"  [ok] palette contrast: {len(rows)}/{len(rows)} text pairs pass AA")
 
     print(f"  config: enabled={engine._enabled()} volume={engine._volume():.2f} "
           f"pack={engine._cfg('pack', 'default')!r} surfaces={engine._cfg('surfaces', ['cli', 'tui'])!r}")

@@ -18,11 +18,13 @@ DEFAULTS: dict[str, Any] = {
     "surfaces": ["cli", "tui"],
     "pack": "default",
     "pack_index_url": "",
+    "pack_rotation": {"enabled": False, "packs": []},
     "session_sounds": True,
     "turn_sounds": True,
     "tool_sounds": True,
     "model_sounds": True,
     "ui_sounds": True,
+    "think_sounds": False,
     "per_sound": {},
     "morph": {"pitch": 0.0, "tape": 1.0, "reverse": False, "crush": 16,
               "echo": 0.0, "wobble": 0.0, "humanise": 0.0},
@@ -49,18 +51,29 @@ DEFAULTS: dict[str, Any] = {
 EXPORT_VERSION = 1
 
 PROFILE_KEYS = ("enabled", "volume", "min_gap_ms", "surfaces", "pack", "session_sounds",
-                "turn_sounds", "tool_sounds", "model_sounds", "ui_sounds", "per_sound",
-                "morph", "per_sound_morph", "assign", "quiet_hours", "surface_volume",
-                "alerts")
+                "turn_sounds", "tool_sounds", "model_sounds", "ui_sounds", "think_sounds",
+                "per_sound", "morph", "per_sound_morph", "assign", "quiet_hours",
+                "surface_volume", "alerts")
 
 #: Keys that live at the top level only — never captured into a profile snapshot.
 GLOBAL_KEYS = ("profiles", "active_profile", "auto_profiles", "events", "monitor",
-               "ui_mode", "pack_index_url", "window_geometry")
+               "ui_mode", "pack_index_url", "pack_rotation", "window_geometry")
+
+#: The one palette the panel draws with; the doctor contrast check reads this.
+PALETTE = {
+    "bg": "#0a0f12",
+    "panel": "#101a1f",
+    "row": "#0d1518",
+    "accent": "#2fd4c8",
+    "dim": "#6f8f95",
+    "text": "#d7e6e8",
+    "warn": "#ffb057",
+}
 
 SOUNDS = [
     ("boot", "session start"),
     ("prompt", "prompt sent"),
-    ("think", "thinking (unused)"),
+    ("think", "reply starts streaming"),
     ("done", "turn finished"),
     ("error", "turn failed"),
     ("model", "model change"),
@@ -217,6 +230,57 @@ def rotate_log(path: Path | str, max_bytes: int = 512_000, keep_lines: int = 400
 def wrap_export(settings: dict) -> dict:
     """Tag a settings export so future versions can migrate it."""
     return {"chirp-export": EXPORT_VERSION, "settings": settings}
+
+
+# ------------------------------------------------------------------- contrast
+
+def _channel_luminance(value: int) -> float:
+    channel = value / 255.0
+    return channel / 12.92 if channel <= 0.03928 else ((channel + 0.055) / 1.055) ** 2.4
+
+
+def relative_luminance(color: str) -> float:
+    """WCAG relative luminance for a #rrggbb colour."""
+    text = str(color).lstrip("#")
+    if len(text) != 6:
+        raise ValueError(f"not a #rrggbb colour: {color!r}")
+    red, green, blue = (int(text[index:index + 2], 16) for index in (0, 2, 4))
+    return (0.2126 * _channel_luminance(red)
+            + 0.7152 * _channel_luminance(green)
+            + 0.0722 * _channel_luminance(blue))
+
+
+def contrast_ratio(foreground: str, background: str) -> float:
+    """WCAG 2.x contrast ratio between two #rrggbb colours (1.0 - 21.0)."""
+    high, low = sorted((relative_luminance(foreground), relative_luminance(background)), reverse=True)
+    return (high + 0.05) / (low + 0.05)
+
+
+#: Panel colour pairs that carry text, with their WCAG AA floor.
+CONTRAST_PAIRS = (
+    ("text on bg", "text", "bg", 4.5),
+    ("text on panel", "text", "panel", 4.5),
+    ("text on row", "text", "row", 4.5),
+    ("dim on bg", "dim", "bg", 4.5),
+    ("dim on panel", "dim", "panel", 4.5),
+    ("dim on row", "dim", "row", 4.5),
+    ("accent on bg", "accent", "bg", 4.5),
+    ("accent on panel", "accent", "panel", 4.5),
+    ("accent on row", "accent", "row", 4.5),
+    ("warn on bg", "warn", "bg", 4.5),
+    ("warn on panel", "warn", "panel", 4.5),
+    ("warn on row", "warn", "row", 4.5),
+)
+
+
+def contrast_report() -> list[tuple[str, float, float, bool]]:
+    """(label, ratio, floor, passes) for every text pair in the panel palette."""
+    rows = []
+    for label, fg_key, bg_key, floor in CONTRAST_PAIRS:
+        ratio = contrast_ratio(PALETTE[fg_key], PALETTE[bg_key])
+        rows.append((label, ratio, floor, ratio >= floor))
+    return rows
+
 
 
 def unwrap_export(data) -> dict:

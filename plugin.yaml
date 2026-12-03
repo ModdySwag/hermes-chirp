@@ -1,5 +1,5 @@
 name: chirp
-version: 0.19.0
+version: 0.20.0
 description: "Sound effects for Hermes: a chime on boot, a tick when a prompt is sent, per-tool clicks, a completion sting, an error buzz and a warp chirp when the model changes. Ships with an earshot-rendered pack; any folder of WAVs can be dropped in."
 author: Moddy
 license: MIT
@@ -89,6 +89,16 @@ config_schema:
     default: true
     label: UI sounds
     description: "Approvals, subagents, compaction and /new."
+  think_sounds:
+    type: bool
+    default: false
+    label: Thinking tick
+    description: "A soft tick when a reply starts streaming. Off by default."
+  pack_rotation:
+    type: dict
+    default: {}
+    label: Pack rotation
+    description: "Rotate sound sets per session: {enabled, packs}."
   min_gap_ms:
     type: int
     default: 90

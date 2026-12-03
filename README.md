@@ -11,6 +11,7 @@ chirp is an observer-only plugin: it listens to Hermes lifecycle hooks and plays
 | Hermes starts (interactive CLI) | plugin load | `boot` |
 | Session begins | `on_session_start` | `boot` |
 | You send a prompt | `pre_llm_call` | `prompt` |
+| A reply starts streaming (opt-in) | `on_stream_start` | `think` |
 | A tool starts | `pre_tool_call` | `tool_term`, `tool_write`, `tool_read`, `tool_net`, `tool_browser`, `tool_generic` |
 | A turn finishes | `post_llm_call` | `done` |
 | A turn fails | `on_session_end` (failed) | `error` |
@@ -58,6 +59,7 @@ Everything the panel can manage is also on the CLI:
 hermes chirp profile list | use <name> | save <name> | delete <name>
 hermes chirp preset  list | install <name>
 hermes chirp pack    list | use <name> | new <name> | delete <name>
+hermes chirp pack    rotate [on|off|show|set <pack> ...]   # a new set each session
 hermes chirp event   list | add <hook> <sound> [--field F] [--regex R] [--cooldown-ms N] | remove <n>
 hermes chirp alert test
 hermes chirp diagnostics [--zip PATH]     # redacted settings, doctor, logs, tails
@@ -72,6 +74,7 @@ Profile and pack commands edit the same `settings.json` the panel writes, so the
 `hermes chirp ui` opens the panel (or the tray, once its venv exists). The panel is a dark Tk window with every knob in one place:
 
 - master on/off, master volume, minimum gap between sounds, surfaces, pack
+- THINKING TICK (opt-in): a soft tick when a reply starts streaming
 - one row per sound: on/off, level (a share of master), length (trim the WAV in milliseconds), gap (cooldown before that sound can repeat), and a play button
 - TEST ALL walks the pack; RESET returns to defaults
 
@@ -110,7 +113,7 @@ Settings file: `<plugin>\settings.json` (overlaid on `plugins.entries.chirp.sett
 
 **Alerts** — the ALERTS tab lists everything worth intervening on: model dropouts / API errors, the context window filling past a threshold (settable %), turns that stall past N minutes, approvals and human-input requests, and failed turns. Each kind can be toggled; alerts are rate-limited per kind (REPEAT MIN) and written to `alerts.jsonl`, and the tray raises a balloon for warnings/errors. Alert sounds use `error`/`approval` and deliberately ignore quiet hours.
 
-**Options** — quiet hours (mute window; empty disables), per-surface volume (`cli=1.0, tui=0.8`), open-folder, reload, DUPLICATE SOUND SET (copies the current pack so you can edit it), and GET MORE PACKS (browse and download genre packs).
+**Options** — quiet hours (mute window; empty disables), per-surface volume (`cli=1.0, tui=0.8`), open-folder, reload, DUPLICATE SOUND SET (copies the current pack so you can edit it), GET MORE PACKS (browse and download genre packs), and **ROTATE SOUND SETS** — tick it and choose a list; each new session plays the next set in turn. Rotation state lives in `rotation.json` beside the settings file, so a restart does not reset the order.
 
 **Events — bind anything Hermes emits.** The EVENTS tab lists observer hooks chirp listens to but does not act on by itself: `post_tool_call`, `pre_verify`, `pre/post_auxiliary_call`, `on_session_open/reset/finalize/delete`, `on_skill_lifecycle`, `subagent_stop`, `agent_loop_stopped`, `post_approval_response`, `on_human_input_request/resolved`, `kanban_task_completed/blocked`, `post_curator_run`, `on_stream_start/end`. Add a binding: pick a hook, a field (`tool_name`, `command`, `aux_task`, `model`, `skill`, `task_id`, `status`, `reason`, `surface`, `platform`, or any), an optional regex, a sound, and a cooldown. The right-hand **live monitor** records every firing (hook + scalar fields) to `events.jsonl`, so you can watch what your setup actually emits and then bind what you want.
 
@@ -132,6 +135,8 @@ Settings live under `plugins.entries.chirp.settings` (edit them with `hermes plu
 | `tool_sounds` | `true` | per-tool clicks |
 | `model_sounds` | `true` | model-change warp |
 | `ui_sounds` | `true` | approvals, subagents, compaction |
+| `think_sounds` | `false` | opt-in tick when a reply starts streaming |
+| `pack_rotation` | `{}` | `{enabled, packs}` — rotate sound sets per session |
 | `min_gap_ms` | `90` | global floor between sounds |
 
 Hard kill switch: `HERMES_CHIRP=0` in the environment.

@@ -42,13 +42,13 @@ import chirp_dsp  # noqa: E402
 import chirp_packs as cpacks  # noqa: E402
 import chirp_settings as cs  # noqa: E402
 
-BG = "#0a0f12"
-PANEL = "#101a1f"
-ROW = "#0d1518"
-ACCENT = "#2fd4c8"
-DIM = "#6f8f95"
-TEXT = "#d7e6e8"
-WARN = "#ffb057"
+BG = cs.PALETTE["bg"]
+PANEL = cs.PALETTE["panel"]
+ROW = cs.PALETTE["row"]
+ACCENT = cs.PALETTE["accent"]
+DIM = cs.PALETTE["dim"]
+TEXT = cs.PALETTE["text"]
+WARN = cs.PALETTE["warn"]
 LOG = PLUGIN_DIR / "panel.log"
 
 #: Plain-language event picker: (label, hook, match field, hint, default value)
@@ -82,6 +82,9 @@ TIPS_MAP = {
     "GAP BETWEEN SOUNDS": "Smallest gap between any two sounds, in milliseconds. Stops tool loops from machine-gunning.",
     "WHERE TO PLAY": "Which Hermes surfaces get sound: cli, tui, local, desktop, telegram... Use 'all' for every surface.",
     "SOUND SET": "Which folder of WAVs is playing. Packs live under the plugin's sounds/ folder.",
+    "THINKING TICK": "Play a soft tick when a reply starts streaming. Off by default; the prompt tick already covers most turns.",
+    "ROTATE SOUND SETS": "Switch to the next chosen sound set at the start of every new session — variety without thinking about it.",
+    "CHOOSE SETS…": "Pick which sound sets take turns. Only installed sets are listed.",
     "TEST ALL": "Play every sound in the pack, one by one.",
     "RESET": "Reset every sound setting back to defaults (profiles are kept).",
     "SHOW": "Filter the list: all sounds, tools only, turn/session sounds, or only rows you have customised.",
@@ -910,6 +913,16 @@ class Panel:
                                 relief="flat", highlightthickness=0, width=14)
         self.cmb_pack.grid(row=1, column=7, sticky="w", padx=(0, 10), pady=(0, 6))
 
+        self.v_think = tk.BooleanVar(value=bool(self.settings.get("think_sounds", False)))
+        tk.Checkbutton(master, text="THINKING TICK", variable=self.v_think,
+                       command=lambda: self._set("think_sounds", bool(self.v_think.get())),
+                       bg=PANEL, fg=TEXT, selectcolor="#1d3a3a", activebackground=PANEL,
+                       activeforeground=ACCENT, font=("Consolas", 9),
+                       highlightthickness=0, bd=0).grid(row=2, column=0, padx=10, pady=(0, 6), sticky="w")
+        tk.Label(master, text="a soft tick when a reply starts streaming (off by default)",
+                 bg=PANEL, fg=DIM, font=("Consolas", 8)).grid(row=2, column=1, columnspan=3,
+                                                              sticky="w", padx=(4, 0), pady=(0, 6))
+
         head = tk.Frame(tab, bg=BG)
         head.pack(fill="x", pady=(6, 0))
         for text, width in (("SOUND", 17), ("ON", 4), ("LEVEL", 22), ("LENGTH", 22), ("GAP", 7), ("", 4)):
@@ -1517,6 +1530,10 @@ class Panel:
         left.pack(side="left", fill="both", expand=True, padx=(0, 6), pady=8)
         tk.Label(left, text="MY SOUND FILES", bg=PANEL, fg=ACCENT,
                  font=("Consolas", 11, "bold")).pack(anchor="w", padx=10, pady=6)
+        self.lbl_lib_empty = tk.Label(
+            left, text="No custom sounds yet — ADD WAV… below, or drag a .wav here.",
+            bg=PANEL, fg=DIM, font=("Consolas", 9), justify="left", wraplength=460)
+        self.lbl_lib_empty.pack(anchor="w", padx=10, pady=(0, 6))
         self.lst_files = tk.Listbox(left, bg=ROW, fg=TEXT, selectbackground="#1d4a4a",
                                     relief="flat", height=12, highlightthickness=0)
         self.lst_files.pack(fill="both", expand=True, padx=10)
@@ -1545,17 +1562,24 @@ class Panel:
         self.cmb_assign_file.bind("<<ComboboxSelected>>", lambda _e: self._assign())
         tk.Button(right, text="CLEAR", command=self._clear_assign, bg=ROW, fg=WARN,
                   relief="flat", padx=10).grid(row=2, column=0, padx=10, pady=8, sticky="w")
+        self._refresh_library()
 
     def _custom_files(self) -> list[str]:
         folder = self.pack_dir / "custom"
         return sorted(p.name for p in folder.glob("*.wav")) if folder.is_dir() else []
 
     def _refresh_library(self) -> None:
+        files = self._custom_files()
+        if hasattr(self, "lbl_lib_empty"):
+            if files:
+                self.lbl_lib_empty.pack_forget()
+            else:
+                self.lbl_lib_empty.pack(anchor="w", padx=10, pady=(0, 6), before=self.lst_files)
         self.lst_files.delete(0, "end")
-        for name in self._custom_files():
+        for name in files:
             self.lst_files.insert("end", name)
         current = self.settings.get("assign") or {}
-        values = ["(default)"] + self._custom_files() + sorted(
+        values = ["(default)"] + files + sorted(
             p.name for p in self.pack_dir.glob("*.wav"))
         self.cmb_assign_file.configure(values=values)
         self.v_assign_file.set(current.get(self.v_assign_sound.get()) or "(default)")
@@ -1679,9 +1703,22 @@ class Panel:
                   relief="flat", padx=10).grid(row=3, column=1, sticky="w", padx=4)
         tk.Button(box, text="GET MORE PACKS", command=self._open_pack_browser, bg=ROW, fg=ACCENT,
                   relief="flat", padx=10).grid(row=3, column=2, sticky="w", padx=4)
+
+        rotation = self.settings.get("pack_rotation") or {}
+        self.v_rotate = tk.BooleanVar(value=bool(rotation.get("enabled", False)))
+        tk.Checkbutton(box, text="ROTATE SOUND SETS", variable=self.v_rotate,
+                       command=self._toggle_rotation, bg=PANEL, fg=TEXT,
+                       selectcolor="#1d3a3a", activebackground=PANEL, activeforeground=ACCENT,
+                       highlightthickness=0, bd=0).grid(row=4, column=0, sticky="w", padx=10, pady=(0, 2))
+        tk.Button(box, text="CHOOSE SETS…", command=self._choose_rotation_packs, bg=ROW, fg=ACCENT,
+                  relief="flat", padx=10).grid(row=4, column=1, sticky="w", padx=4, pady=(0, 2))
+        self.lbl_rotation = tk.Label(box, text="", bg=PANEL, fg=DIM, font=("Consolas", 8))
+        self.lbl_rotation.grid(row=4, column=2, columnspan=3, sticky="w", padx=6, pady=(0, 2))
+        self._refresh_rotation_label()
+
         drop_label = tk.Label(box, text="⤓  drop a pack folder here to install it", bg=ROW, fg=DIM,
                               padx=10, pady=6, font=("Consolas", 9))
-        drop_label.grid(row=4, column=0, columnspan=4, sticky="w", padx=10, pady=(0, 10))
+        drop_label.grid(row=5, column=0, columnspan=4, sticky="w", padx=10, pady=(0, 10))
         self._bind_drop(drop_label, self._drop_on_pack)
 
     def _apply_quiet(self) -> None:
@@ -1702,6 +1739,92 @@ class Panel:
 
     def _open_folder(self) -> None:
         subprocess.Popen(["explorer", str(self.path.parent)])
+
+    # ----------------------------------------------------------- pack rotation
+
+    def _toggle_rotation(self) -> None:
+        rotation = self.settings.setdefault("pack_rotation", {})
+        if not isinstance(rotation, dict):
+            rotation = {}
+            self.settings["pack_rotation"] = rotation
+        rotation["enabled"] = bool(self.v_rotate.get())
+        self._save()
+        self._refresh_rotation_label()
+
+    def _choose_rotation_packs(self) -> None:
+        names = engine_mod.list_packs() or ["default"]
+        current = set((self.settings.get("pack_rotation") or {}).get("packs") or [])
+        win = tk.Toplevel(self.root)
+        win.title("chirp — sound sets on rotation")
+        win.configure(bg=BG)
+        win.transient(self.root)
+        tk.Label(win, text="SOUND SETS ON ROTATION", bg=BG, fg=ACCENT,
+                 font=("Consolas", 12, "bold")).pack(anchor="w", padx=14, pady=(12, 2))
+        tk.Label(win, text="Choose the sets that take turns. Each new session plays the next one.",
+                 bg=BG, fg=DIM, font=("Consolas", 9)).pack(anchor="w", padx=14)
+        frame = tk.Frame(win, bg=BG)
+        frame.pack(fill="both", expand=True, padx=14, pady=8)
+        listing = tk.Listbox(frame, selectmode="multiple", exportselection=False, bg=ROW, fg=TEXT,
+                             selectbackground="#1d4a4a", relief="flat", highlightthickness=0, height=12)
+        scroll = ttk.Scrollbar(frame, orient="vertical", command=listing.yview)
+        listing.configure(yscrollcommand=scroll.set)
+        listing.pack(side="left", fill="both", expand=True)
+        scroll.pack(side="right", fill="y")
+        for index, name in enumerate(names):
+            listing.insert("end", name)
+            if name in current:
+                listing.selection_set(index)
+        buttons = tk.Frame(win, bg=BG)
+        buttons.pack(fill="x", padx=14, pady=(0, 12))
+
+        def _select_all() -> None:
+            listing.selection_set(0, "end")
+
+        def _clear() -> None:
+            listing.selection_clear(0, "end")
+
+        def _ok() -> None:
+            chosen = [listing.get(index) for index in listing.curselection()]
+            rotation = self.settings.setdefault("pack_rotation", {})
+            if not isinstance(rotation, dict):
+                rotation = {}
+                self.settings["pack_rotation"] = rotation
+            rotation["packs"] = chosen
+            if chosen:
+                rotation["enabled"] = True
+            self.v_rotate.set(bool(rotation.get("enabled")))
+            self._flush_save()
+            self._refresh_rotation_label()
+            win.destroy()
+
+        tk.Button(buttons, text="SELECT ALL", command=_select_all, bg=ROW, fg=TEXT,
+                  relief="flat", padx=10).pack(side="left")
+        tk.Button(buttons, text="CLEAR", command=_clear, bg=ROW, fg=TEXT,
+                  relief="flat", padx=10).pack(side="left", padx=6)
+        tk.Button(buttons, text="SAVE", command=_ok, bg=ROW, fg=ACCENT,
+                  relief="flat", padx=12).pack(side="right")
+        tk.Button(buttons, text="CANCEL", command=win.destroy, bg=ROW, fg=TEXT,
+                  relief="flat", padx=10).pack(side="right", padx=6)
+        win.geometry("+%d+%d" % (self.root.winfo_rootx() + 120, self.root.winfo_rooty() + 90))
+
+    def _refresh_rotation_label(self) -> None:
+        if not hasattr(self, "lbl_rotation"):
+            return
+        rotation = self.settings.get("pack_rotation") or {}
+        chosen = [str(name) for name in (rotation.get("packs") or [])]
+        installed = set(engine_mod.list_packs())
+        valid = [name for name in chosen if name in installed]
+        enabled = bool(rotation.get("enabled", False))
+        if not enabled:
+            text = f"off — {len(valid)} set(s) chosen"
+        elif not valid:
+            text = "on — CHOOSE SETS… to add at least one"
+        else:
+            upcoming = self.engine.rotation_next_pack(raw=self.settings)
+            text = (f"on — next session: {upcoming}" if upcoming
+                    else "on — waiting for an installed set")
+            text += f" · {len(valid)} set(s)"
+        self.lbl_rotation.configure(text=text)
 
     def _copy_diagnostics(self) -> None:
         """Put a compact support bundle on the clipboard (no raw settings dump)."""
@@ -2070,6 +2193,10 @@ class Panel:
                  font=("Consolas", 11, "bold")).pack(anchor="w", padx=10, pady=(6, 0))
         tk.Label(left, text="Pick when it happens, pick what to hear, press ADD.",
                  bg=PANEL, fg=DIM, font=("Consolas", 8)).pack(anchor="w", padx=10, pady=(0, 4))
+        self.lbl_events_empty = tk.Label(
+            left, text="No triggers yet — pick WHEN and PLAY below, then press ADD.",
+            bg=PANEL, fg=DIM, font=("Consolas", 9), justify="left", wraplength=460)
+        self.lbl_events_empty.pack(anchor="w", padx=10, pady=(0, 4))
         self.lst_events = tk.Listbox(left, bg=ROW, fg=TEXT, selectbackground="#1d4a4a",
                                      relief="flat", highlightthickness=0, height=9)
         self.lst_events.pack(fill="both", expand=True, padx=10)
@@ -2210,8 +2337,14 @@ class Panel:
         return sorted(set(self.engine.sound_names()) | set(self._custom_files()))
 
     def _refresh_event_lists(self) -> None:
+        bindings = self.settings.get("events") or []
+        if hasattr(self, "lbl_events_empty"):
+            if bindings:
+                self.lbl_events_empty.pack_forget()
+            else:
+                self.lbl_events_empty.pack(anchor="w", padx=10, pady=(0, 4), before=self.lst_events)
         self.lst_events.delete(0, "end")
-        for binding in self.settings.get("events") or []:
+        for binding in bindings:
             label = binding.get("label") or HOOK_LABELS.get(binding.get("hook"), binding.get("hook", "?"))
             detail = binding.get("detail") or binding.get("regex") or ""
             if detail == ".*":
@@ -2303,6 +2436,10 @@ class Panel:
         left.pack(side="left", fill="both", expand=True, padx=(0, 6), pady=8)
         tk.Label(left, text="WHAT HAPPENED", bg=PANEL, fg=ACCENT,
                  font=("Consolas", 11, "bold")).pack(anchor="w", padx=10, pady=6)
+        self.lbl_alerts_empty = tk.Label(
+            left, text="Nothing has happened yet. Warnings and test alerts show here.",
+            bg=PANEL, fg=DIM, font=("Consolas", 9), justify="left", wraplength=460)
+        self.lbl_alerts_empty.pack(anchor="w", padx=10, pady=(0, 4))
         self.lst_alerts = tk.Listbox(left, bg=ROW, fg=TEXT, selectbackground="#1d4a4a",
                                      relief="flat", highlightthickness=0)
         self.lst_alerts.pack(fill="both", expand=True, padx=10)
@@ -2369,6 +2506,8 @@ class Panel:
             "My sounds → ADD WAV….",
             "Profiles are saved setups: SAVE AS… in the header, then switch from the dropdown. "
             "Auto profiles switch by the clock.",
+            "For variety, tick ROTATE SOUND SETS in Settings → PACKS and choose which sets "
+            "take turns; each new session plays the next one.",
             "Everything is stored in one settings file (below). Hermes re-reads it within a "
             "second, so changes apply while you listen.",
         )
@@ -2444,6 +2583,11 @@ class Panel:
             stamp = str(entry.get("ts", ""))[11:19]
             self.lst_alerts.insert("end", f"{stamp}  [{entry.get('severity','info'):7s}] "
                                           f"{entry.get('kind','?'):13s} {entry.get('message','')}")
+        if hasattr(self, "lbl_alerts_empty"):
+            if self.lst_alerts.size():
+                self.lbl_alerts_empty.pack_forget()
+            else:
+                self.lbl_alerts_empty.pack(anchor="w", padx=10, pady=(0, 4), before=self.lst_alerts)
         try:
             self._alerts_after = self.root.after(2500, self._refresh_alerts)
         except Exception:
@@ -2479,6 +2623,11 @@ class Panel:
             self.v_volume.set(float(self.settings.get("volume", 0.6)) * 100)
             self.v_gap.set(int(self.settings.get("min_gap_ms", 90)))
             self.v_surfaces.set(",".join(self.settings.get("surfaces", ["cli", "tui"])))
+            if hasattr(self, "v_think"):
+                self.v_think.set(bool(self.settings.get("think_sounds", False)))
+            if hasattr(self, "v_rotate"):
+                self.v_rotate.set(bool((self.settings.get("pack_rotation") or {}).get("enabled", False)))
+            self._refresh_rotation_label()
             self._refresh_pack_choices()
             self.v_pack.set(str(self.settings.get("pack", "default")))
             morph = self.settings.get("morph") or {}

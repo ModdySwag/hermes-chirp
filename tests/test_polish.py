@@ -99,5 +99,21 @@ class BindingKeyTests(unittest.TestCase):
                          chirp.Chirp._binding_key({"hook": "x", "sound": "y", "field": ""}))
 
 
+class PaletteContrastTests(unittest.TestCase):
+    def test_contrast_ratio_endpoints(self) -> None:
+        self.assertAlmostEqual(chirp_settings.contrast_ratio("#ffffff", "#000000"), 21.0, places=2)
+        self.assertAlmostEqual(chirp_settings.contrast_ratio("#123456", "#123456"), 1.0, places=6)
+
+    def test_every_text_pair_passes_aa(self) -> None:
+        rows = chirp_settings.contrast_report()
+        self.assertGreaterEqual(len(rows), 12)
+        for label, ratio, floor, ok in rows:
+            self.assertTrue(ok, f"{label} only {ratio:.2f}:1 (needs {floor}:1)")
+
+    def test_palette_carries_every_key_the_panel_draws(self) -> None:
+        for key in ("bg", "panel", "row", "accent", "dim", "text", "warn"):
+            self.assertIn(key, chirp_settings.PALETTE)
+
+
 if __name__ == "__main__":
     unittest.main()
