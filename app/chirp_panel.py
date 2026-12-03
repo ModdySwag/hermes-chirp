@@ -872,13 +872,14 @@ class Panel:
                         pass
         if hidden:
             try:
-                after_title = self._tab_meta[self.tabs.index(self.tabs.select())][1]
+                current = self.tabs.index(self.tabs.select())
+                after_title = self._tab_meta[current][1]
             except Exception:
-                after_title = ""
-            if before_title and after_title != before_title:
-                # ttk silently picked a tab of its own (measured: Effects -> Profiles).
-                # Remember the tab the user was on and choose the nearest surviving one.
-                if before_title not in user_hidden:
+                current, after_title = -1, ""
+            # Two Tk behaviours to cover: hide() moves the selection on some
+            # versions and leaves the hidden tab selected on others.
+            if current in hidden or (before_title and after_title != before_title):
+                if before_title and before_title not in user_hidden:
                     self._stashed_tab = before_title
                 visible = [index for index in range(len(self._tab_meta)) if index not in hidden]
                 if visible:

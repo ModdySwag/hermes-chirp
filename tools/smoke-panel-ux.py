@@ -19,6 +19,7 @@ import tempfile
 import time
 import tkinter as tk
 from pathlib import Path
+from unittest import mock
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 APP_DIR = REPO_ROOT / "app"
@@ -108,18 +109,19 @@ def scenario_tooltips(root, panel) -> None:
 
 def scenario_tabs(root, panel) -> None:
     print("scenario 2: narrow window keeps the user's place")
-    # Drive the width explicitly: a CI window manager applies geometry whenever it
-    # likes, and the panel's logic is a pure function of the width it is given.
-    panel.tabs.select(1)  # Effects
-    panel._apply_ui_mode(width=1180)
-    root.update()
-    check(selected_title(panel) == "Effects", "Effects selected at 1180")
-    panel._apply_ui_mode(width=1080)
-    root.update()
-    check(selected_title(panel) == "Sounds", f"narrow window lands on Sounds ({selected_title(panel)})")
-    panel._apply_ui_mode(width=1180)
-    root.update()
-    check(selected_title(panel) == "Effects", f"widening restores Effects ({selected_title(panel)})")
+    # A CI window manager applies geometry whenever it likes, so pin the width the
+    # panel reads.  No update() inside the patches: a pending Configure callback
+    # would re-apply the real width and fight the scenario.
+    with mock.patch.object(root, "winfo_width", return_value=1180):
+        panel.tabs.select(1)  # Effects
+        panel._apply_ui_mode()
+        check(selected_title(panel) == "Effects", "Effects selected at 1180")
+    with mock.patch.object(root, "winfo_width", return_value=1080):
+        panel._apply_ui_mode()
+        check(selected_title(panel) == "Sounds", f"narrow window lands on Sounds ({selected_title(panel)})")
+    with mock.patch.object(root, "winfo_width", return_value=1180):
+        panel._apply_ui_mode()
+        check(selected_title(panel) == "Effects", f"widening restores Effects ({selected_title(panel)})")
 
 
 def scenario_first_run(tmp: Path) -> None:
