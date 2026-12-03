@@ -28,6 +28,14 @@ GROUP = {
 }
 
 VALID_SOUNDS = tuple(stem for stem, _label in cs.SOUNDS)
+#: Alert kinds the engine can raise, with the sentence the page shows.
+ALERT_KINDS = (
+    ("model_dropout", "Model dropouts / API errors"),
+    ("context", "Context window filling"),
+    ("stall", "Stalled turns"),
+    ("intervention", "Approvals / interventions"),
+    ("turn_failed", "Failed turns"),
+)
 _HHMM = re.compile(r"^([01]?\d|2[0-3]):[0-5]\d$")
 _SURFACE = re.compile(r"^[a-z0-9_-]{1,24}$")
 #: Cap for a replaced cue; the shipped cues are well under 2 s of 16-bit mono.
@@ -409,6 +417,38 @@ def _locked(ctx: "StudioContext", fn, *args):
         return fn(*args)
 
 
+def _apply_alerts(layer: dict, raw: dict, source: dict) -> None:
+    """Merge one alerts patch into *layer*, keeping the kinds map complete.
+
+    `alerts` is a PROFILE key: base, then the layer's overlay, then this patch.
+    Stall/repeat 0 disables that alert, as in the panel.
+    """
+    current = dict(cs.DEFAULTS.get("alerts") or {})
+    base_alerts = cs.with_defaults(raw).get("alerts")
+    if isinstance(base_alerts, dict):
+        current.update(base_alerts)
+    if layer is not raw and isinstance(layer.get("alerts"), dict):
+        current.update(layer["alerts"])
+    kinds = current.get("kinds") if isinstance(current.get("kinds"), dict) else {}
+    kinds = {name: bool(kinds.get(name, True)) for name, _label in ALERT_KINDS}
+    if "enabled" in source:
+        current["enabled"] = bool(source["enabled"])
+    if "balloon" in source:
+        current["balloon"] = bool(source["balloon"])
+    if "context_pct" in source:
+        current["context_pct"] = int(_clamp(source["context_pct"], 1, 100))
+    if "stall_min" in source:
+        current["stall_min"] = int(_clamp(source["stall_min"], 0, 1440))
+    if "repeat_min" in source:
+        current["repeat_min"] = int(_clamp(source["repeat_min"], 0, 1440))
+    if isinstance(source.get("kinds"), dict):
+        for name, value in source["kinds"].items():
+            if name in kinds:
+                kinds[name] = bool(value)
+    current["kinds"] = kinds
+    layer["alerts"] = current
+
+
 def apply_settings(ctx: "StudioContext", body: dict) -> dict:
     """Apply the Phase-1/2 updates, profile-aware, and bump the engine."""
     raw = _raw_file(ctx)
@@ -438,25 +478,7 @@ def apply_settings(ctx: "StudioContext", body: dict) -> dict:
         if (not start and not end) or (_HHMM.match(start) and _HHMM.match(end)):
             target["quiet_hours"] = {"from": start, "to": end}
     if isinstance(body.get("alerts"), dict):
-        alerts_in = body["alerts"]
-        current = dict(cs.DEFAULTS.get("alerts") or {})
-        base_alerts = cs.with_defaults(raw).get("alerts")
-        if isinstance(base_alerts, dict):
-            current.update(base_alerts)
-        overlay = target.get("alerts") if target is not raw else None
-        if isinstance(overlay, dict):
-            current.update(overlay)
-        if "enabled" in alerts_in:
-            current["enabled"] = bool(alerts_in["enabled"])
-        if "balloon" in alerts_in:
-            current["balloon"] = bool(alerts_in["balloon"])
-        if "context_pct" in alerts_in:
-            current["context_pct"] = int(_clamp(alerts_in["context_pct"], 1, 100))
-        if "stall_min" in alerts_in:
-            current["stall_min"] = int(_clamp(alerts_in["stall_min"], 1, 1440))
-        if "repeat_min" in alerts_in:
-            current["repeat_min"] = int(_clamp(alerts_in["repeat_min"], 1, 1440))
-        target["alerts"] = current
+        _apply_alerts(target, raw, body["alerts"])
     if "monitor" in body:
         raw["monitor"] = bool(body["monitor"])
     if "pack" in body:
@@ -632,6 +654,155 @@ def apply_auto_rules(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
     raw["auto_profiles"] = clean
     _save(ctx, raw)
     return 200, build_state(ctx)
+
+
+def alerts_payload(ctx: "StudioContext") -> dict:
+    """Effective alert settings, the kind labels and the tail of alerts.jsonl."""
+    raw = cs.load(ctx.settings_path)
+    profiles = raw.get("profiles") or {}
+    _chosen, effective, _auto = _active_profiles(raw)
+    state = dict(raw)
+    if effective != "default" and isinstance(profiles.get(effective), dict):
+        state.update(profiles[effective])
+    cfg = dict(cs.DEFAULTS.get("alerts") or {})
+    if isinstance(state.get("alerts"), dict):
+        cfg.update(state["alerts"])
+    kinds = cfg.get("kinds") if isinstance(cfg.get("kinds"), dict) else {}
+    cfg["kinds"] = {name: bool(kinds.get(name, True)) for name, _label in ALERT_KINDS}
+    recent = []
+    try:
+        import chirp as engine_mod
+        lines = cs.tail_lines(Path(engine_mod.PLUGIN_DIR) / "alerts.jsonl", 120)
+    except Exception:
+        lines = []
+    for line in reversed(lines):
+        try:
+            entry = json.loads(line)
+        except Exception:
+            continue
+        if not isinstance(entry, dict):
+            continue
+        recent.append({
+            "ts": str(entry.get("ts") or ""),
+            "kind": str(entry.get("kind") or ""),
+            "severity": str(entry.get("severity") or "info"),
+            "message": str(entry.get("message") or ""),
+            "detail": str(entry.get("detail") or ""),
+        })
+        if len(recent) >= 120:
+            break
+    return {
+        "config": cfg,
+        "kinds": [{"id": kind, "label": label} for kind, label in ALERT_KINDS],
+        "recent": recent,
+        "profile": effective,
+    }
+
+
+def apply_alerts(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
+    """Patch the active layer's alert settings."""
+    raw = _raw_file(ctx)
+    _apply_alerts(_layer(raw), raw, body)
+    _save(ctx, raw)
+    return 200, alerts_payload(ctx)
+
+
+def test_alert(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
+    """Raise one real alert so the sound, log line and balloon are provable."""
+    kind = str(body.get("kind") or "stall")
+    if kind not in dict(ALERT_KINDS):
+        return 400, {"error": "unknown alert kind"}
+    ok = bool(ctx.engine.alert(kind, f"test alert from the Studio ({kind})"))
+    return 200, {"ok": ok, "kind": kind}
+
+
+def clear_alerts(ctx: "StudioContext") -> tuple[int, dict]:
+    try:
+        import chirp as engine_mod
+        (Path(engine_mod.PLUGIN_DIR) / "alerts.jsonl").write_text("", encoding="utf-8")
+    except Exception:
+        return 500, {"error": "could not clear the alert log"}
+    return 200, {"ok": True}
+
+
+def _plugin_dir() -> Path:
+    import chirp as engine_mod
+    return Path(engine_mod.PLUGIN_DIR)
+
+
+def settings_export(ctx: "StudioContext") -> tuple[bytes, str]:
+    """A tagged settings export, safe to hand back to Import."""
+    raw = _raw_file(ctx)
+    blob = json.dumps(cs.wrap_export(raw), indent=2, ensure_ascii=False).encode("utf-8")
+    name = f"chirp-settings-{time.strftime('%Y%m%d-%H%M')}.json"
+    return blob, name
+
+
+def import_settings(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
+    """Replace the whole settings file with a validated export."""
+    data = body.get("data")
+    if not isinstance(data, dict):
+        return 400, {"error": "expected a chirp export object"}
+    try:
+        payload = cs.unwrap_export(data)
+        payload = cs.normalize(payload)
+    except ValueError as exc:
+        return 400, {"error": str(exc)}
+    if not isinstance(payload, dict):
+        return 400, {"error": "export has no settings object"}
+    _save(ctx, payload)
+    state = build_state(ctx)
+    state["imported"] = True
+    return 200, state
+
+
+def diagnostics(ctx: "StudioContext", as_zip: bool) -> tuple[bytes, str, str]:
+    """The same support bundle the panel and CLI write, as a download."""
+    import chirp_diag
+    plugin = _plugin_dir()
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    if as_zip:
+        import tempfile
+        with tempfile.TemporaryDirectory(prefix="chirp-diag-") as tmp:
+            target = Path(tmp) / f"chirp-diagnostics-{stamp}.zip"
+            chirp_diag.write_zip(target, ctx.engine, plugin, ctx.settings_path, ctx.version)
+            return target.read_bytes(), target.name, "application/zip"
+    text = chirp_diag.build_text(ctx.engine, plugin, ctx.settings_path, ctx.version)
+    return (text + "\n").encode("utf-8"), f"chirp-diagnostics-{stamp}.txt", "text/plain; charset=utf-8"
+
+
+def open_folder(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
+    """Reveal one of the known folders in the desktop file manager."""
+    which = str(body.get("which") or "")
+    targets = {
+        "settings": ctx.settings_path.parent,
+        "plugin": _plugin_dir(),
+        "custom": _pack_folder(ctx) / "custom",
+        "packs": Path(ctx.user_packs_dir()) if ctx.user_packs_dir() else Path(),
+    }
+    target = targets.get(which)
+    if target is None:
+        return 400, {"error": "unknown folder"}
+    if which == "custom":
+        try:
+            target.mkdir(parents=True, exist_ok=True)
+        except OSError:
+            pass
+    if not Path(target).exists():
+        return 404, {"error": "that folder does not exist yet"}
+    try:
+        import subprocess
+        import sys
+        if sys.platform.startswith("win"):
+            import os
+            os.startfile(str(target))
+        elif sys.platform == "darwin":
+            subprocess.Popen(["open", str(target)])
+        else:
+            subprocess.Popen(["xdg-open", str(target)])
+    except Exception:
+        return 500, {"error": "could not open the folder"}
+    return 200, {"opened": str(target)}
 
 
 def _custom_names(ctx: "StudioContext") -> list[str]:
@@ -1062,13 +1233,15 @@ class _Handler(BaseHTTPRequestHandler):
     def log_message(self, *_args):  # keep the console quiet
         return
 
-    def _send(self, code: int, payload, content_type="application/json"):
+    def _send(self, code: int, payload, content_type="application/json", headers=None):
         data = payload if isinstance(payload, bytes) else json.dumps(
             payload, allow_nan=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        for name, value in (headers or {}).items():
+            self.send_header(name, value)
         # The token travels in the query string, so no referrer may carry it,
         # and the page may never frame or be framed.
         self.send_header("Referrer-Policy", "no-referrer")
@@ -1136,6 +1309,38 @@ class _Handler(BaseHTTPRequestHandler):
                 self._send(403, {"error": "bad token"})
                 return
             code, payload = self._run(lambda: (200, build_state(self.ctx)))
+            self._send(code, payload)
+            return
+        if parsed.path == "/api/settings/export":
+            if not self._authorized((query.get("token") or [""])[0]):
+                self._send(403, {"error": "bad token"})
+                return
+            try:
+                blob, name = settings_export(self.ctx)
+            except Exception as exc:
+                self._send(500, {"error": f"export failed: {type(exc).__name__}"})
+                return
+            self._send(200, blob, "application/json",
+                       {"Content-Disposition": f'attachment; filename="{name}"'})
+            return
+        if parsed.path == "/api/diagnostics":
+            if not self._authorized((query.get("token") or [""])[0]):
+                self._send(403, {"error": "bad token"})
+                return
+            as_zip = (query.get("zip") or [""])[0] in ("1", "true", "yes")
+            try:
+                blob, name, kind = diagnostics(self.ctx, as_zip)
+            except Exception as exc:
+                self._send(500, {"error": f"diagnostics failed: {type(exc).__name__}"})
+                return
+            self._send(200, blob, kind,
+                       {"Content-Disposition": f'attachment; filename="{name}"'})
+            return
+        if parsed.path == "/api/alerts":
+            if not self._authorized((query.get("token") or [""])[0]):
+                self._send(403, {"error": "bad token"})
+                return
+            code, payload = self._run(lambda: (200, alerts_payload(self.ctx)))
             self._send(code, payload)
             return
         if parsed.path == "/api/events":
@@ -1221,6 +1426,26 @@ class _Handler(BaseHTTPRequestHandler):
             return
         if parsed.path == "/api/pack/delete":
             code, payload = self._run(delete_pack, self.ctx, body)
+            self._send(code, payload)
+            return
+        if parsed.path == "/api/settings/import":
+            code, payload = self._run(_locked, self.ctx, lambda: import_settings(self.ctx, body))
+            self._send(code, payload)
+            return
+        if parsed.path == "/api/open":
+            code, payload = self._run(open_folder, self.ctx, body)
+            self._send(code, payload)
+            return
+        if parsed.path == "/api/alerts":
+            code, payload = self._run(_locked, self.ctx, lambda: apply_alerts(self.ctx, body))
+            self._send(code, payload)
+            return
+        if parsed.path == "/api/alerts/test":
+            code, payload = self._run(test_alert, self.ctx, body)
+            self._send(code, payload)
+            return
+        if parsed.path == "/api/alerts/clear":
+            code, payload = self._run(clear_alerts, self.ctx)
             self._send(code, payload)
             return
         if parsed.path == "/api/events":

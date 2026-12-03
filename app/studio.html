@@ -320,7 +320,7 @@
     <div class="mpanel" role="menu" aria-label="File">
       <button role="menuitem" data-cmd="reload">Reload from disk<span class="mk">F5</span></button>
       <button role="menuitem" data-cmd="export">Export settings…</button>
-      <button role="menuitem" disabled>Import settings…<span class="soon">SOON</span></button>
+      <button role="menuitem" data-cmd="importSettings">Import settings…</button>
       <div class="msep"></div>
       <button role="menuitem" data-cmd="quit">Close window</button>
     </div>
@@ -344,6 +344,7 @@
       <button role="menuitem" data-cmd="page:effects">Effects</button>
       <button role="menuitem" data-cmd="page:library">My sounds</button>
       <button role="menuitem" data-cmd="page:events">Custom events</button>
+      <button role="menuitem" data-cmd="page:alerts">Alerts</button>
     </div>
   </div>
   <div class="menu" data-menu="tools">
@@ -354,8 +355,8 @@
       <div class="msep"></div>
       <button role="menuitem" data-cmd="page:packs">Browse packs…</button>
       <button role="menuitem" data-cmd="page:settings">Advanced settings…</button>
-      <button role="menuitem" disabled>Diagnostics…<span class="soon">SOON</span></button>
-      <button role="menuitem" disabled>Open folders…<span class="soon">SOON</span></button>
+      <button role="menuitem" data-cmd="diagZip">Save diagnostics…</button>
+      <button role="menuitem" data-cmd="openSettings">Open settings folder…</button>
     </div>
   </div>
   <div class="menu" data-menu="help">
@@ -424,6 +425,10 @@
       <button data-page="events" aria-label="Custom events">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M13 3 5 14h6l-1 7 8-11h-6z"/></svg>
         <span>Custom events</span><span class="count" id="eventsCount">0</span>
+      </button>
+      <button data-page="alerts" aria-label="Alerts">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 4a6 6 0 0 0-6 6v4l-1.6 3h15.2L18 14v-4a6 6 0 0 0-6-6z"/><path d="M10 20h4"/></svg>
+        <span>Alerts</span><span class="count" id="alertsCount">0</span>
       </button>
       <button data-page="settings" aria-label="Settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
@@ -631,6 +636,56 @@
         </div>
       </section>
 
+      <!-- ALERTS -->
+      <section class="page" id="page-alerts" aria-labelledby="alTitle">
+        <div class="head">
+          <div>
+            <div class="eyebrow">SAFETY NET</div>
+            <h2 id="alTitle">Warnings that reach you.</h2>
+            <p>Alerts write a line here, play a cue and raise a tray balloon. They follow the active profile, and the repeat window keeps one problem from becoming a chorus.</p>
+          </div>
+        </div>
+        <div class="layout">
+          <div class="col">
+            <section class="card" aria-label="Alert kinds">
+              <div class="card-in" style="padding:0">
+                <div class="section-title" style="padding:14px 16px 0">ALERTS</div>
+                <div class="setting"><div><b>Alerts on</b><span>Off silences every kind below</span></div>
+                  <div class="ctl2"><button class="switch" id="alEnabled" role="switch" aria-checked="true" aria-label="Alerts on"></button></div></div>
+                <div class="setting"><div><b>Tray balloons</b><span>A toast through the tray icon, when notifications allow it</span></div>
+                  <div class="ctl2"><button class="switch" id="alBalloon" role="switch" aria-checked="true" aria-label="Tray balloons"></button></div></div>
+                <div class="section-title" style="padding:14px 16px 0">WHAT TO WARN ME ABOUT</div>
+                <div id="alKinds"></div>
+              </div>
+            </section>
+            <section class="card" aria-label="Thresholds">
+              <div class="card-in" style="padding:0">
+                <div class="section-title" style="padding:14px 16px 0">THRESHOLDS</div>
+                <div class="setting"><div><b>Context window</b><span>Warn when the prompt fills this much of the window</span></div>
+                  <div class="ctl2"><select id="alCtx" aria-label="Context alert percent"><option value="60">60%</option><option value="70">70%</option><option value="80">80%</option><option value="90">90%</option></select></div></div>
+                <div class="setting"><div><b>Stalled turns</b><span>One LLM call running longer than this</span></div>
+                  <div class="ctl2"><select id="alStall" aria-label="Stall minutes"><option value="0">off</option><option value="2">2 min</option><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option></select></div></div>
+                <div class="setting"><div><b>Repeat window</b><span>One alert per kind per window</span></div>
+                  <div class="ctl2"><select id="alRepeat" aria-label="Repeat minutes"><option value="0">off</option><option value="5">5 min</option><option value="10">10 min</option><option value="30">30 min</option><option value="60">60 min</option></select></div></div>
+              </div>
+            </section>
+          </div>
+          <aside class="card insp" aria-label="Recent alerts">
+            <div class="top-in">
+              <div class="kind">WHAT HAPPENED</div>
+              <h3 id="alTitle2">Recent alerts</h3>
+              <div class="sub" id="alSub">nothing logged yet</div>
+            </div>
+            <div id="alList" style="max-height:430px;overflow:auto"></div>
+            <div class="foot" style="flex-wrap:wrap">
+              <select id="alTestKind" aria-label="Alert kind to test" style="flex:1;min-width:110px"></select>
+              <button class="btn small" id="alTest">Test</button>
+              <button class="btn small ghost" id="alClear">Clear</button>
+            </div>
+          </aside>
+        </div>
+      </section>
+
       <!-- CUSTOM EVENTS -->
       <section class="page" id="page-events" aria-labelledby="evTitle">
         <div class="head">
@@ -746,7 +801,7 @@
         <div class="head">
           <div><div class="eyebrow">WORKSPACE</div><h2 id="settingsTitle">Settings, without the maze.</h2>
             <p>Playback, alerts, packs and diagnostics in one surface. Every row explains itself.</p></div>
-          <div class="actions"><button class="btn">Save diagnostics zip</button></div>
+          <div class="actions"><button class="btn" id="settingsDiag">Save diagnostics zip</button></div>
         </div>
         <div class="layout">
           <div class="col">
@@ -759,10 +814,19 @@
             </div></section>
             <section class="card"><div class="card-in" style="padding:0">
               <div class="section-title" style="padding:14px 16px 0">ALERTS</div>
-              <div class="setting"><div><b>Context window</b><span>Warn when the prompt fills the window</span></div><div class="ctl2"><select id="alertCtx" aria-label="Context alert percent"><option value="60">60%</option><option value="70">70%</option><option value="80">80%</option><option value="90">90%</option></select></div></div>
-              <div class="setting"><div><b>Stalled turns</b><span>Warn after this long</span></div><div class="ctl2"><select id="alertStall" aria-label="Stall minutes"><option value="2">2 min</option><option value="5">5 min</option><option value="10">10 min</option><option value="15">15 min</option></select></div></div>
-              <div class="setting"><div><b>Repeat window</b><span>One alert per kind per window</span></div><div class="ctl2"><select id="alertRepeat" aria-label="Repeat minutes"><option value="5">5 min</option><option value="10">10 min</option><option value="30">30 min</option><option value="60">60 min</option></select></div></div>
+              <div class="setting"><div><b>Alert settings</b><span id="alertsSummary">Thresholds, kinds and the recent log</span></div>
+                <div class="ctl2"><button class="btn small" id="settingsAlerts">Open Alerts</button></div></div>
             </div></section>
+            <section class="card"><div class="card-in" style="padding:0">
+              <div class="section-title" style="padding:14px 16px 0">TOOLS</div>
+              <div class="setting"><div><b>Diagnostics</b><span>Doctor output, versions and log tails, secrets redacted</span></div>
+                <div class="ctl2" style="display:flex;gap:6px"><button class="btn small" id="diagCopy">Copy</button><button class="btn small" id="diagZip">Save zip</button></div></div>
+              <div class="setting"><div><b>Settings file</b><span>A tagged export, restorable on any machine</span></div>
+                <div class="ctl2" style="display:flex;gap:6px"><button class="btn small" id="settingsExport">Export</button><button class="btn small ghost" id="settingsImport">Import…</button></div></div>
+              <div class="setting"><div><b>Folders</b><span>Where the settings, plugin and your sounds live</span></div>
+                <div class="ctl2" style="display:flex;gap:6px"><button class="btn small ghost" data-open="settings">Settings</button><button class="btn small ghost" data-open="plugin">Plugin</button><button class="btn small ghost" data-open="custom">My sounds</button></div></div>
+            </div></section>
+            <input type="file" id="settingsImportFile" accept=".json,application/json" hidden>
           </div>
           <aside class="card insp"><div class="top-in"><div class="kind">PACK LIBRARY</div><h3>32 sets</h3><div class="sub">GitHub release · packs-v2</div></div>
             <div class="controls">
@@ -867,7 +931,7 @@ const S = {
   packs:[], pack:"default", packList:[], volume:60, enabled:true, think:false,
   surfaces:["cli","tui","desktop"], rotation:{enabled:false,next:"",count:0,packs:[]}, autoRules:[],
   minGap:90, quiet:{from:"",to:""}, alerts:{context_pct:80,stall_min:5,repeat_min:10}, library:null,
-  mySounds:null, libSel:null, morph:null, perSoundMorph:{}, events:null
+  mySounds:null, libSel:null, morph:null, perSoundMorph:{}, events:null, alertsPage:null
 };
 let sounds = DEMO_SOUNDS.map(s=>({...s,trim:0,gap:220,morph:"clean",file:`${s.id}.wav`}));
 let testRun = 0;
@@ -1105,9 +1169,9 @@ function paint(){
   if(document.activeElement!==$("#surfacesInput")) $("#surfacesInput").value = (S.surfaces||[]).join(", ");
   if(document.activeElement!==$("#quietFrom")) $("#quietFrom").value = S.quiet.from || "";
   if(document.activeElement!==$("#quietTo")) $("#quietTo").value = S.quiet.to || "";
-  setSelect($("#alertCtx"), S.alerts.context_pct);
-  setSelect($("#alertStall"), S.alerts.stall_min);
-  setSelect($("#alertRepeat"), S.alerts.repeat_min);
+  if($("#alertsSummary")) $("#alertsSummary").textContent =
+    S.alerts.enabled === false ? "Alerts are off"
+      : `${S.alerts.context_pct || 80}% context · ${S.alerts.stall_min ? S.alerts.stall_min + " min stall" : "no stall alert"} · one per ${S.alerts.repeat_min || 10} min`;
   syncRows(); syncInspector(); renderProfiles(); renderRules(); renderPacks(); renderMySounds(); fillRuleProfiles();
   refreshFx();
 }
@@ -1489,9 +1553,11 @@ function go(page){
   $$(".nav button[data-page]").forEach(b=>b.setAttribute("aria-current", b.dataset.page===page?"page":"false"));
   $("#crumb").textContent = page==="packs" ? "Sound sets"
     : page==="library" ? "My sounds"
-    : page==="events" ? "Custom events" : page[0].toUpperCase()+page.slice(1);
+    : page==="events" ? "Custom events"
+    : page==="alerts" ? "Alerts" : page[0].toUpperCase()+page.slice(1);
   $(".scroll").scrollTop = 0;
   if(page==="events") loadEvents();
+  if(page==="alerts") loadAlerts();
 }
 
 function setTheme(theme){
@@ -1722,9 +1788,137 @@ $("#surfacesInput").onchange = e=>commit({surfaces:e.target.value});
 $("#quietFrom").onchange = ()=>commit({quiet:{from:$("#quietFrom").value, to:$("#quietTo").value}});
 $("#quietTo").onchange = ()=>commit({quiet:{from:$("#quietFrom").value, to:$("#quietTo").value}});
 $("#quietClear").onclick = ()=>{ $("#quietFrom").value = ""; $("#quietTo").value = ""; commit({quiet:{from:"",to:""}}); };
-$("#alertCtx").onchange = e=>commit({alerts:{context_pct:Number(e.target.value)}});
-$("#alertStall").onchange = e=>commit({alerts:{stall_min:Number(e.target.value)}});
-$("#alertRepeat").onchange = e=>commit({alerts:{repeat_min:Number(e.target.value)}});
+$("#settingsAlerts").onclick = ()=>go("alerts");
+
+/* ---------- alerts ---------- */
+function alertKindLabel(kind){
+  const ap = S.alertsPage;
+  const row = ap && (ap.kinds||[]).find(k=>k.id===kind);
+  return row ? row.label : (kind || "alert");
+}
+
+function renderAlerts(){
+  const ap = S.alertsPage;
+  const cfg = ap ? ap.config : null;
+  if(cfg){
+    $("#alEnabled").setAttribute("aria-checked", String(cfg.enabled !== false));
+    $("#alBalloon").setAttribute("aria-checked", String(cfg.balloon !== false));
+    setSelect($("#alCtx"), cfg.context_pct);
+    setSelect($("#alStall"), cfg.stall_min);
+    setSelect($("#alRepeat"), cfg.repeat_min);
+    const box = $("#alKinds");
+    box.innerHTML = "";
+    (ap.kinds||[]).forEach(kind=>{
+      const row = document.createElement("div"); row.className = "setting";
+      const left = document.createElement("div");
+      const name = document.createElement("b"); name.textContent = kind.label;
+      const sub = document.createElement("span"); sub.textContent = kind.id.replace(/_/g, " ");
+      left.append(name, sub);
+      const ctl = document.createElement("div"); ctl.className = "ctl2";
+      const sw = document.createElement("button");
+      sw.className = "switch"; sw.setAttribute("role", "switch");
+      sw.setAttribute("aria-checked", String((cfg.kinds||{})[kind.id] !== false));
+      sw.setAttribute("aria-label", kind.label);
+      sw.dataset.kind = kind.id;
+      ctl.appendChild(sw);
+      row.append(left, ctl);
+      box.appendChild(row);
+    });
+  }
+  const testSel = $("#alTestKind");
+  const wanted = (ap && ap.kinds) || [];
+  if(testSel.options.length !== wanted.length){
+    testSel.innerHTML = "";
+    wanted.forEach(kind=>{
+      const o = document.createElement("option"); o.value = kind.id; o.textContent = kind.label;
+      testSel.appendChild(o);
+    });
+  }
+  const rows = (ap && ap.recent) || [];
+  $("#alertsCount").textContent = String(rows.length);
+  $("#alSub").textContent = ap ? (rows.length ? `${rows.length} logged · profile ${ap.profile}` : `nothing logged · profile ${ap.profile}`) : "not connected";
+  const list = $("#alList");
+  list.innerHTML = "";
+  if(!rows.length){
+    const empty = document.createElement("div");
+    empty.style.cssText = "padding:18px;color:var(--dim);font-size:11.5px";
+    empty.textContent = S.live ? "No alerts logged yet. Test raises one for real." : "Open this page from the running Studio to see alerts.";
+    list.appendChild(empty);
+    return;
+  }
+  rows.forEach(entry=>{
+    const row = document.createElement("div"); row.className = "mon";
+    const time = document.createElement("span"); time.className = "t";
+    time.textContent = String(entry.ts || "").slice(11, 19) || "--:--:--";
+    const who = document.createElement("div"); who.className = "w";
+    const verb = document.createElement("b"); verb.textContent = alertKindLabel(entry.kind);
+    const msg = document.createElement("span"); msg.textContent = entry.message || "—";
+    who.append(verb, msg);
+    row.append(time, who);
+    list.appendChild(row);
+  });
+}
+
+async function loadAlerts(){
+  if(!S.live) return;
+  try{
+    S.alertsPage = await call("/api/alerts");
+    renderAlerts();
+  }catch(e){ /* polling must stay quiet */ }
+}
+
+async function saveAlerts(patch){
+  if(!S.live){ toast("alerts need the live engine"); return; }
+  try{
+    S.alertsPage = await call("/api/alerts", patch);
+    const cfg = S.alertsPage.config;
+    S.alerts = {enabled:cfg.enabled, balloon:cfg.balloon, context_pct:cfg.context_pct,
+                stall_min:cfg.stall_min, repeat_min:cfg.repeat_min};
+    renderAlerts();
+    paint();
+    toast("alert settings saved");
+  }catch(e){ toast("could not save the alert settings"); }
+}
+
+$("#alEnabled").onclick = ()=>{
+  const on = $("#alEnabled").getAttribute("aria-checked") !== "true";
+  $("#alEnabled").setAttribute("aria-checked", String(on));
+  saveAlerts({enabled:on});
+};
+$("#alBalloon").onclick = ()=>{
+  const on = $("#alBalloon").getAttribute("aria-checked") !== "true";
+  $("#alBalloon").setAttribute("aria-checked", String(on));
+  saveAlerts({balloon:on});
+};
+$("#alKinds").addEventListener("click", e=>{
+  const sw = e.target.closest("button[data-kind]");
+  if(!sw) return;
+  const on = sw.getAttribute("aria-checked") !== "true";
+  sw.setAttribute("aria-checked", String(on));
+  saveAlerts({kinds:{[sw.dataset.kind]:on}});
+});
+$("#alCtx").onchange = e=>saveAlerts({context_pct:Number(e.target.value)});
+$("#alStall").onchange = e=>saveAlerts({stall_min:Number(e.target.value)});
+$("#alRepeat").onchange = e=>saveAlerts({repeat_min:Number(e.target.value)});
+$("#alTest").onclick = ()=>{
+  if(!S.live){ toast("alerts need the live engine"); return; }
+  const kind = $("#alTestKind").value || "stall";
+  call("/api/alerts/test", {kind}).then(r=>{
+    toast(r.ok ? `test ${kind} alert raised` : `rate-limited — one ${kind} per repeat window`);
+    if(r.ok) loadAlerts();
+  }).catch(()=>toast("could not raise the test alert"));
+};
+$("#alClear").onclick = ()=>{
+  if(!S.live){ toast("the log needs the live engine"); return; }
+  call("/api/alerts/clear", {}).then(()=>{ loadAlerts(); toast("alert log cleared"); })
+    .catch(()=>toast("could not clear the alert log"));
+};
+setInterval(()=>{
+  if(!S.live || S.page !== "alerts") return;
+  const active = document.activeElement;
+  if(active && active.closest && active.closest("#page-alerts select, #page-alerts input")) return;
+  loadAlerts();
+}, 3000);
 
 /* ---------- custom events ---------- */
 function evPreset(){
@@ -2008,6 +2202,7 @@ $("#libClear").onclick = ()=>assignLibFile($("#libCue").value, true);
 /* ---------- command palette ---------- */
 const commands = [
   ["Go to Sounds","page","sounds"],["Go to My sounds","page","library"],["Go to Custom events","page","events"],
+  ["Go to Alerts","page","alerts"],
   ["Go to Profiles","page","profiles"],["Go to Settings","page","settings"],
   ["Mute all sounds","act","mute"],["Test all cues","act","test"],["Toggle theme","act","theme"],
   ["Add a WAV to My sounds","act","addwav"],["Open pack library","act","packs"]
@@ -2176,13 +2371,20 @@ const COMMANDS = {
     call("/api/state").then(st => { absorb(st); toast("settings reloaded from disk"); })
       .catch(() => toast("engine offline — reload failed"));
   },
-  export(){
-    const blob = new Blob([JSON.stringify(S, null, 2)], {type: "application/json"});
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob); a.download = "chirp-settings.json"; a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    toast("settings exported");
+  export(){ download("/api/settings/export"); },
+  diagZip(){ download("/api/diagnostics?zip=1"); },
+  async diagCopy(){
+    try{
+      const res = await fetch("/api/diagnostics?token=" + encodeURIComponent(TOKEN), {cache:"no-store"});
+      if(!res.ok) throw new Error("bad status");
+      await navigator.clipboard.writeText(await res.text());
+      toast("diagnostics copied to the clipboard");
+    }catch(e){ toast("could not copy the diagnostics"); }
   },
+  importSettings(){ $("#settingsImportFile").click(); },
+  openSettings(){ openFolder("settings"); },
+  openPlugin(){ openFolder("plugin"); },
+  openCustom(){ openFolder("custom"); },
   quit(){ window.close(); toast("close the window from its title bar if it stays open"); },
   resetCue(){ document.querySelector("#inspReset") && document.querySelector("#inspReset").click(); },
   theme(){ document.querySelector("#themeBtn") && document.querySelector("#themeBtn").click(); },
@@ -2197,6 +2399,41 @@ const COMMANDS = {
     document.querySelector("#aboutClose").focus();
   },
 };
+function download(path){
+  const url = path + (path.includes("?") ? "&" : "?") + "token=" + encodeURIComponent(TOKEN);
+  const a = document.createElement("a");
+  a.href = url; a.download = "";
+  document.body.appendChild(a); a.click(); a.remove();
+  toast("download started — check the browser's downloads");
+}
+async function openFolder(which){
+  if(!S.live){ toast("folders need the live engine"); return; }
+  try{
+    const r = await call("/api/open", {which});
+    toast(`opened ${r.opened}`);
+  }catch(e){ toast("could not open that folder"); }
+}
+async function importSettingsFile(file){
+  if(!file) return;
+  try{
+    const data = JSON.parse(await file.text());
+    const st = await call("/api/settings/import", {data});
+    absorb(st);
+    loadEvents(); loadAlerts();
+    toast("settings imported");
+  }catch(e){ toast("import failed — not a chirp export"); }
+}
+$("#settingsDiag").onclick = ()=>COMMANDS.diagZip();
+$("#diagCopy").onclick = ()=>COMMANDS.diagCopy();
+$("#diagZip").onclick = ()=>COMMANDS.diagZip();
+$("#settingsExport").onclick = ()=>COMMANDS.export();
+$("#settingsImport").onclick = ()=>COMMANDS.importSettings();
+$("#settingsImportFile").onchange = async e=>{
+  await importSettingsFile(e.target.files && e.target.files[0]);
+  e.target.value = "";
+};
+$$("#page-settings [data-open]").forEach(b=>b.onclick = ()=>openFolder(b.dataset.open));
+
 document.querySelectorAll(".mpanel [data-cmd]").forEach(btn => {
   btn.addEventListener("click", () => {
     const cmd = btn.dataset.cmd;
@@ -2306,6 +2543,7 @@ renderList(); renderProfiles(); renderRules(); renderMySounds(); paint(); setThe
 if(LIVE){
   call("/api/state").then(absorb).catch(()=>toast("engine offline — showing demo data"));
   loadEvents();
+  loadAlerts();
 }
 </script>
 </body>

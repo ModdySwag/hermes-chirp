@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import io
 import json
 import os
 import shutil
@@ -657,6 +658,125 @@ class StudioTests(unittest.TestCase):
         self.assertFalse(self._disk()["monitor"])
         payload = self._get("/api/events")
         self.assertFalse(payload["monitor"])
+
+
+    # --------------------------------------------------------------- alerts page
+
+    def test_alerts_payload_defaults_and_kinds(self) -> None:
+        payload = self._get("/api/alerts")
+        cfg = payload["config"]
+        self.assertTrue(cfg["enabled"])
+        self.assertTrue(cfg["balloon"])
+        self.assertEqual(cfg["context_pct"], 80)
+        self.assertEqual(cfg["stall_min"], 5)
+        self.assertEqual(cfg["repeat_min"], 10)
+        self.assertEqual(set(cfg["kinds"]), {key for key, _label in chirp_studio.ALERT_KINDS})
+        self.assertTrue(all(cfg["kinds"].values()))
+        self.assertEqual([row["id"] for row in payload["kinds"]],
+                         [key for key, _label in chirp_studio.ALERT_KINDS])
+        self.assertEqual(payload["recent"], [])
+        self.assertEqual(payload["profile"], "default")
+
+    def test_alerts_patch_lands_in_the_active_profile_layer(self) -> None:
+        self._seed({"pack": "default", "active_profile": "night",
+                    "profiles": {"night": {"volume": 0.2}},
+                    "alerts": {"context_pct": 60}})
+        status, payload = self._post("/api/alerts", {
+            "context_pct": 70, "stall_min": 0, "repeat_min": 30,
+            "kinds": {"stall": False, "bogus": False}})
+        self.assertEqual(status, 200, payload)
+        cfg = payload["config"]
+        self.assertEqual(cfg["context_pct"], 70)
+        self.assertEqual(cfg["stall_min"], 0)
+        self.assertEqual(cfg["repeat_min"], 30)
+        self.assertFalse(cfg["kinds"]["stall"])
+        self.assertTrue(cfg["kinds"]["context"])
+        self.assertNotIn("bogus", cfg["kinds"])
+
+        disk = self._disk()
+        night = disk["profiles"]["night"]["alerts"]
+        self.assertEqual(night["context_pct"], 70)
+        self.assertEqual(night["stall_min"], 0)
+        self.assertFalse(night["kinds"]["stall"])
+        self.assertTrue(night["kinds"]["model_dropout"])
+        self.assertEqual(disk["alerts"], {"context_pct": 60})   # the base layer is untouched
+
+        status, payload = self._post("/api/alerts", {"context_pct": 500, "stall_min": -4})
+        self.assertEqual(status, 200)
+        self.assertEqual(payload["config"]["context_pct"], 100)
+        self.assertEqual(payload["config"]["stall_min"], 0)
+
+    def test_alert_test_and_clear(self) -> None:
+        raised: list[tuple] = []
+        with mock.patch.object(self.engine, "alert",
+                               side_effect=lambda kind, message, **kw: raised.append((kind, message)) or True):
+            status, body = self._post("/api/alerts/test", {"kind": "context"})
+        self.assertEqual(status, 200, body)
+        self.assertTrue(body["ok"])
+        self.assertEqual(raised[0][0], "context")
+        self.assertEqual(self._post("/api/alerts/test", {"kind": "nope"})[0], 400)
+
+        log = self.plugin / "alerts.jsonl"
+        log.write_text(json.dumps({"ts": "2026-12-03T09:00:00", "kind": "stall",
+                                   "severity": "warning", "message": "turn slow"}) + "\n",
+                       encoding="utf-8")
+        payload = self._get("/api/alerts")
+        self.assertEqual(payload["recent"][0]["kind"], "stall")
+        self.assertEqual(payload["recent"][0]["message"], "turn slow")
+        status, body = self._post("/api/alerts/clear", {})
+        self.assertEqual(status, 200)
+        self.assertEqual(log.read_text(encoding="utf-8"), "")
+
+
+    # -------------------------------------------------------------- utilities
+
+    def test_settings_export_and_import_roundtrip(self) -> None:
+        self._put_custom("airhorn.wav")
+        self._post("/api/sound/assign", {"sound": "done", "file": "airhorn.wav"})
+        with urllib.request.urlopen(
+                f"{self.base}/api/settings/export?token={self.ctx.token}", timeout=10) as response:
+            self.assertIn("attachment", response.headers.get("Content-Disposition", ""))
+            exported = json.loads(response.read())
+        self.assertEqual(exported["chirp-export"], cs.EXPORT_VERSION)
+        self.assertEqual(exported["settings"]["assign"], {"done": "custom/airhorn.wav"})
+
+        status, _state = self._post("/api/settings", {"volume": 0.15})
+        self.assertEqual(status, 200)
+        self.assertAlmostEqual(self._disk()["volume"], 0.15)
+        status, state = self._post("/api/settings/import", {"data": exported})
+        self.assertEqual(status, 200, state)
+        self.assertTrue(state["imported"])
+        self.assertAlmostEqual(self._disk()["volume"], 0.6)
+        self.assertEqual(self._disk()["assign"], {"done": "custom/airhorn.wav"})
+
+        status, _body = self._post("/api/settings/import", {"data": {"chirp-export": 99, "settings": {}}})
+        self.assertEqual(status, 400)
+        status, _body = self._post("/api/settings/import", {"data": "nope"})
+        self.assertEqual(status, 400)
+
+    def test_diagnostics_text_and_zip(self) -> None:
+        with urllib.request.urlopen(
+                f"{self.base}/api/diagnostics?token={self.ctx.token}", timeout=20) as response:
+            text = response.read().decode("utf-8")
+        self.assertIn("chirp", text.lower())
+        self.assertIn("test", text)          # the version the Studio was built with
+        with urllib.request.urlopen(
+                f"{self.base}/api/diagnostics?zip=1&token={self.ctx.token}", timeout=20) as response:
+            archive = response.read()
+            self.assertIn("attachment", response.headers.get("Content-Disposition", ""))
+        with zipfile.ZipFile(io.BytesIO(archive)) as bundle:
+            names = set(bundle.namelist())
+            self.assertIn("diagnostics.txt", names)
+            self.assertIn("settings-redacted.json", names)
+            redacted = json.loads(bundle.read("settings-redacted.json"))
+        self.assertAlmostEqual(redacted["volume"], 0.6)   # the bundle carries redacted settings
+
+    def test_open_folder_only_known_targets(self) -> None:
+        status, body = self._post("/api/open", {"which": "elsewhere"})
+        self.assertEqual(status, 400)
+        self.assertIn("error", body)
+        status, _body = self._post("/api/open", {"which": ""})
+        self.assertEqual(status, 400)
 
 
 if __name__ == "__main__":
