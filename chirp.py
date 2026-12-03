@@ -811,7 +811,9 @@ class Chirp:
 
         def _fire() -> None:
             try:
-                self.alert("stall", f"turn running longer than {minutes} min", "warning")
+                self.alert("stall",
+                           f"still thinking — this turn has been going {minutes} min. No rush.",
+                           "warning")
             except Exception:
                 pass  # a timer thread must never raise
 

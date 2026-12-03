@@ -1061,8 +1061,9 @@ class Tray:
                         continue
                     if not (cfg.get("kinds") or {}).get(entry.get("kind", ""), True):
                         continue
-                    self._notify(str(entry.get("message") or "alert"),
-                                 f"chirp — {entry.get('kind', 'alert')}")
+                    kind = str(entry.get("kind") or "alert")
+                    title = "chirp — still thinking" if kind == "stall" else f"chirp — {kind}"
+                    self._notify(str(entry.get("message") or "alert"), title)
             except Exception as exc:
                 _log(f"alert watcher: {exc}")
 
