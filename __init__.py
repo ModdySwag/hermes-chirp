@@ -145,6 +145,13 @@ def _setup(sub) -> None:
     config_set.add_argument("value")
     config_unset = config_subs.add_parser("unset"); config_unset.add_argument("key")
 
+    pet = subs.add_parser("pet", help="Resize, show or hide the chirp bird pet.")
+    pet_subs = pet.add_subparsers(dest="pet_action")
+    pet_size = pet_subs.add_parser("size")
+    pet_size.add_argument("value", nargs="?", default="")
+    pet_subs.add_parser("show")
+    pet_subs.add_parser("hide")
+    pet_subs.add_parser("status")
     pack = subs.add_parser("pack", help="List, switch, create or delete sound packs.")
     pack_subs = pack.add_subparsers(dest="pack_command")
     pack_subs.add_parser("list")
@@ -244,6 +251,8 @@ def _handle(args) -> None:
         _launch_ui()
     elif command == "studio":
         _studio_cmd(engine, args)
+    elif command == "pet":
+        _pet_cmd(args)
     elif command == "pack":
         _pack_cmd(engine, args)
     elif command == "profile":
@@ -264,6 +273,27 @@ def _handle(args) -> None:
         _stats_cmd()
     else:
         print(f"unknown command: {command}")
+
+
+def _pet_cmd(args) -> None:
+    import chirp_pet
+    action = getattr(args, "pet_action", None) or "status"
+    if action == "size":
+        value = getattr(args, "value", "") or ""
+        if not value:
+            state = chirp_pet.state()
+            print(f"bird size: {state['scale']:g} · {'shown' if state['enabled'] else 'hidden'}")
+            return
+        ok, message = chirp_pet.set_size(value)
+        print(f"bird size: {message}" if ok else f"bird: {message}")
+        return
+    if action in {"show", "hide"}:
+        ok, message = (chirp_pet.show() if action == "show" else chirp_pet.hide())
+        print(("bird shown" if action == "show" else "bird hidden") if ok else f"bird: {message}")
+        return
+    state = chirp_pet.state()
+    print(f"bird: size {state['scale']:g} ({state['preset']}) · "
+          f"{'shown' if state['enabled'] else 'hidden'}")
 
 
 def _test_all(engine: Chirp, only: str | None = None) -> None:
@@ -752,6 +782,25 @@ def _slash(raw_args: str, platform: str | None = None, **_kwargs) -> str:
         _save_settings(settings)
         _bump(engine)
         return f"chirp {'on' if command == 'on' else 'off'}."
+    if command == "pet":
+        import chirp_pet
+        action = argv[1].lower() if len(argv) > 1 else "status"
+        if action == "size":
+            value = argv[2] if len(argv) > 2 else ""
+            if not value:
+                state = chirp_pet.state()
+                return (f"bird size: {state['scale']:g} ({state['preset']}) · "
+                        f"{'shown' if state['enabled'] else 'hidden'}")
+            ok, message = chirp_pet.set_size(value)
+            return f"bird size: {message}" if ok else f"bird: {message}"
+        if action in {"show", "on"}:
+            ok, message = chirp_pet.show()
+            return "bird shown" if ok else f"bird: {message}"
+        if action in {"hide", "off"}:
+            ok, message = chirp_pet.hide()
+            return "bird hidden" if ok else f"bird: {message}"
+        ok, message = chirp_pet.set_size(action)
+        return f"bird size: {message}" if ok else f"bird: {message}"
     if command == "volume":
         if len(argv) < 2:
             return f"chirp volume is {engine._volume():.2f}"

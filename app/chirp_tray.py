@@ -30,6 +30,7 @@ PLUGIN_DIR = HERE.parent
 sys.path.insert(0, str(PLUGIN_DIR))
 
 import chirp as engine_mod  # noqa: E402
+import chirp_pet  # noqa: E402
 import chirp_settings as cs  # noqa: E402
 
 try:
@@ -225,6 +226,7 @@ class Tray:
             pystray.MenuItem("Alerts", self._alerts_menu()),
             pystray.MenuItem("Sound types", self._types_menu()),
             pystray.MenuItem("Surfaces", self._surfaces_menu()),
+            pystray.MenuItem("Bird", self._bird_menu()),
             pystray.MenuItem("Advanced", self._advanced_menu()),
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Control panel…", self._panel),
@@ -495,6 +497,46 @@ class Tray:
         self.settings = disk
         self._sig = self._path_signature()
         self._stamp_engine()
+        self.icon.update_menu()
+
+    # --------------------------------------------------------------- bird pet
+
+    def _bird_menu(self) -> "pystray.Menu":
+        pet = chirp_pet.state()
+        scale = pet.get("scale")
+        label = f"size {scale:g} · {'shown' if pet.get('enabled') else 'hidden'}" if scale else "size unknown"
+        items = [pystray.MenuItem(label, None, enabled=False), pystray.Menu.SEPARATOR]
+        for preset, value in chirp_pet.PRESETS.items():
+            items.append(pystray.MenuItem(f"{preset} ({value:g})", self._bird_size_action(preset),
+                                          checked=self._bird_is(preset)))
+        items.append(pystray.Menu.SEPARATOR)
+        items.append(pystray.MenuItem("Show bird", self._bird_show))
+        items.append(pystray.MenuItem("Hide bird", self._bird_hide))
+        items.append(pystray.Menu.SEPARATOR)
+        items.append(pystray.MenuItem("CLI: hermes chirp pet size <preset>", None, enabled=False))
+        return pystray.Menu(*items)
+
+    def _bird_is(self, preset: str):
+        def check(_i):
+            scale = chirp_pet.current()
+            return scale is not None and abs(scale - chirp_pet.PRESETS[preset]) < 0.01
+        return check
+
+    def _bird_size_action(self, preset: str):
+        def apply(_icon, _item):
+            ok, message = chirp_pet.set_size(preset)
+            self._notify(f"bird size: {preset}" if ok else f"bird: {message}", "chirp — bird")
+            self.icon.update_menu()
+        return apply
+
+    def _bird_show(self, _icon=None, _item=None) -> None:
+        ok, message = chirp_pet.show()
+        self._notify("bird shown" if ok else f"bird: {message}", "chirp — bird")
+        self.icon.update_menu()
+
+    def _bird_hide(self, _icon=None, _item=None) -> None:
+        ok, message = chirp_pet.hide()
+        self._notify("bird hidden" if ok else f"bird: {message}", "chirp — bird")
         self.icon.update_menu()
 
     # ---------------------------------------------------------------- advanced

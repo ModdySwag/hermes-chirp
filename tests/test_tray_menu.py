@@ -14,6 +14,7 @@ import sys
 import tempfile
 import types
 import unittest
+from unittest import mock
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -224,6 +225,17 @@ class TrayMenuTest(unittest.TestCase):
         self.assertEqual(self.disk().get("active_profile"), "default")
         self.act("/Profile/night")
         self.assertEqual(self.disk().get("active_profile"), "night")
+
+    def test_bird_menu_lists_sizes_and_invokes(self):
+        paths = [path for path, _item in walk(self.tray._menu())]
+        self.assertIn("/Bird/small (0.22)", paths)
+        self.assertIn("/Bird/Hide bird", paths)
+        calls = []
+        with mock.patch.object(chirp_tray.chirp_pet, "set_size",
+                               lambda value: calls.append(value) or (True, "ok")):
+            item = next(item for path, item in walk(self.tray._menu()) if path == "/Bird/large (0.5)")
+            item(self.tray.icon)
+        self.assertEqual(calls, ["large"])
 
     def test_panel_deep_links_pass_the_tab(self):
         self.act("/Alerts/Alerts settings…")

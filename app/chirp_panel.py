@@ -916,6 +916,15 @@ class Panel:
             modules.add_checkbutton(label=title, variable=var,
                                     command=lambda i=index: self._toggle_tab_hidden(i))
         view.add_cascade(label="Sections", menu=modules)
+        bird = tk.Menu(view, tearoff=0)
+        for label, preset in (("Tiny  0.15", "tiny"), ("Small  0.22", "small"),
+                              ("Medium  0.33", "medium"), ("Large  0.50", "large"),
+                              ("XL  0.80", "xl")):
+            bird.add_command(label=label, command=lambda p=preset: self._bird_size(p))
+        bird.add_separator()
+        bird.add_command(label="Show bird", command=lambda: self._bird_visibility(True))
+        bird.add_command(label="Hide bird", command=lambda: self._bird_visibility(False))
+        view.add_cascade(label="Bird", menu=bird)
         menubar.add_cascade(label="View", menu=view)
         panel_menu = tk.Menu(menubar, tearoff=0)
         panel_menu.add_command(label="Reload settings", command=self._apply_to_ui)
@@ -2972,6 +2981,18 @@ class Panel:
                 var.set(bool(kinds.get(kind, True)))
         except Exception:
             pass
+
+    def _bird_size(self, preset: str) -> None:
+        import chirp_pet
+        ok, message = chirp_pet.set_size(preset)
+        self.status.configure(text=f"bird size: {preset}" if ok else f"bird: {message}",
+                              fg=ACCENT if ok else WARN)
+
+    def _bird_visibility(self, show: bool) -> None:
+        import chirp_pet
+        ok, message = (chirp_pet.show() if show else chirp_pet.hide())
+        self.status.configure(text=("bird shown" if show else "bird hidden") if ok else f"bird: {message}",
+                              fg=ACCENT if ok else WARN)
 
 
 def _ask(title: str, initial: str) -> str | None:

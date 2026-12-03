@@ -443,7 +443,7 @@ Copy-Item sounds, app -Destination $plugin -Recurse</code></pre>
             <li><strong>Alerts</strong> toggles the master and balloons, sets context/stall/repeat thresholds and per-kind switches. <strong>Sound types</strong> toggles the six event groups. <strong>Surfaces</strong> toggles each platform (or all surfaces).</li>
             <li><strong>Advanced</strong> holds minimum gap, per-cue mutes, per-surface levels, morph presets, Start with Windows, open settings/folders, copy diagnostics, help and about. Items that need more open the panel on the matching tab.</li>
           </ul>
-          <p>Every tray write re-reads <code>settings.json</code> first and writes only the key it changed, into the profile that is playing, so the tray can never revert a Studio, CLI or panel edit. Changes made elsewhere appear in the menu within five seconds. The bird mark also ships as a Hermes pet (<code>hermes pets</code>), which animates beside the CLI prompt.</p>
+          <p>Every tray write re-reads <code>settings.json</code> first and writes only the key it changed, into the profile that is playing, so the tray can never revert a Studio, CLI or panel edit. Changes made elsewhere appear in the menu within five seconds. The bird mark also ships as a Hermes pet (<code>hermes pets</code>), which animates beside the CLI prompt. Size presets live in tray &gt; Bird, panel &gt; View &gt; Bird, and <code>hermes chirp pet size tiny|small|medium|large|xl|&lt;0.1-3&gt;</code> (<code>/chirp pet size …</code>); <code>hermes chirp pet hide|show</code> toggles it.</p>
         </div>
         <div class="code">
           <div class="code-head"><span class="code-lang">powershell</span><button class="copy" type="button" data-copy>Copy</button></div>

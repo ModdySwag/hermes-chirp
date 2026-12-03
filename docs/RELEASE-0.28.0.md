@@ -25,6 +25,8 @@ bird is available as a Hermes pet (`hermes pets`) with a 9-state, 54-frame
 sprite atlas: idle bob and blink, run both ways, wave, jump, failed, waiting,
 review.
 
+**Bird size controls.** Presets (tiny/small/medium/large/xl or 0.1–3.0) in tray > Bird, panel > View > Bird, `hermes chirp pet size …` and `/chirp pet size …`; `pet hide|show` toggles the pet.
+
 **Docs.** The guide gained a tray-menu section and the surfaces default was
 corrected to `cli,tui,desktop` in the README, guide intro and settings table.
 
