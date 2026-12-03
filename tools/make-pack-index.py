@@ -1,6 +1,6 @@
 """Build the downloadable pack index: zips + sha256 + packs.json for moddys.net/chirp/packs/.
 
-Run:  python tools/make-pack-index.py [--base-url https://moddys.net/chirp/packs/]
+Run:  python tools/make-pack-index.py [--base-url https://github.com/ModdySwag/hermes-chirp/releases/download/packs-v1/]
 """
 
 from __future__ import annotations
@@ -21,7 +21,7 @@ PACKS = ROOT / "packs"
 
 def main() -> None:
     parser = argparse.ArgumentParser()
-    parser.add_argument("--base-url", default="https://moddys.net/chirp/packs/")
+    parser.add_argument("--base-url", default="https://github.com/ModdySwag/hermes-chirp/releases/download/packs-v1/")
     args = parser.parse_args()
 
     entries = []

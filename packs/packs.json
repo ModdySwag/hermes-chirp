@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "base_url": "https://moddys.net/chirp/packs/",
+  "base_url": "https://github.com/ModdySwag/hermes-chirp/releases/download/packs-v1/",
   "packs": [
     {
       "id": "8bit-rpg",

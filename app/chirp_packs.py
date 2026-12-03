@@ -17,8 +17,9 @@ import urllib.request
 import zipfile
 from pathlib import Path
 
-#: Where the published index lives once the owner uploads packs to moddys.net.
-DEFAULT_INDEX_URL = "https://moddys.net/chirp/packs/packs.json"
+#: Where the published index lives once the owner uploads packs to a GitHub release.
+DEFAULT_INDEX_URL = ("https://github.com/ModdySwag/hermes-chirp/releases/download/"
+                     "packs-v1/packs.json")
 
 #: Sanity ceiling for a single pack zip (the biggest shipped pack is ~1.8 MB).
 MAX_PACK_BYTES = 64 * 1024 * 1024
@@ -249,4 +250,4 @@ def human_size(num_bytes: int) -> str:
         if size < 1024 or unit == "GB":
             return f"{size:.1f} {unit}" if unit != "B" else f"{int(size)} B"
         size /= 1024
-    return f"{size:.1f} GB"
+    return f"{size:.1f} GB" if size else "0 B"

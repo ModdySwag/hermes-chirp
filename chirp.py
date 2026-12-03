@@ -681,16 +681,15 @@ class Chirp:
         if not bindings:
             return
         platform = kwargs.get("platform") or self._sessions.get(str(kwargs.get("session_id") or "")) or ""
+        values = {field: str(kwargs.get(field) or "") for field in EVENT_FIELDS}
+        joined = " ".join(value for value in values.values() if value)
         for binding in bindings:
             if not isinstance(binding, dict) or not binding.get("enabled", True):
                 continue
             if binding.get("hook") != hook_name:
                 continue
             field = str(binding.get("field") or "")
-            if field:
-                value = str(kwargs.get(field) or "")
-            else:
-                value = " ".join(str(kwargs.get(f)) for f in EVENT_FIELDS if kwargs.get(f))
+            value = values.get(field, "") if field else joined
             pattern = str(binding.get("regex") or "")
             if pattern:
                 try:

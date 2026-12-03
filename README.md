@@ -80,6 +80,7 @@ Run every local gate in one command: `python tools/gate.py` (unit tests, both pa
 
 - master on/off, master volume, minimum gap between sounds, surfaces, pack
 - THINKING TICK (opt-in): a soft tick when a reply starts streaming
+- collapsible sections (▾/▸) that remember their state — MASTER, PREFERENCES, ASSIGN A SOUND, AUTO RULES, LIVE MONITOR, ALERT SETTINGS — and View → Sections hides/shows whole tabs
 - one row per sound: on/off, level (a share of master), length (trim the WAV in milliseconds), gap (cooldown before that sound can repeat), and a play button
 - TEST ALL walks the pack; RESET returns to defaults
 - COPY DIAGNOSTICS puts a support summary on the clipboard; SAVE DIAGNOSTICS ZIP writes the same bundle as a file (`chirp-diagnostics-<time>.zip` next to the plugin)
@@ -167,10 +168,10 @@ OPTIONS → **GET MORE PACKS** reads a `packs.json` index, lists every pack with
 3. Extract only members under `<pack-id>/` (anything with `..`, an absolute path or a different root is refused).
 4. Move the finished folder into `$HERMES_HOME/chirp-packs/<pack-id>/`, which survives plugin updates, then switch the panel to it (and save `pack` for Hermes).
 
-The default index is `https://moddys.net/chirp/packs/packs.json`; type any other `packs.json` URL (a local `file://` path or a dev server works) in the PACK LIBRARY field. The index shape is:
+The default index is the `packs-v1` GitHub release asset (`https://github.com/ModdySwag/hermes-chirp/releases/download/packs-v1/packs.json`); type any other `packs.json` URL (a local `file://` path or a dev server works) in the PACK LIBRARY field. Publishing instructions: `tools/RELEASE-PACKS.md`. The index shape is:
 
 ```json
-{"schema": 1, "base_url": "https://moddys.net/chirp/packs/",
+{"schema": 1, "base_url": "https://github.com/ModdySwag/hermes-chirp/releases/download/packs-v1/",
  "packs": [{"id": "lofi-study", "title": "Lofi Study", "description": "...",
             "tags": ["lofi"], "zip": "lofi-study.zip", "bytes": 1304764, "sha256": "..."}]}
 ```

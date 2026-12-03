@@ -57,7 +57,8 @@ PROFILE_KEYS = ("enabled", "volume", "min_gap_ms", "surfaces", "pack", "session_
 
 #: Keys that live at the top level only — never captured into a profile snapshot.
 GLOBAL_KEYS = ("profiles", "active_profile", "auto_profiles", "events", "monitor",
-               "ui_mode", "pack_index_url", "pack_rotation", "window_geometry")
+               "ui_mode", "pack_index_url", "pack_rotation", "window_geometry",
+               "ui_sections", "hidden_tabs")
 
 #: The one palette the panel draws with; the doctor contrast check reads this.
 PALETTE = {
@@ -68,6 +69,13 @@ PALETTE = {
     "dim": "#6f8f95",
     "text": "#d7e6e8",
     "warn": "#ffb057",
+    "border": "#1d333a",
+    "check": "#1d3a3a",
+    "select": "#1d4a4a",
+    "tooltip": "#13252b",
+    "trough": "#1b2b31",
+    "tree_select": "#17434a",
+    "hover": "#16282f",
 }
 
 SOUNDS = [

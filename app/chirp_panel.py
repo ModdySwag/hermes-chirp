@@ -50,6 +50,13 @@ ACCENT = cs.PALETTE["accent"]
 DIM = cs.PALETTE["dim"]
 TEXT = cs.PALETTE["text"]
 WARN = cs.PALETTE["warn"]
+BORDER = cs.PALETTE["border"]
+CHECK_BG = cs.PALETTE["check"]
+SELECT_BG = cs.PALETTE["select"]
+TOOLTIP_BG = cs.PALETTE["tooltip"]
+TROUGH = cs.PALETTE["trough"]
+TREE_SELECT = cs.PALETTE["tree_select"]
+HOVER = cs.PALETTE["hover"]
 LOG = PLUGIN_DIR / "panel.log"
 
 #: Plain-language event picker: (label, hook, match field, hint, default value)
@@ -184,7 +191,7 @@ class Tooltip:
         self._win = tk.Toplevel(self.widget)
         self._win.wm_overrideredirect(True)
         self._win.wm_geometry(f"+{x}+{y}")
-        tk.Label(self._win, text=self.text, justify="left", bg="#13252b", fg=TEXT,
+        tk.Label(self._win, text=self.text, justify="left", bg=TOOLTIP_BG, fg=TEXT,
                  relief="solid", bd=1, padx=7, pady=4, font=("Consolas", 9),
                  wraplength=380).pack()
 
@@ -196,26 +203,41 @@ class Tooltip:
 
 
 class Collapsible:
-    """A titled section with a hide/show header."""
-    def __init__(self, parent, title: str, bg: str = PANEL):
+    """A titled section with a hide/show header; state persists when keyed."""
+
+    def __init__(self, parent, title: str, bg: str = PANEL, key: str | None = None,
+                 panel=None):
         self.title = title
+        self.key = key
+        self.panel = panel
         self.frame = tk.Frame(parent, bg=bg)
         self.header = tk.Button(self.frame, text=f"▾ {title}", anchor="w", command=self.toggle,
                                 bg=bg, fg=DIM, relief="flat", activebackground=bg,
                                 activeforeground=ACCENT, font=("Consolas", 9, "bold"), bd=0)
         self.header.pack(fill="x")
         self.body = tk.Frame(self.frame, bg=bg,
-                             highlightbackground="#1d333a", highlightthickness=1)
+                             highlightbackground=cs.PALETTE["border"], highlightthickness=1)
         self.body.pack(fill="both", expand=True)
         self.open = True
+        if panel is not None and key:
+            if (panel.settings.get("ui_sections") or {}).get(key) is False:
+                self.set_open(False, persist=False)
 
     def toggle(self) -> None:
-        if self.open:
-            self.body.pack_forget()
-        else:
-            self.body.pack(fill="both", expand=True)
-        self.open = not self.open
+        self.set_open(not self.open)
+
+    def set_open(self, value: bool, persist: bool = True) -> None:
+        value = bool(value)
+        if value != self.open:
+            if value:
+                self.body.pack(fill="both", expand=True)
+            else:
+                self.body.pack_forget()
+            self.open = value
         self.header.configure(text=("▾ " if self.open else "▸ ") + self.title)
+        if persist and self.panel is not None and self.key:
+            self.panel.settings.setdefault("ui_sections", {})[self.key] = self.open
+            self.panel._save()
 
 
 def _log(message: str) -> None:
@@ -606,7 +628,7 @@ class Panel:
 
         style = ttk.Style(self.root)
         style.theme_use("clam")
-        style.configure("TScale", background=PANEL, troughcolor="#1b2b31")
+        style.configure("TScale", background=PANEL, troughcolor=TROUGH)
         style.configure("TNotebook", background=BG, borderwidth=0)
         style.configure("TNotebook.Tab", background=PANEL, foreground=DIM, padding=(14, 6))
         style.map("TNotebook.Tab", background=[("selected", ROW)], foreground=[("selected", ACCENT)])
@@ -662,6 +684,8 @@ class Panel:
         self._build_help()
         self._refresh_profiles()
         self._attach_tips(self.tabs, TIPS_MAP)
+        self._hover_buttons(self.root)
+        self.tabs.bind("<<NotebookTabChanged>>", self._on_tab_changed)
         self._focus_rings(self.tabs)
         self._build_menubar()
         self._bind_shortcuts()
@@ -701,6 +725,7 @@ class Panel:
                          "ADVANCED adds effects, custom sounds, events and scheduling.")
         self.lbl_mode_help.configure(text=help_text)
         hidden = []
+        user_hidden = {str(title) for title in (self.settings.get("hidden_tabs") or [])}
         for index, (frame, title) in enumerate(getattr(self, "_tab_meta", [])):
             path = str(frame)
             is_advanced_tab = index in (1, 3, 4, 5)
@@ -708,7 +733,7 @@ class Panel:
                 state = self.tabs.tab(path, "state")
             except tk.TclError:
                 state = "hidden"
-            if advanced or not is_advanced_tab:
+            if (advanced or not is_advanced_tab) and title not in user_hidden:
                 if state == "hidden":
                     try:
                         # Un-hide in place; `insert`/`add` leave the state hidden or reorder.
@@ -727,16 +752,84 @@ class Panel:
                         pass
         if hidden:
             try:
-                if self.tabs.index(self.tabs.select()) in hidden:
-                    self.tabs.select(0)
+                current = self.tabs.index(self.tabs.select())
+                if current in hidden:
+                    visible = [index for index in range(len(self._tab_meta)) if index not in hidden]
+                    if visible:
+                        self.tabs.select(visible[0])
             except tk.TclError:
                 pass
+
+    def _toggle_tab_hidden(self, index: int) -> None:
+        """Hide/show one module from View > Sections; at least one stays visible."""
+        meta = getattr(self, "_tab_meta", [])
+        if not (0 <= index < len(meta)):
+            return
+        title = meta[index][1]
+        hidden = set(self.settings.get("hidden_tabs") or [])
+        if title in hidden:
+            hidden.discard(title)
+        else:
+            if len(hidden) >= len(meta) - 1:
+                self.status.configure(text="keep at least one section visible", fg=WARN)
+                if hasattr(self, "tab_visible_vars"):
+                    self.tab_visible_vars[index].set(True)
+                return
+            hidden.add(title)
+        self.settings["hidden_tabs"] = sorted(hidden)
+        self._save()
+        if hasattr(self, "tab_visible_vars"):
+            self.tab_visible_vars[index].set(title not in hidden)
+        self._apply_ui_mode()
+        self.status.configure(text=f"section {'hidden' if title in hidden else 'shown'}: {title}", fg=DIM)
+
+    def _on_tab_changed(self, _event=None) -> None:
+        """Visible cue on every tab switch instead of a silent jump."""
+        try:
+            index = self.tabs.index(self.tabs.select())
+            title = TAB_TITLES[index]
+        except Exception:
+            return
+        self.status.configure(text=f"section: {title}", fg=DIM)
+
+    def _hover_buttons(self, container) -> None:
+        """Colour transition on button hover (no motion, reduce-motion safe)."""
+        for widget in container.winfo_children():
+            if isinstance(widget, tk.Button):
+                try:
+                    normal = widget.cget("bg")
+                except Exception:
+                    normal = ""
+                if normal:
+                    widget.bind("<Enter>", lambda _e, w=widget, b=normal: w.configure(bg=HOVER), add="+")
+                    widget.bind("<Leave>", lambda _e, w=widget, b=normal: w.configure(bg=b), add="+")
+            self._hover_buttons(widget)
+
+    def _schedule_search(self) -> None:
+        """Debounce row rebuilds while typing in SEARCH."""
+        pending = getattr(self, "_search_after", None)
+        if pending is not None:
+            try:
+                self.root.after_cancel(pending)
+            except Exception:
+                pass
+        self._search_after = self.root.after(140, self._render_rows)
 
     def _build_menubar(self) -> None:
         menubar = tk.Menu(self.root)
         view = tk.Menu(menubar, tearoff=0)
         for index, name in enumerate(("SOUNDS", "MORPH", "PROFILES", "LIBRARY", "OPTIONS", "EVENTS", "ALERTS", "HELP")):
             view.add_command(label=name.title(), command=lambda i=index: self.tabs.select(i))
+        view.add_separator()
+        modules = tk.Menu(view, tearoff=0)
+        hidden = set(self.settings.get("hidden_tabs") or [])
+        self.tab_visible_vars = []
+        for index, title in enumerate(TAB_TITLES):
+            var = tk.BooleanVar(value=title not in hidden)
+            self.tab_visible_vars.append(var)
+            modules.add_checkbutton(label=title, variable=var,
+                                    command=lambda i=index: self._toggle_tab_hidden(i))
+        view.add_cascade(label="Sections", menu=modules)
         menubar.add_cascade(label="View", menu=view)
         panel_menu = tk.Menu(menubar, tearoff=0)
         panel_menu.add_command(label="Reload settings", command=self._apply_to_ui)
@@ -798,7 +891,7 @@ class Panel:
             self._flush_save()
         except Exception:
             pass
-        for attr in ("_save_timer", "_resize_after", "_pack_pump_id", "_alerts_after", "_undo_timer"):
+        for attr in ("_save_timer", "_resize_after", "_pack_pump_id", "_alerts_after", "_undo_timer", "_search_after"):
             pending = getattr(self, attr, None)
             if pending is not None:
                 try:
@@ -868,14 +961,14 @@ class Panel:
         tab = tk.Frame(self.tabs, bg=BG)
         self.tabs.add(tab, text="SOUNDS")
 
-        self.master_section = Collapsible(tab, "MASTER")
+        self.master_section = Collapsible(tab, "MASTER", key="sounds_master", panel=self)
         self.master_section.frame.pack(fill="x", pady=(8, 4))
         master = self.master_section.body
 
         self.v_enabled = tk.BooleanVar(value=bool(self.settings.get("enabled", True)))
         tk.Checkbutton(master, text="ENABLED", variable=self.v_enabled,
                        command=lambda: self._set("enabled", bool(self.v_enabled.get())),
-                       bg=PANEL, fg=TEXT, selectcolor="#1d3a3a", activebackground=PANEL,
+                       bg=PANEL, fg=TEXT, selectcolor=CHECK_BG, activebackground=PANEL,
                        activeforeground=ACCENT, font=("Consolas", 10, "bold"),
                        highlightthickness=0, bd=0).grid(row=0, column=0, padx=10, pady=6, sticky="w")
 
@@ -918,7 +1011,7 @@ class Panel:
         self.v_think = tk.BooleanVar(value=bool(self.settings.get("think_sounds", False)))
         tk.Checkbutton(master, text="THINKING TICK", variable=self.v_think,
                        command=lambda: self._set("think_sounds", bool(self.v_think.get())),
-                       bg=PANEL, fg=TEXT, selectcolor="#1d3a3a", activebackground=PANEL,
+                       bg=PANEL, fg=TEXT, selectcolor=CHECK_BG, activebackground=PANEL,
                        activeforeground=ACCENT, font=("Consolas", 9),
                        highlightthickness=0, bd=0).grid(row=2, column=0, padx=10, pady=(0, 6), sticky="w")
         tk.Label(master, text="a soft tick when a reply starts streaming (off by default)",
@@ -942,7 +1035,7 @@ class Panel:
         self.v_search = tk.StringVar(value="")
         tk.Entry(filt, textvariable=self.v_search, width=16, bg=ROW, fg=TEXT,
                  insertbackground=TEXT, relief="flat").pack(side="left")
-        self.v_search.trace_add("write", lambda *_: self._render_rows())
+        self.v_search.trace_add("write", lambda *_: self._schedule_search())
 
         outer = tk.Frame(tab, bg=BG)
         outer.pack(fill="both", expand=True)
@@ -1002,7 +1095,7 @@ class Panel:
             self._bind_drop(row, lambda e, n=name: self._drop_on_sound(e, n))
             self._bind_drop(name_label, lambda e, n=name: self._drop_on_sound(e, n))
             on = tk.BooleanVar(value=cfg["enabled"])
-            tk.Checkbutton(row, variable=on, bg=bg, selectcolor="#1d3a3a", activebackground=bg,
+            tk.Checkbutton(row, variable=on, bg=bg, selectcolor=CHECK_BG, activebackground=bg,
                            highlightthickness=0, bd=0,
                            command=lambda n=name: self._toggle_sound(n)).pack(side="left", padx=2)
 
@@ -1152,7 +1245,7 @@ class Panel:
         self.v_reverse = tk.BooleanVar(value=bool(morph.get("reverse")))
         self.v_override_reverse = tk.BooleanVar(value=False)
 
-        left = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
+        left = tk.Frame(tab, bg=PANEL, highlightbackground=BORDER, highlightthickness=1)
         left.pack(side="left", fill="both", expand=True, padx=(0, 6), pady=8)
         tk.Label(left, text="EFFECTS FOR EVERY SOUND", bg=PANEL, fg=ACCENT,
                  font=("Consolas", 11, "bold")).grid(row=0, column=0, columnspan=3, sticky="w", padx=10, pady=6)
@@ -1171,7 +1264,7 @@ class Panel:
         tk.Button(left, text="RESET MORPH", command=self._reset_morph, bg=ROW, fg=WARN,
                   relief="flat", padx=10).grid(row=9, column=1, padx=4, pady=8, sticky="w")
 
-        right = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
+        right = tk.Frame(tab, bg=PANEL, highlightbackground=BORDER, highlightthickness=1)
         right.pack(side="left", fill="both", expand=True, pady=8)
         tk.Label(right, text="EFFECTS FOR ONE SOUND", bg=PANEL, fg=ACCENT,
                  font=("Consolas", 11, "bold")).grid(row=0, column=0, columnspan=3, sticky="w", padx=10, pady=6)
@@ -1309,11 +1402,11 @@ class Panel:
         tab = tk.Frame(self.tabs, bg=BG)
         self.tabs.add(tab, text="PROFILES")
 
-        left = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
+        left = tk.Frame(tab, bg=PANEL, highlightbackground=BORDER, highlightthickness=1)
         left.pack(side="left", fill="both", expand=True, padx=(0, 6), pady=8)
         tk.Label(left, text="YOUR PROFILES", bg=PANEL, fg=ACCENT,
                  font=("Consolas", 11, "bold")).pack(anchor="w", padx=10, pady=6)
-        self.lst_profiles = tk.Listbox(left, bg=ROW, fg=TEXT, selectbackground="#1d4a4a",
+        self.lst_profiles = tk.Listbox(left, bg=ROW, fg=TEXT, selectbackground=SELECT_BG,
                                        relief="flat", height=12, highlightthickness=0)
         self.lst_profiles.pack(fill="both", expand=True, padx=10, pady=(0, 6))
         self._bind_drop(self.lst_profiles, self._drop_on_profiles)
@@ -1330,9 +1423,10 @@ class Panel:
                   command=self._install_day_plan, bg=ROW, fg=ACCENT, relief="flat",
                   padx=8).pack(anchor="w", padx=10, pady=(0, 8))
 
-        right = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
-        right.pack(side="left", fill="both", expand=True, pady=8)
-        tk.Label(right, text="SWITCH BY TIME OF DAY", bg=PANEL, fg=ACCENT,
+        right_section = Collapsible(tab, "SWITCH BY TIME OF DAY", key="profiles_auto", panel=self)
+        right_section.frame.pack(side="left", fill="both", expand=True, pady=8)
+        right = right_section.body
+        tk.Label(right, text="RULES", bg=PANEL, fg=ACCENT,
                  font=("Consolas", 11, "bold")).pack(anchor="w", padx=10, pady=6)
         self.auto_frame = tk.Frame(right, bg=PANEL)
         self.auto_frame.pack(fill="x", padx=10)
@@ -1529,7 +1623,7 @@ class Panel:
         tab = tk.Frame(self.tabs, bg=BG)
         self.tabs.add(tab, text="LIBRARY")
 
-        left = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
+        left = tk.Frame(tab, bg=PANEL, highlightbackground=BORDER, highlightthickness=1)
         left.pack(side="left", fill="both", expand=True, padx=(0, 6), pady=8)
         tk.Label(left, text="MY SOUND FILES", bg=PANEL, fg=ACCENT,
                  font=("Consolas", 11, "bold")).pack(anchor="w", padx=10, pady=6)
@@ -1537,7 +1631,7 @@ class Panel:
             left, text="No custom sounds yet — ADD WAV… below, or drag a .wav here.",
             bg=PANEL, fg=DIM, font=("Consolas", 9), justify="left", wraplength=460)
         self.lbl_lib_empty.pack(anchor="w", padx=10, pady=(0, 6))
-        self.lst_files = tk.Listbox(left, bg=ROW, fg=TEXT, selectbackground="#1d4a4a",
+        self.lst_files = tk.Listbox(left, bg=ROW, fg=TEXT, selectbackground=SELECT_BG,
                                     relief="flat", height=12, highlightthickness=0)
         self.lst_files.pack(fill="both", expand=True, padx=10)
         self._bind_drop(self.lst_files, self._drop_on_library)
@@ -1552,8 +1646,9 @@ class Panel:
         tk.Button(row, text="DELETE", command=self._delete_file, bg=ROW, fg=WARN,
                   relief="flat", padx=10).pack(side="left")
 
-        right = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
-        right.pack(side="left", fill="both", expand=True, pady=8)
+        right_section = Collapsible(tab, "ASSIGN A SOUND", key="library_assign", panel=self)
+        right_section.frame.pack(side="left", fill="both", expand=True, pady=8)
+        right = right_section.body
         tk.Label(right, text="USE THIS SOUND FOR…", bg=PANEL, fg=ACCENT,
                  font=("Consolas", 11, "bold")).grid(row=0, column=0, columnspan=2, sticky="w", padx=10, pady=6)
         self.v_assign_sound = tk.StringVar(value=cs.SOUNDS[0][0])
@@ -1662,8 +1757,9 @@ class Panel:
     def _build_options(self) -> None:
         tab = tk.Frame(self.tabs, bg=BG)
         self.tabs.add(tab, text="OPTIONS")
-        box = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
-        box.pack(fill="x", padx=0, pady=8, anchor="n")
+        options_section = Collapsible(tab, "PREFERENCES", key="options", panel=self)
+        options_section.frame.pack(fill="x", padx=0, pady=8, anchor="n")
+        box = options_section.body
 
         tk.Label(box, text="QUIET HOURS", bg=PANEL, fg=ACCENT,
                  font=("Consolas", 11, "bold")).grid(row=0, column=0, sticky="w", padx=10, pady=6)
@@ -1713,7 +1809,7 @@ class Panel:
         self.v_rotate = tk.BooleanVar(value=bool(rotation.get("enabled", False)))
         tk.Checkbutton(box, text="ROTATE SOUND SETS", variable=self.v_rotate,
                        command=self._toggle_rotation, bg=PANEL, fg=TEXT,
-                       selectcolor="#1d3a3a", activebackground=PANEL, activeforeground=ACCENT,
+                       selectcolor=CHECK_BG, activebackground=PANEL, activeforeground=ACCENT,
                        highlightthickness=0, bd=0).grid(row=4, column=0, sticky="w", padx=10, pady=(0, 2))
         tk.Button(box, text="CHOOSE SETS…", command=self._choose_rotation_packs, bg=ROW, fg=ACCENT,
                   relief="flat", padx=10).grid(row=4, column=1, sticky="w", padx=4, pady=(0, 2))
@@ -1770,7 +1866,7 @@ class Panel:
         frame = tk.Frame(win, bg=BG)
         frame.pack(fill="both", expand=True, padx=14, pady=8)
         listing = tk.Listbox(frame, selectmode="multiple", exportselection=False, bg=ROW, fg=TEXT,
-                             selectbackground="#1d4a4a", relief="flat", highlightthickness=0, height=12)
+                             selectbackground=SELECT_BG, relief="flat", highlightthickness=0, height=12)
         scroll = ttk.Scrollbar(frame, orient="vertical", command=listing.yview)
         listing.configure(yscrollcommand=scroll.set)
         listing.pack(side="left", fill="both", expand=True)
@@ -1953,7 +2049,7 @@ class Panel:
         style.configure("Chirp.Treeview", background=ROW, fieldbackground=ROW, foreground=TEXT,
                         rowheight=22, borderwidth=1)
         style.configure("Chirp.Treeview.Heading", background=PANEL, foreground=DIM, relief="flat")
-        style.map("Chirp.Treeview", background=[("selected", "#17434a")],
+        style.map("Chirp.Treeview", background=[("selected", TREE_SELECT)],
                   foreground=[("selected", TEXT)])
         self._pack_tree = ttk.Treeview(tree_frame, style="Chirp.Treeview", show="headings",
                                        selectmode="extended",
@@ -2206,7 +2302,7 @@ class Panel:
         tab = tk.Frame(self.tabs, bg=BG)
         self.tabs.add(tab, text="EVENTS")
 
-        left = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
+        left = tk.Frame(tab, bg=PANEL, highlightbackground=BORDER, highlightthickness=1)
         left.pack(side="left", fill="both", expand=True, padx=(0, 6), pady=8)
         tk.Label(left, text="MY TRIGGERS", bg=PANEL, fg=ACCENT,
                  font=("Consolas", 11, "bold")).pack(anchor="w", padx=10, pady=(6, 0))
@@ -2216,7 +2312,7 @@ class Panel:
             left, text="No triggers yet — pick WHEN and PLAY below, then press ADD.",
             bg=PANEL, fg=DIM, font=("Consolas", 9), justify="left", wraplength=460)
         self.lbl_events_empty.pack(anchor="w", padx=10, pady=(0, 4))
-        self.lst_events = tk.Listbox(left, bg=ROW, fg=TEXT, selectbackground="#1d4a4a",
+        self.lst_events = tk.Listbox(left, bg=ROW, fg=TEXT, selectbackground=SELECT_BG,
                                      relief="flat", highlightthickness=0, height=9)
         self.lst_events.pack(fill="both", expand=True, padx=10)
         self._bind_drop(self.lst_events, self._drop_on_events)
@@ -2250,7 +2346,7 @@ class Panel:
 
         self.v_advanced = tk.BooleanVar(value=False)
         tk.Checkbutton(simple, text="advanced (raw event / match / cooldown)", variable=self.v_advanced,
-                       bg=PANEL, fg=DIM, selectcolor="#1d3a3a", activebackground=PANEL,
+                       bg=PANEL, fg=DIM, selectcolor=CHECK_BG, activebackground=PANEL,
                        command=self._toggle_advanced).grid(row=4, column=0, columnspan=4, sticky="w", pady=(4, 0))
 
         self.adv_frame = tk.Frame(left, bg=PANEL)
@@ -2286,18 +2382,19 @@ class Panel:
         tk.Button(btns, text="TEST", command=self._test_event, bg=ROW, fg=TEXT,
                   relief="flat", padx=10).pack(side="left", padx=6)
 
-        right = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
-        right.pack(side="left", fill="both", expand=True, pady=8)
+        right_section = Collapsible(tab, "LIVE MONITOR", key="events_monitor", panel=self)
+        right_section.frame.pack(side="left", fill="both", expand=True, pady=8)
+        right = right_section.body
         tk.Label(right, text="LIVE — WHAT HERMES IS DOING", bg=PANEL, fg=ACCENT,
                  font=("Consolas", 11, "bold")).pack(anchor="w", padx=10, pady=6)
-        self.lst_monitor = tk.Listbox(right, bg=ROW, fg=TEXT, selectbackground="#1d4a4a",
+        self.lst_monitor = tk.Listbox(right, bg=ROW, fg=TEXT, selectbackground=SELECT_BG,
                                       relief="flat", highlightthickness=0)
         self.lst_monitor.pack(fill="both", expand=True, padx=10)
         mrow = tk.Frame(right, bg=PANEL)
         mrow.pack(fill="x", padx=10, pady=6)
         self.v_monitor = tk.BooleanVar(value=bool(self.settings.get("monitor", True)))
         tk.Checkbutton(mrow, text="RECORD EVENTS", variable=self.v_monitor, bg=PANEL, fg=TEXT,
-                       selectcolor="#1d3a3a", activebackground=PANEL,
+                       selectcolor=CHECK_BG, activebackground=PANEL,
                        command=lambda: self._set("monitor", bool(self.v_monitor.get()))).pack(side="left")
         tk.Button(mrow, text="CLEAR", command=self._clear_monitor, bg=ROW, fg=WARN,
                   relief="flat", padx=10).pack(side="left", padx=8)
@@ -2370,8 +2467,9 @@ class Panel:
                 detail = ""
             suffix = f" ({detail})" if detail else ""
             self.lst_events.insert("end", f"when {label}{suffix}  →  {binding.get('sound', '')}")
-        self.cmb_ev_sound.configure(values=self._event_sound_choices())
-        self.cmb_sound_simple.configure(values=self._event_sound_choices())
+        choices = self._event_sound_choices()
+        self.cmb_ev_sound.configure(values=choices)
+        self.cmb_sound_simple.configure(values=choices)
         try:
             lines = (PLUGIN_DIR / "events.jsonl").read_text(encoding="utf-8").splitlines()[-120:]
         except Exception:
@@ -2451,7 +2549,7 @@ class Panel:
         tab = tk.Frame(self.tabs, bg=BG)
         self.tabs.add(tab, text="ALERTS")
 
-        left = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
+        left = tk.Frame(tab, bg=PANEL, highlightbackground=BORDER, highlightthickness=1)
         left.pack(side="left", fill="both", expand=True, padx=(0, 6), pady=8)
         tk.Label(left, text="WHAT HAPPENED", bg=PANEL, fg=ACCENT,
                  font=("Consolas", 11, "bold")).pack(anchor="w", padx=10, pady=6)
@@ -2459,7 +2557,7 @@ class Panel:
             left, text="Nothing has happened yet. Warnings and test alerts show here.",
             bg=PANEL, fg=DIM, font=("Consolas", 9), justify="left", wraplength=460)
         self.lbl_alerts_empty.pack(anchor="w", padx=10, pady=(0, 4))
-        self.lst_alerts = tk.Listbox(left, bg=ROW, fg=TEXT, selectbackground="#1d4a4a",
+        self.lst_alerts = tk.Listbox(left, bg=ROW, fg=TEXT, selectbackground=SELECT_BG,
                                      relief="flat", highlightthickness=0)
         self.lst_alerts.pack(fill="both", expand=True, padx=10)
         row = tk.Frame(left, bg=PANEL)
@@ -2469,8 +2567,9 @@ class Panel:
         tk.Button(row, text="TEST ALERT", command=self._test_alert, bg=ROW, fg=ACCENT,
                   relief="flat", padx=10).pack(side="left", padx=6)
 
-        right = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
-        right.pack(side="left", fill="both", expand=True, pady=8)
+        right_section = Collapsible(tab, "ALERT SETTINGS", key="alerts_thresholds", panel=self)
+        right_section.frame.pack(side="left", fill="both", expand=True, pady=8)
+        right = right_section.body
         tk.Label(right, text="WHAT TO WARN ME ABOUT", bg=PANEL, fg=ACCENT,
                  font=("Consolas", 11, "bold")).pack(anchor="w", padx=10, pady=6)
         alerts = self.settings.get("alerts") or {}
@@ -2483,7 +2582,7 @@ class Panel:
                             ("turn_failed", "failed turns")):
             var = tk.BooleanVar(value=bool(kinds.get(kind, True)))
             tk.Checkbutton(right, text=label, variable=var, bg=PANEL, fg=TEXT,
-                           selectcolor="#1d3a3a", activebackground=PANEL,
+                           selectcolor=CHECK_BG, activebackground=PANEL,
                            command=self._save_alerts).pack(anchor="w", padx=10, pady=1)
             self.alert_vars[kind] = var
 
@@ -2510,7 +2609,7 @@ class Panel:
     def _build_help(self) -> None:
         tab = tk.Frame(self.tabs, bg=BG)
         self.tabs.add(tab, text="HELP")
-        box = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
+        box = tk.Frame(tab, bg=PANEL, highlightbackground=BORDER, highlightthickness=1)
         box.pack(fill="both", expand=True, padx=0, pady=8)
 
         tk.Label(box, text="HOW CHIRP WORKS", bg=PANEL, fg=ACCENT,
