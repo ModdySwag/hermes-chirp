@@ -14,11 +14,29 @@ $venvPyw = Join-Path $venv 'Scripts\pythonw.exe'
 
 if (-not (Test-Path $venvPy)) {
     Write-Host "creating venv in $venv"
-    uv venv $venv --python 3.11
+    $uv = Get-Command uv -ErrorAction SilentlyContinue
+    if ($uv) {
+        uv venv $venv --python 3.11
+        if ($LASTEXITCODE -ne 0) { throw "uv venv failed (exit $LASTEXITCODE)" }
+    } else {
+        Write-Host "uv not found; falling back to python -m venv"
+        python -m venv $venv
+        if ($LASTEXITCODE -ne 0) { throw "python -m venv failed (exit $LASTEXITCODE)" }
+        & $venvPy -m pip install --upgrade pip
+        if ($LASTEXITCODE -ne 0) { throw "pip upgrade failed (exit $LASTEXITCODE)" }
+    }
 }
 
-Write-Host "installing pystray + pillow"
-uv pip install --python $venvPy pystray pillow tkinterdnd2 numpy
+Write-Host "installing pystray + pillow + tkinterdnd2 + numpy"
+$requirements = @("pystray>=0.19,<1", "pillow>=11,<14", "tkinterdnd2>=0.4,<1", "numpy>=2,<3")
+$uv = Get-Command uv -ErrorAction SilentlyContinue
+if ($uv) {
+    uv pip install --python $venvPy @requirements
+    if ($LASTEXITCODE -ne 0) { throw "uv pip install failed (exit $LASTEXITCODE)" }
+} else {
+    & $venvPy -m pip install @requirements
+    if ($LASTEXITCODE -ne 0) { throw "pip install failed (exit $LASTEXITCODE)" }
+}
 
 $tray = Join-Path $here 'chirp_tray.py'
 $panel = Join-Path $here 'chirp_panel.py'
