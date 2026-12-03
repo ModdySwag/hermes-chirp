@@ -9,7 +9,6 @@ and 8/24-bit WAVs play instead of silently dying.
 from __future__ import annotations
 
 import json
-import os
 import sys
 import tempfile
 import unittest
