@@ -149,6 +149,31 @@ class DiagnosticsBundleTests(unittest.TestCase):
         text = chirp_diag.tail(Path(tempfile.gettempdir()) / "chirp-no-such-log.log", 5)
         self.assertIn("(no chirp-no-such-log.log", text)
 
+    def test_redact_scrubs_credentials_inside_urls_and_text(self) -> None:
+        token = "sk-" + "abcdefghijklmnop12345"
+        payload = {
+            "pack_index_url": "https://user:pass@example.com/packs.json?token=abc123&x=1",
+            "note": "Authorization: Bearer " + token,
+        }
+        scrubbed = chirp_diag.redact(payload)
+        self.assertIn("example.com", scrubbed["pack_index_url"])
+        for secret in ("user", "pass", "abc123"):
+            self.assertNotIn(secret, scrubbed["pack_index_url"])
+        self.assertNotIn(token, scrubbed["note"])
+        self.assertIn("Bearer ***", scrubbed["note"])
+
+    def test_tail_scrubs_credentials_in_log_lines(self) -> None:
+        tmp = tempfile.TemporaryDirectory(prefix="chirp-diag-tail-")
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "events.jsonl"
+        line = '{"url": "https://u:p@host/x?token=zzz999", "note": "api_key=plain"}'
+        path.write_text(line + "\n", encoding="utf-8")
+        text = chirp_diag.tail(path, 5)
+        self.assertIn("host/x", text)
+        self.assertNotIn("zzz999", text)
+        self.assertNotIn("u:p@", text)
+        self.assertNotIn("plain", text)
+
 
 class TailAndUnsetTests(unittest.TestCase):
     def test_tail_lines_returns_only_the_tail(self) -> None:

@@ -19,6 +19,26 @@ import chirp_settings as cs
 
 SECRET = re.compile(r"key|token|secret|password", re.IGNORECASE)
 
+_URL_USERINFO = re.compile(r"(https?://)[^/\s:@]+:[^/\s@]+@", re.IGNORECASE)
+_QUERY_SECRET = re.compile(
+    r"((?:[?&]|\b)(?:token|api[_-]?key|key|secret|password|auth|access_token)=)[^&\s\"'<>]+",
+    re.IGNORECASE)
+_BEARER = re.compile(r"(Bearer\s+)[A-Za-z0-9._~+/=-]{8,}", re.IGNORECASE)
+_JSON_SECRET = re.compile(
+    r"(\"(?:api[_-]?key|token|secret|password|auth_token)\"\s*:\s*\")[^\"]*(\")",
+    re.IGNORECASE)
+_PREFIXED_KEY = re.compile(r"\b(sk-|ghp_|gho_|xox[baprs]-)[A-Za-z0-9-]{12,}\b")
+
+
+def scrub_text(text: str) -> str:
+    """Mask credentials that travel inside free text (URLs, headers, log lines)."""
+    text = _URL_USERINFO.sub(r"\1***@", str(text))
+    text = _QUERY_SECRET.sub(r"\1***", text)
+    text = _BEARER.sub(r"\1***", text)
+    text = _JSON_SECRET.sub(r"\1***\2", text)
+    return _PREFIXED_KEY.sub(lambda match: match.group(1) + "***", text)
+
+
 #: Stems a complete pack should carry (the doctor reports the absent ones).
 DOCTOR_STEMS = ("boot", "prompt", "think", "done", "error", "model", "approval",
                 "subagent", "compact", "stop", "tool_term", "tool_write", "tool_read",
@@ -26,12 +46,14 @@ DOCTOR_STEMS = ("boot", "prompt", "think", "done", "error", "model", "approval",
 
 
 def redact(value):
-    """Recursively mask values whose key looks like a credential."""
+    """Recursively mask values whose key looks like a credential, and scrub text."""
     if isinstance(value, dict):
         return {str(key): ("***" if SECRET.search(str(key)) else redact(item))
                 for key, item in value.items()}
     if isinstance(value, list):
         return [redact(item) for item in value]
+    if isinstance(value, str):
+        return scrub_text(value)
     return value
 
 
@@ -46,7 +68,7 @@ def load_settings(path) -> dict:
 def tail(path, lines: int) -> str:
     tail_lines = cs.tail_lines(path, lines, max_bytes=256 * 1024)
     if tail_lines:
-        return "\n".join(tail_lines)
+        return scrub_text("\n".join(tail_lines))
     return f"(no {Path(path).name}: empty or missing)"
 
 
