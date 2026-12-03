@@ -38,7 +38,8 @@ def peak_dbfs(path: Path) -> float:
 class PackAudioTests(unittest.TestCase):
     def setUp(self) -> None:
         self.packs = sorted(p for p in PACKS.iterdir() if p.is_dir() and any(p.glob("*.wav")))
-        self.assertTrue(self.packs, "no pack folders found")
+        if not self.packs:
+            self.skipTest("pack sources not fetched (tools/fetch-pack-sources.py)")
 
     def test_every_pack_has_the_full_stem_set(self) -> None:
         for pack in self.packs:
