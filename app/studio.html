@@ -476,9 +476,9 @@
       <section class="page on" id="page-sounds" aria-labelledby="soundsTitle">
         <div class="head">
           <div>
-            <div class="eyebrow">SOUND LAYER</div>
-            <h2 id="soundsTitle">Every sound in the set.</h2>
-            <p>Sixteen cues for the session, turn and tool hooks. A change here reaches the running gateway within a second.</p>
+            <div class="eyebrow">CUES</div>
+            <h2 id="soundsTitle">Sixteen cues, from boot to done.</h2>
+            <p>Every hook Hermes fires has a cue here. Mute one, trim it, or point it at a different WAV; the gateway picks the change up within a second.</p>
           </div>
           <div class="actions">
             <button class="btn" id="testAll">Test all</button>
@@ -573,8 +573,8 @@
       <!-- PROFILES -->
       <section class="page" id="page-effects" aria-labelledby="fxTitle">
             <div class="head">
-              <div><p class="eyebrow">EFFECTS</p><h2 id="fxTitle">Change how a cue sounds.</h2>
-                <p class="sub">Pitch, tape, crush, echo and wobble, applied in memory when the cue plays. Set it for everything, or override a single cue.</p></div>
+              <div><p class="eyebrow">MORPH</p><h2 id="fxTitle">One cue can sound different from the rest.</h2>
+                <p class="sub">Pitch, tape, crush, echo and wobble, applied in memory when the cue plays. Set them for everything, then override a single cue if it needs its own voice.</p></div>
             </div>
             <div class="grid2">
             <section class="card"><div class="card-in">
@@ -608,8 +608,8 @@
 
           <section class="page" id="page-profiles" aria-labelledby="profilesTitle">
         <div class="head">
-          <div><div class="eyebrow">SETUPS</div><h2 id="profilesTitle">Saved setups for different hours.</h2>
-            <p>A profile only overrides the base settings. Switching to one never changes the layer underneath it.</p></div>
+          <div><div class="eyebrow">PROFILES</div><h2 id="profilesTitle">Setups that switch themselves at 23:00.</h2>
+            <p>A profile only overrides the base settings: levels, effects, quiet hours, assignments. Point a clock window at one and it takes over while you're away. The base layer stays untouched.</p></div>
           <div class="actions"><button class="btn primary" id="newProfile">New profile</button></div>
         </div>
         <div class="layout">
@@ -642,9 +642,9 @@
       <section class="page" id="page-alerts" aria-labelledby="alTitle">
         <div class="head">
           <div>
-            <div class="eyebrow">SAFETY NET</div>
-            <h2 id="alTitle">What chirp warns you about.</h2>
-            <p>An alert writes a line here, plays a cue and raises a tray balloon. Settings follow the active profile, and the repeat window stops one problem from firing over and over.</p>
+            <div class="eyebrow">ALERTS</div>
+            <h2 id="alTitle">Warns you when a turn stalls.</h2>
+            <p>Also when the context window fills, a model call drops out, an approval is waiting or a turn fails. Each alert writes a line, plays a cue and raises a tray balloon.</p>
           </div>
         </div>
         <div class="layout">
@@ -692,9 +692,9 @@
       <section class="page" id="page-events" aria-labelledby="evTitle">
         <div class="head">
           <div>
-            <div class="eyebrow">AUTOMATION</div>
-            <h2 id="evTitle">Triggers you write yourself.</h2>
-            <p>Pick a moment Hermes already reports, choose a sound, and it plays. The monitor on the right shows the events as they arrive.</p>
+            <div class="eyebrow">BINDINGS</div>
+            <h2 id="evTitle">A sound when a skill runs, or a tool finishes.</h2>
+            <p>Pick a moment Hermes already reports, choose a cue or your own WAV, and it plays. The monitor on the right shows what the hooks are doing.</p>
           </div>
           <div class="actions"><button class="btn" id="evRefresh">Refresh</button></div>
         </div>
@@ -745,9 +745,9 @@
       <section class="page" id="page-library" aria-labelledby="libTitle">
         <div class="head">
           <div>
-            <div class="eyebrow">MY SOUNDS</div>
-            <h2 id="libTitle">Your own WAV files.</h2>
-            <p>Everything in the active set's <code>custom/</code> folder. Assign a file to a cue, play it here, or keep it for custom events.</p>
+            <div class="eyebrow">CUSTOM WAVS</div>
+            <h2 id="libTitle">Drop a WAV in and put it on a cue.</h2>
+            <p>Everything in the active set's <code>custom/</code> folder. Audition a file, bind it to any cue, or leave it in the library for a custom event.</p>
           </div>
           <div class="actions">
             <button class="btn primary" id="libAdd">Add WAV…</button>
@@ -801,8 +801,8 @@
       <!-- SETTINGS -->
       <section class="page" id="page-settings" aria-labelledby="settingsTitle">
         <div class="head">
-          <div><div class="eyebrow">WORKSPACE</div><h2 id="settingsTitle">The settings that are not per-cue.</h2>
-            <p>Playback, quiet hours, surfaces, alerts and the tools, with a line of explanation on every row.</p></div>
+          <div><div class="eyebrow">PLAYBACK &amp; TOOLS</div><h2 id="settingsTitle">Everything that isn't a cue.</h2>
+            <p>Minimum gap, quiet hours, surfaces, the alerts shortcut, diagnostics and the folder buttons. Each row says what it changes.</p></div>
           <div class="actions"><button class="btn" id="settingsDiag">Save diagnostics zip</button></div>
         </div>
         <div class="layout">
@@ -844,7 +844,7 @@
       <!-- SOUND SETS -->
       <section class="page" id="page-packs" aria-labelledby="packsTitle">
         <div class="head">
-          <div><div class="eyebrow">LIBRARY</div><h2 id="packsTitle">Sound sets you can swap.</h2>
+          <div><div class="eyebrow">PACKS</div><h2 id="packsTitle">Thirty-two sets, one playing at a time.</h2>
             <p>Installed sets live in your profile. Turn on rotation and each new session picks the next set in the list.</p></div>
           <div class="actions"><button class="btn" id="indexRefresh">Refresh library</button></div>
         </div>
