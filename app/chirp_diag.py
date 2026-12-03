@@ -99,9 +99,14 @@ def doctor_lines(engine, contrast: bool = False) -> list[str]:
     elif not failing:
         lines.append(f"  [ok] palette contrast: {len(rows)}/{len(rows)} text pairs pass AA")
 
+    config = engine._cfg('surfaces', ['cli', 'tui', 'desktop'])
     lines.append(f"  config: enabled={engine._enabled()} volume={engine._volume():.2f} "
                  f"pack={engine._cfg('pack', 'default')!r} "
-                 f"surfaces={engine._cfg('surfaces', ['cli', 'tui'])!r}")
+                 f"surfaces={config!r}")
+    flat = [str(s).strip().lower() for s in (config if isinstance(config, (list, tuple, set)) else [config])]
+    if "all" not in flat and "desktop" not in flat:
+        lines.append("  [--] Hermes Desktop sessions are silent: add it once with "
+                     "hermes chirp config set surfaces cli,tui,desktop")
     lines.append(f"  env kill switch: HERMES_CHIRP={os.environ.get('HERMES_CHIRP', '(unset)')}")
     lines.append("All good." if not problems else f"{problems} problem(s) found.")
     return lines

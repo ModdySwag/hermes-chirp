@@ -398,7 +398,7 @@ class EngineTests(unittest.TestCase):
 
         self.assertEqual(settings, chirp_settings.DEFAULTS)
         self.assertEqual(settings["volume"], 0.6)
-        self.assertEqual(settings["surfaces"], ["cli", "tui"])
+        self.assertEqual(settings["surfaces"], ["cli", "tui", "desktop"])
         self.assertFalse(path.exists())
 
         corrupt = sorted(Path(tmp.name).glob("settings.json.corrupt-*"))

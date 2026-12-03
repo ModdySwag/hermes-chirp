@@ -460,7 +460,7 @@
               <div class="section-title" style="padding:14px 16px 0">PLAYBACK</div>
               <div class="setting"><div><b>Thinking tick</b><span>A soft tick when a reply starts streaming</span></div><div class="ctl2"><button class="switch" id="thinkSwitch" role="switch" aria-checked="false" aria-label="Thinking tick"></button></div></div>
               <div class="setting"><div><b>Minimum gap</b><span>Global floor between two sounds</span></div><div class="ctl2"><select id="minGap" aria-label="Minimum gap"><option value="90">90 ms</option><option value="180">180 ms</option><option value="300">300 ms</option><option value="500">500 ms</option></select></div></div>
-              <div class="setting"><div><b>Surfaces</b><span>Platforms that get sound — a comma list, or "all"</span></div><div class="ctl2"><input id="surfacesInput" aria-label="Surfaces" style="height:30px;border-radius:7px;border:1px solid var(--line);background:var(--panel2);padding:0 8px;font-size:11.5px;width:150px;color:var(--ink)"></div></div>
+              <div class="setting"><div><b>Surfaces</b><span>Platforms that get sound — a comma list, or "all". Desktop needs <b>desktop</b> in the list.</span></div><div class="ctl2"><input id="surfacesInput" aria-label="Surfaces" style="height:30px;border-radius:7px;border:1px solid var(--line);background:var(--panel2);padding:0 8px;font-size:11.5px;width:150px;color:var(--ink)"></div></div>
               <div class="setting"><div><b>Quiet hours</b><span>Cues stay silent; alerts still sound</span></div><div class="ctl2" style="display:flex;gap:6px;align-items:center"><input type="time" id="quietFrom" aria-label="Quiet from"><span style="color:var(--dim)">–</span><input type="time" id="quietTo" aria-label="Quiet to"><button class="btn small ghost" id="quietClear">Clear</button></div></div>
             </div></section>
             <section class="card"><div class="card-in" style="padding:0">
@@ -570,7 +570,7 @@ const S = {
   live:false, page:"sounds", filter:"all", selected:"done", theme:"dark",
   version:"", profile:"default", auto:"", profiles:[], profileList:[],
   packs:[], pack:"default", packList:[], volume:60, enabled:true, think:false,
-  surfaces:["cli","tui"], rotation:{enabled:false,next:"",count:0,packs:[]}, autoRules:[],
+  surfaces:["cli","tui","desktop"], rotation:{enabled:false,next:"",count:0,packs:[]}, autoRules:[],
   minGap:90, quiet:{from:"",to:""}, alerts:{context_pct:80,stall_min:5,repeat_min:10}, library:null
 };
 let sounds = DEMO_SOUNDS.map(s=>({...s,trim:0,gap:220,morph:"clean",file:`${s.id}.wav`}));
@@ -618,7 +618,7 @@ function absorb(st){
   S.volume = Math.round(100*Number(st.volume==null?0.6:st.volume));
   S.enabled = st.enabled !== false;
   S.think = !!st.think;
-  S.surfaces = st.surfaces || ["cli","tui"];
+  S.surfaces = st.surfaces || ["cli","tui","desktop"];
   S.rotation = st.rotation || {enabled:false,next:"",count:0,packs:[]};
   S.autoRules = st.auto_rules || [];
   S.packList = st.pack_list || [];
@@ -788,7 +788,7 @@ function paint(){
   $("#tilePackSub").textContent = `${sounds.length} cues · ${S.live?"installed":"demo"}`;
   $("#tileProfile").textContent = S.profile;
   $("#tileProfileSub").textContent = S.auto ? `auto: ${S.auto}` : (S.profile==="default" ? "base layer" : "overlay");
-  $("#tileSurfaces").textContent = (S.surfaces||["cli","tui"]).join(" + ");
+  $("#tileSurfaces").textContent = (S.surfaces||["cli","tui","desktop"]).join(" + ");
   $("#tileSurfacesSub").textContent = "bots stay silent";
   $("#engineStatus").textContent = S.live ? "connected" : "demo";
   $("#enginePack").textContent = S.pack;

@@ -183,7 +183,7 @@ def build_state(ctx: "StudioContext") -> dict:
         "packs": ctx.list_packs(),
         "pack_list": _pack_rows(ctx, state),
         "think": bool(state.get("think_sounds", False)),
-        "surfaces": state.get("surfaces") or ["cli", "tui"],
+        "surfaces": state.get("surfaces") or ["cli", "tui", "desktop"],
         "min_gap": int(state.get("min_gap_ms", 90) or 0),
         "quiet": {"from": str(quiet_in.get("from") or ""), "to": str(quiet_in.get("to") or "")},
         "alerts": {
@@ -255,7 +255,7 @@ def apply_settings(ctx: "StudioContext", body: dict) -> dict:
                 text = str(part).strip().lower()
                 if text and _SURFACE.match(text) and text not in clean:
                     clean.append(text)
-        target["surfaces"] = clean or ["cli", "tui"]
+        target["surfaces"] = clean or ["cli", "tui", "desktop"]
     if isinstance(body.get("quiet"), dict):
         quiet = body["quiet"]
         start = str(quiet.get("from") or "").strip()

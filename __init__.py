@@ -715,7 +715,7 @@ def _bump(engine: Chirp) -> None:
     engine._effective_at = -10.0
 
 
-def _slash(raw_args: str) -> str:
+def _slash(raw_args: str, platform: str | None = None, **_kwargs) -> str:
     engine = _engine_or_none()
     if engine is None:
         return "chirp is not loaded in this process."
@@ -724,10 +724,30 @@ def _slash(raw_args: str) -> str:
 
     if command in {"status", "help", "?"}:
         active = _active_name(_load_settings())
-        return (f"chirp: {'on' if engine._enabled() else 'off'} · volume {engine._volume():.2f} · "
+        line = (f"chirp: {'on' if engine._enabled() else 'off'} · volume {engine._volume():.2f} · "
                 f"pack {engine._pack_dir().name} · profile {active} · {len(engine.sound_names())} sounds")
+        if platform and not engine._allow(platform):
+            line += f"\nthis surface ({platform}) is silent — type /chirp on {platform} to hear it here"
+        return line
     if command in {"on", "off"}:
         settings = _load_settings()
+        target = argv[1].strip().lower() if len(argv) > 1 else ""
+        if target:
+            raw = settings.get("surfaces") or []
+            if isinstance(raw, str):
+                raw = [p for p in raw.replace(";", ",").split(",") if p.strip()]
+            current = [str(s).strip().lower() for s in raw if str(s).strip()]
+            if command == "on" and target not in current:
+                current.append(target)
+            if command == "off":
+                current = [s for s in current if s != target]
+            if not current:
+                return "chirp: refusing to leave surfaces empty — /chirp on all enables every surface"
+            _put_effective(settings, "surfaces", current)
+            _save_settings(settings)
+            _bump(engine)
+            return (f"chirp: {target} {'added to' if command == 'on' else 'removed from'} surfaces "
+                    f"({', '.join(current)})")
         _put_effective(settings, "enabled", command == "on")
         _save_settings(settings)
         _bump(engine)

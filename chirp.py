@@ -396,11 +396,11 @@ class Chirp:
         return _coerce_bool(self._cfg("enabled", True), True)
 
     def _allow(self, platform: str | None, surface: str | None = None) -> bool:
-        surfaces = self._cfg("surfaces", ["cli", "tui"])
+        surfaces = self._cfg("surfaces", ["cli", "tui", "desktop"])
         if isinstance(surfaces, str):
             surfaces = [part for part in surfaces.replace(";", ",").split(",")]
         if not isinstance(surfaces, (list, tuple, set)):
-            surfaces = ["cli", "tui"]
+            surfaces = ["cli", "tui", "desktop"]
         allowed = {str(s).strip().lower() for s in surfaces if str(s).strip()}
         if "all" in allowed:
             return True

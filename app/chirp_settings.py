@@ -15,7 +15,7 @@ DEFAULTS: dict[str, Any] = {
     "enabled": True,
     "volume": 0.6,
     "min_gap_ms": 90,
-    "surfaces": ["cli", "tui"],
+    "surfaces": ["cli", "tui", "desktop"],
     "pack": "default",
     "pack_index_url": "",
     "pack_rotation": {"enabled": False, "packs": []},

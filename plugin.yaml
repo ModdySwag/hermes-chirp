@@ -51,7 +51,7 @@ config_schema:
     description: "0.0 - 1.0. Applied to the samples in memory before playback."
   surfaces:
     type: list
-    default: [cli, tui]
+    default: [cli, tui, desktop]
     label: Surfaces
     description: "Platform names that get sound: cli, tui, desktop, telegram, discord... Use all for every surface."
   pack:

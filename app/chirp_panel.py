@@ -1026,7 +1026,7 @@ class Panel:
                   relief="flat", padx=8).grid(row=1, column=3, sticky="w", pady=(0, 6))
 
         _label(master, "WHERE TO PLAY").grid(row=1, column=4, sticky="w", pady=(0, 6))
-        self.v_surfaces = tk.StringVar(value=",".join(self.settings.get("surfaces", ["cli", "tui"])))
+        self.v_surfaces = tk.StringVar(value=",".join(self.settings.get("surfaces", ["cli", "tui", "desktop"])))
         tk.Entry(master, textvariable=self.v_surfaces, bg=ROW, fg=TEXT, insertbackground=TEXT,
                  relief="flat", width=18).grid(row=1, column=5, sticky="w", pady=(0, 6))
         self.v_surfaces.trace_add("write", lambda *_: self._set(
@@ -2821,7 +2821,7 @@ class Panel:
             self.v_enabled.set(bool(self.settings.get("enabled", True)))
             self.v_volume.set(float(self.settings.get("volume", 0.6)) * 100)
             self.v_gap.set(int(self.settings.get("min_gap_ms", 90)))
-            self.v_surfaces.set(",".join(self.settings.get("surfaces", ["cli", "tui"])))
+            self.v_surfaces.set(",".join(self.settings.get("surfaces", ["cli", "tui", "desktop"])))
             if hasattr(self, "v_think"):
                 self.v_think.set(bool(self.settings.get("think_sounds", False)))
             if hasattr(self, "v_rotate"):
