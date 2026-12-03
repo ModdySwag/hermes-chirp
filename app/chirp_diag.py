@@ -65,12 +65,20 @@ def doctor_lines(engine, contrast: bool = False) -> list[str]:
 
     lines: list[str] = []
     problems = 0
+    backend = ""
     try:
-        import winsound  # noqa: F401
-        lines.append("  [ok] winsound available")
-    except Exception as exc:
+        backend = engine._player.backend()
+    except Exception:
+        backend = ""
+    if backend and backend != "none":
+        lines.append(f"  [ok] audio backend: {backend}")
+    elif os.name == "nt":
         problems += 1
-        lines.append(f"  [!!] winsound unavailable: {exc}")
+        lines.append("  [!!] winsound unavailable")
+    else:
+        problems += 1
+        lines.append("  [!!] no audio player: install pulseaudio-utils (paplay), "
+                     "pipewire-bin (pw-play) or alsa-utils (aplay)")
 
     pack_dir = engine._pack_dir()
     if pack_dir.is_dir():

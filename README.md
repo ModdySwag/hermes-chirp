@@ -74,6 +74,26 @@ Profile and pack commands edit the same `settings.json` the panel writes, so the
 
 Run every local gate in one command: `python tools/gate.py` (unit tests, both panel smokes, plugin validation and the doctor when `hermes` is on PATH).
 
+## Install and uninstall
+
+Install from the repository — Hermes clones it into `<HERMES_HOME>/plugins/chirp/` and enables it:
+
+```bash
+hermes plugins install ModdySwag/hermes-chirp --enable
+```
+
+From a folder instead: put it in `<HERMES_HOME>/plugins/chirp/`, then `hermes plugins enable chirp`. Restart
+Hermes once after the first install (plugins are discovered once per process). In Hermes Desktop the same
+controls live in **Capabilities ▸ Plugins**, including removing it.
+
+```bash
+hermes plugins remove chirp
+```
+
+That deletes the plugin folder, and with it chirp's own settings, logs and any WAV you replaced in place.
+Sound packs installed from the library live in `<HERMES_HOME>/chirp-packs/` and are left alone; delete that
+folder as well if you want them gone.
+
 ## Control panel and tray
 
 `hermes chirp ui` opens the panel (or the tray, once its venv exists). The panel is a dark Tk window with every knob in one place:

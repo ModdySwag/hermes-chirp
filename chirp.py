@@ -184,6 +184,46 @@ def _argv_is_chat(argv: list[str]) -> bool:
     return False
 
 
+def _posix_players() -> list[list[str]]:
+    """POSIX players that accept a WAV path, best first. Empty when none is installed."""
+    import shutil
+    import sys as _sys
+
+    if _sys.platform == "darwin":
+        return [["afplay"]] if shutil.which("afplay") else []
+    found: list[list[str]] = []
+    for name, args in (("pw-play", []), ("paplay", []), ("aplay", ["-q"]),
+                       ("ffplay", ["-nodisp", "-autoexit", "-loglevel", "quiet"])):
+        if shutil.which(name):
+            found.append([name] + args)
+    return found
+
+
+def _play_posix(buf: bytes) -> None:
+    """Play a WAV on Linux/macOS: write it once, hand the file to the first available player."""
+    import os
+    import subprocess
+    import tempfile
+
+    cmd = _posix_players()
+    if not cmd:
+        raise RuntimeError(
+            "no audio player found: install pulseaudio-utils (paplay), pipewire-bin (pw-play) "
+            "or alsa-utils (aplay)")
+    cmd = cmd[0]
+    fd, path = tempfile.mkstemp(prefix="chirp-", suffix=".wav")
+    try:
+        with os.fdopen(fd, "wb") as handle:
+            handle.write(buf)
+        subprocess.run(cmd + [path], check=True, timeout=15,
+                       stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    finally:
+        try:
+            os.unlink(path)
+        except OSError:
+            pass
+
+
 class Player:
     """A single daemon thread that plays WAVs in order, from memory."""
 
@@ -221,25 +261,46 @@ class Player:
             except OSError:
                 pass
 
+    def backend(self) -> str:
+        """Which player this process would use: winsound, a POSIX command, or none."""
+        import os
+
+        if os.name == "nt":
+            try:
+                import winsound  # noqa: F401
+
+                return "winsound"
+            except Exception:
+                return "none"
+        found = _posix_players()
+        return found[0][0] if found else "none"
+
     def _run(self) -> None:
         while self._alive:
             _label, buf = self._queue.get()
             if not buf:
                 continue
             try:
-                import winsound  # Windows-only; the manifest gates the plugin
+                import os
 
-                # Blocking on purpose: the worker thread is where waiting belongs.
-                winsound.PlaySound(buf, winsound.SND_MEMORY | winsound.SND_NODEFAULT)
+                if os.name == "nt":
+                    import winsound  # Windows-only
+                    # Blocking on purpose: the worker thread is where waiting belongs.
+                    winsound.PlaySound(buf, winsound.SND_MEMORY | winsound.SND_NODEFAULT)
+                else:
+                    _play_posix(buf)
                 self.last_error = ""
-            except Exception as exc:  # pragma: no cover - device/driver failures
-                logger.debug("chirp: memory playback failed: %s", exc)
+            except Exception as exc:
+                logger.debug("chirp: playback failed: %s", exc)
                 try:
-                    self._play_file(buf)
-                    self.last_error = ""
+                    if os.name == "nt":
+                        self._play_file(buf)
+                        self.last_error = ""
+                    else:
+                        raise
                 except Exception as exc2:
                     self.last_error = f"{time.strftime('%H:%M:%S')} playback failed: {exc2}"
-                    logger.debug("chirp: file playback fallback failed: %s", exc2)
+                    logger.debug("chirp: playback fallback failed: %s", exc2)
 
 
 class Chirp:
