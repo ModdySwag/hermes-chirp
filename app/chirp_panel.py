@@ -824,9 +824,9 @@ class Panel:
         self._save()
         self._apply_ui_mode()
 
-    def _apply_ui_mode(self) -> None:
+    def _apply_ui_mode(self, width: int | None = None) -> None:
         saved_advanced = str(self.settings.get("ui_mode", "simple")) == "advanced"
-        width = self.root.winfo_width()
+        width = self.root.winfo_width() if width is None else int(width)
         narrow = width > 1 and width < 1100
         advanced = saved_advanced and not narrow
         self.btn_mode.configure(text="ADVANCED ✓" if saved_advanced else "SIMPLE ✓")

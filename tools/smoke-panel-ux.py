@@ -108,17 +108,16 @@ def scenario_tooltips(root, panel) -> None:
 
 def scenario_tabs(root, panel) -> None:
     print("scenario 2: narrow window keeps the user's place")
+    # Drive the width explicitly: a CI window manager applies geometry whenever it
+    # likes, and the panel's logic is a pure function of the width it is given.
     panel.tabs.select(1)  # Effects
+    panel._apply_ui_mode(width=1180)
     root.update()
     check(selected_title(panel) == "Effects", "Effects selected at 1180")
-    root.geometry("1080x700")
-    wait_width(root, lambda width: width < 1100)
-    panel._apply_ui_mode()
+    panel._apply_ui_mode(width=1080)
     root.update()
     check(selected_title(panel) == "Sounds", f"narrow window lands on Sounds ({selected_title(panel)})")
-    root.geometry("1180x780")
-    wait_width(root, lambda width: width >= 1100)
-    panel._apply_ui_mode()
+    panel._apply_ui_mode(width=1180)
     root.update()
     check(selected_title(panel) == "Effects", f"widening restores Effects ({selected_title(panel)})")
 
