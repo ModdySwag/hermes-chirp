@@ -30,6 +30,16 @@ review.
 **Docs.** The guide gained a tray-menu section and the surfaces default was
 corrected to `cli,tui,desktop` in the README, guide intro and settings table.
 
+**Faster where it matters.** The cue buffer now caches decoded PCM frames
+instead of one scaled WAV per volume, so a volume sweep holds a single entry
+(180 KiB) and each play costs about 0.5 ms. Hook firings batch their event-log
+writes (one flush a second instead of an open/append/trim per hook), and the
+Studio memoises the pack listing for two seconds, dropping it on install or
+delete: `/api/state` went from 9.7 ms to 1.7 ms with 32 packs. The engine and
+every app surface now share one clock implementation for auto profiles and
+quiet hours (a malformed rule is skipped instead of raising), and every saved
+profile is built by one deep-copying snapshot constructor.
+
 **Fixes in the same build.** The tray honours `CHIRP_SETTINGS` (tests and
 non-default homes), alert/cue-mute writes use flat dotted paths (they were
 nesting `alerts.alerts` and `per_sound.per_sound`), and Volume's per-surface
