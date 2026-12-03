@@ -46,6 +46,8 @@ DEFAULTS: dict[str, Any] = {
     "monitor": True,
 }
 
+EXPORT_VERSION = 1
+
 PROFILE_KEYS = ("enabled", "volume", "min_gap_ms", "surfaces", "pack", "session_sounds",
                 "turn_sounds", "tool_sounds", "model_sounds", "ui_sounds", "per_sound",
                 "morph", "per_sound_morph", "assign", "quiet_hours", "surface_volume")
@@ -197,6 +199,41 @@ def save(path: Path | str | None, settings: dict) -> Path:
             except OSError:
                 pass
     return path
+
+
+def rotate_log(path: Path | str, max_bytes: int = 512_000, keep_lines: int = 400) -> None:
+    """Trim an append-only log once it grows past max_bytes, keeping the newest lines."""
+    path = Path(path)
+    try:
+        if not path.is_file() or path.stat().st_size <= max_bytes:
+            return
+        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()[-keep_lines:]
+        path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
+def wrap_export(settings: dict) -> dict:
+    """Tag a settings export so future versions can migrate it."""
+    return {"chirp-export": EXPORT_VERSION, "settings": settings}
+
+
+def unwrap_export(data) -> dict:
+    """Return the settings object from a tagged or legacy flat export."""
+    if not isinstance(data, dict):
+        raise ValueError("export is not a JSON object")
+    if "chirp-export" not in data:
+        return data  # legacy: the settings object itself
+    try:
+        version = int(data.get("chirp-export") or 0)
+    except (TypeError, ValueError):
+        version = 0
+    if version != EXPORT_VERSION:
+        raise ValueError(f"unsupported chirp export version: {data.get('chirp-export')!r}")
+    payload = data.get("settings")
+    if not isinstance(payload, dict):
+        raise ValueError("export has no settings object")
+    return payload
 
 
 def sound_cfg(settings: dict, name: str) -> dict:

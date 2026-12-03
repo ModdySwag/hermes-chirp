@@ -41,6 +41,7 @@ def _log(message: str) -> None:
     try:
         with open(LOG, "a", encoding="utf-8") as handle:
             handle.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {message}\n")
+        cs.rotate_log(LOG)
     except Exception:
         pass
 

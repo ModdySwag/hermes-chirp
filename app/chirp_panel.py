@@ -217,6 +217,7 @@ def _log(message: str) -> None:
     try:
         with open(LOG, "a", encoding="utf-8") as handle:
             handle.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')} {message}\n")
+        cs.rotate_log(LOG)
     except Exception:
         pass
 
@@ -1423,7 +1424,8 @@ class Panel:
         target = filedialog.asksaveasfilename(defaultextension=".json", filetypes=[("JSON", "*.json")])
         if target:
             self._flush_save()
-            Path(target).write_text(json.dumps(self.base, indent=2), encoding="utf-8")
+            payload = cs.wrap_export(self.base)
+            Path(target).write_text(json.dumps(payload, indent=2), encoding="utf-8")
             self.status.configure(text=f"exported {Path(target).name}", fg=ACCENT)
 
     def _import(self) -> None:
@@ -1437,9 +1439,7 @@ class Panel:
             messagebox.showerror("chirp", f"import failed: {exc}")
 
     def _import_settings_file(self, source: Path) -> None:
-        data = json.loads(Path(source).read_text(encoding="utf-8"))
-        if not isinstance(data, dict):
-            raise ValueError("not a settings object")
+        data = cs.unwrap_export(json.loads(Path(source).read_text(encoding="utf-8")))
         data.pop("_base", None)  # legacy export artifact
         self._flush_save()
         self.base = cs._merge(self.base, data)  # noqa: SLF001 - same package

@@ -143,6 +143,16 @@ def _coerce_float(value, default: float) -> float:
         return default
 
 
+def _trim_log(path: Path, max_bytes: int = 512_000, keep_lines: int = 400) -> None:
+    """Keep an append-only log bounded; newest lines win."""
+    try:
+        if path.is_file() and path.stat().st_size > max_bytes:
+            lines = path.read_text(encoding="utf-8", errors="replace").splitlines()[-keep_lines:]
+            path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+    except OSError:
+        pass
+
+
 def _coerce_bool(value, default: bool) -> bool:
     if isinstance(value, bool):
         return value
@@ -534,7 +544,9 @@ class Chirp:
         entry = {"ts": time.strftime("%Y-%m-%dT%H:%M:%S"), "kind": kind,
                  "severity": severity, "message": message, "detail": detail}
         try:
-            with open(PLUGIN_DIR / "alerts.jsonl", "a", encoding="utf-8") as handle:
+            alerts_path = PLUGIN_DIR / "alerts.jsonl"
+            _trim_log(alerts_path, 256_000, 400)
+            with open(alerts_path, "a", encoding="utf-8") as handle:
                 handle.write(json.dumps(entry) + "\n")
         except Exception:
             pass
@@ -580,9 +592,7 @@ class Chirp:
                  "fields": self._event_summary(kwargs)}
         path = PLUGIN_DIR / "events.jsonl"
         try:
-            if path.is_file() and path.stat().st_size > 512_000:
-                lines = path.read_text(encoding="utf-8", errors="replace").splitlines()[-400:]
-                path.write_text("\n".join(lines) + "\n", encoding="utf-8")
+            _trim_log(path)
             with open(path, "a", encoding="utf-8") as handle:
                 handle.write(json.dumps(entry) + "\n")
         except Exception:
@@ -593,7 +603,7 @@ class Chirp:
         if not bindings:
             return
         platform = kwargs.get("platform") or self._sessions.get(str(kwargs.get("session_id") or "")) or ""
-        for index, binding in enumerate(bindings):
+        for binding in bindings:
             if not isinstance(binding, dict) or not binding.get("enabled", True):
                 continue
             if binding.get("hook") != hook_name:
@@ -612,7 +622,7 @@ class Chirp:
                     continue
             if not platform:
                 continue  # unknown surface: better silent than a bot's key clicks
-            key = f"{index}:{binding.get('sound')}"
+            key = self._binding_key(binding)
             now = time.monotonic()
             gap = max(0.0, _coerce_float(binding.get("cooldown_ms", 0), 0.0)) / 1000.0
             if now - self._binding_at.get(key, 0.0) < gap:
@@ -620,6 +630,11 @@ class Chirp:
             self._binding_at[key] = now
             self.play(str(binding.get("sound") or "tool_generic"), platform=platform,
                       event=f"event:{hook_name}", detail=value[:100])
+
+    @staticmethod
+    def _binding_key(binding: dict) -> str:
+        """Cooldown identity by content, so reordering bindings cannot reset it."""
+        return "|".join(str(binding.get(part) or "") for part in ("hook", "field", "regex", "sound"))
 
     def custom_hook(self, hook_name: str):
         """Factory: an observer callback for a user-bindable hook."""

@@ -1,0 +1,89 @@
+"""Tests for log rotation, export versioning and binding cooldown identity."""
+
+from __future__ import annotations
+
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+REPO_ROOT = Path(__file__).resolve().parents[1]
+APP_DIR = REPO_ROOT / "app"
+for _entry in (str(REPO_ROOT), str(APP_DIR)):
+    if _entry not in sys.path:
+        sys.path.insert(0, _entry)
+
+import chirp  # noqa: E402
+import chirp_settings  # noqa: E402
+
+
+class LogRotationTests(unittest.TestCase):
+    def _file(self, lines: int) -> Path:
+        tmp = tempfile.TemporaryDirectory(prefix="chirp-log-test-")
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "test.log"
+        path.write_text("\n".join(f"line {i}" for i in range(lines)) + "\n", encoding="utf-8")
+        return path
+
+    def test_rotate_log_keeps_the_newest_lines(self) -> None:
+        path = self._file(5000)
+        chirp_settings.rotate_log(path, max_bytes=1024, keep_lines=100)
+        lines = path.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), 100)
+        self.assertEqual(lines[-1], "line 4999")
+
+    def test_rotate_log_is_a_noop_under_the_limit(self) -> None:
+        path = self._file(10)
+        before = path.read_bytes()
+        chirp_settings.rotate_log(path, max_bytes=1_000_000)
+        self.assertEqual(path.read_bytes(), before)
+
+    def test_engine_trim_log_matches(self) -> None:
+        path = self._file(800)
+        chirp._trim_log(path, max_bytes=512, keep_lines=50)
+        lines = path.read_text(encoding="utf-8").splitlines()
+        self.assertEqual(len(lines), 50)
+        self.assertEqual(lines[-1], "line 799")
+
+
+class ExportVersionTests(unittest.TestCase):
+    def test_round_trip(self) -> None:
+        payload = {"volume": 0.4, "profiles": {"night": {"volume": 0.2}}}
+        wrapped = chirp_settings.wrap_export(payload)
+        self.assertEqual(wrapped["chirp-export"], chirp_settings.EXPORT_VERSION)
+        self.assertEqual(chirp_settings.unwrap_export(wrapped), payload)
+
+    def test_legacy_flat_export_is_accepted(self) -> None:
+        flat = {"volume": 0.6}
+        self.assertEqual(chirp_settings.unwrap_export(flat), flat)
+
+    def test_unknown_version_raises(self) -> None:
+        with self.assertRaises(ValueError):
+            chirp_settings.unwrap_export({"chirp-export": 99, "settings": {}})
+
+    def test_missing_settings_raises(self) -> None:
+        with self.assertRaises(ValueError):
+            chirp_settings.unwrap_export({"chirp-export": 1})
+
+    def test_non_object_raises(self) -> None:
+        with self.assertRaises(ValueError):
+            chirp_settings.unwrap_export(["not", "settings"])
+
+
+class BindingKeyTests(unittest.TestCase):
+    def test_key_is_content_based_not_index_based(self) -> None:
+        first = {"hook": "post_tool_call", "field": "tool_name", "regex": "^terminal$",
+                 "sound": "tool_term"}
+        same = {"sound": "tool_term", "regex": "^terminal$", "field": "tool_name",
+                "hook": "post_tool_call"}
+        other = {**first, "regex": "^browser$"}
+        self.assertEqual(chirp.Chirp._binding_key(first), chirp.Chirp._binding_key(same))
+        self.assertNotEqual(chirp.Chirp._binding_key(first), chirp.Chirp._binding_key(other))
+
+    def test_missing_fields_are_stable(self) -> None:
+        self.assertEqual(chirp.Chirp._binding_key({"hook": "x", "sound": "y"}),
+                         chirp.Chirp._binding_key({"hook": "x", "sound": "y", "field": ""}))
+
+
+if __name__ == "__main__":
+    unittest.main()
