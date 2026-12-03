@@ -4,7 +4,7 @@
 
 chirp is an observer-only plugin: it listens to Hermes lifecycle hooks and plays a short WAV from a local pack. It never blocks a turn, never changes a tool result, and fails silent if there is no audio device.
 
-![chirp — the sounds panel](docs/screenshots/sounds.png)
+![chirp — the sounds panel](docs/screenshots/panel-sounds.png)
 
 ## What it does
 
