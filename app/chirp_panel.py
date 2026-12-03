@@ -281,9 +281,11 @@ class Panel:
         # Two layers: `base` is what the file stores for "default"; `settings` is the
         # working view (base overlaid with the active profile) that the widgets edit.
         self.base = cs.load(self.path)
-        self._migrate_base_layer()
+        if self._migrate_base_layer():
+            cs.save(self.path, self.base)
         self.settings = copy.deepcopy(self.base)
         self._overlay_active_profile()
+        self._loaded = copy.deepcopy(self.settings)
         self.engine = engine_mod.Chirp(Ctx())
         self.pack_dir = self.engine._pack_dir()
         self.durations = {name: self._duration(name) for name, _ in cs.SOUNDS}
@@ -337,13 +339,15 @@ class Panel:
 
     # ---------------------------------------------------------- base / profiles
 
-    def _migrate_base_layer(self) -> None:
+    def _migrate_base_layer(self) -> bool:
         """One-time: the old build kept a `_base` snapshot inside settings.json."""
         legacy = self.base.pop("_base", None)
         if isinstance(legacy, dict):
             for key in cs.PROFILE_KEYS:
                 if key in legacy:
                     self.base[key] = copy.deepcopy(legacy[key])
+            return True
+        return False
 
     def _effective_profile(self, data: dict | None = None) -> str:
         """The profile actually playing: a time-of-day rule wins over the manual choice."""
@@ -365,45 +369,82 @@ class Panel:
 
     def _reload_from_disk(self) -> None:
         self.base = cs.load(self.path)
-        self._migrate_base_layer()
+        if self._migrate_base_layer():
+            cs.save(self.path, self.base)
         self.settings = copy.deepcopy(self.base)
         self._overlay_active_profile()
+        self._loaded = copy.deepcopy(self.settings)
 
     def _persist(self) -> None:
-        """Write the working view back as base + profile overlay (never a polluted base)."""
+        """Merge this panel's edits onto a fresh read of settings.json.
+
+        The panel may sit open for hours while the Studio, CLI or tray write the
+        same file. Saving our startup snapshot back would revert those edits
+        (CHIRP-06), so only keys that actually changed in the working view are
+        written, into the layer that is playing.
+        """
+        disk = cs.load(self.path)
+        loaded = getattr(self, "_loaded", None)
+        if not isinstance(loaded, dict):
+            loaded = copy.deepcopy(self.settings)
         active = self._effective_profile()
-        base = copy.deepcopy(self.base)
+        changed = False
+
         for key in cs.GLOBAL_KEYS:
-            if key in self.settings:
-                base[key] = copy.deepcopy(self.settings[key])
-        base["active_profile"] = str(self.settings.get("active_profile") or "default")
-        if active == "default":
-            for key in cs.PROFILE_KEYS:
-                base[key] = copy.deepcopy(self.settings.get(key))
-        else:
-            base.setdefault("profiles", {})[active] = {
-                key: copy.deepcopy(self.settings.get(key)) for key in cs.PROFILE_KEYS}
-        self.base = base
-        cs.save(self.path, self.base)
-        self.engine._settings_at = -10.0
-        self.engine._effective_at = -10.0
+            if key == "profiles":
+                continue
+            if key in self.settings and self.settings.get(key) != loaded.get(key):
+                disk[key] = copy.deepcopy(self.settings[key])
+                changed = True
+
+        old_profiles = loaded.get("profiles") if isinstance(loaded.get("profiles"), dict) else {}
+        new_profiles = self.settings.get("profiles") if isinstance(self.settings.get("profiles"), dict) else {}
+        if new_profiles != old_profiles:
+            target = disk.setdefault("profiles", {})
+            for name, profile in new_profiles.items():
+                if old_profiles.get(name) != profile:
+                    target[name] = copy.deepcopy(profile)
+                    changed = True
+            for name in list(old_profiles):
+                if name not in new_profiles:
+                    target.pop(name, None)
+                    changed = True
+
+        for key in cs.PROFILE_KEYS:
+            if key not in self.settings or self.settings.get(key) == loaded.get(key):
+                continue
+            if active == "default":
+                disk[key] = copy.deepcopy(self.settings[key])
+            else:
+                profile = disk.setdefault("profiles", {}).get(active)
+                if not isinstance(profile, dict):
+                    profile = {}
+                    disk["profiles"][active] = profile
+                profile[key] = copy.deepcopy(self.settings[key])
+            changed = True
+
+        self.base = disk
+        if changed:
+            cs.save(self.path, self.base)
+            self.engine._settings_at = -10.0
+            self.engine._effective_at = -10.0
+        self._loaded = copy.deepcopy(self.settings)
+
 
     def _activate_profile(self, name: str, profile: dict | None = None) -> bool:
         """Switch profiles: save edits to the old layer, store the choice, re-render."""
         self._flush_save()
+        disk = cs.load(self.path)
+        profiles = disk.setdefault("profiles", {})
         if profile is not None:
-            self.settings.setdefault("profiles", {})[name] = copy.deepcopy(profile)
-            self.base.setdefault("profiles", {})[name] = copy.deepcopy(profile)
-        if name != "default" and name not in (self.settings.get("profiles") or {}):
+            profiles[name] = copy.deepcopy(profile)
+        if name != "default" and name not in profiles:
             return False
-        self.settings["active_profile"] = name
-        base = copy.deepcopy(self.base)
-        for key in cs.GLOBAL_KEYS:
-            if key in self.settings:
-                base[key] = copy.deepcopy(self.settings[key])
-        base["active_profile"] = name
-        self.base = base
-        cs.save(self.path, self.base)
+        disk["active_profile"] = name
+        cs.save(self.path, disk)
+        self.engine._settings_at = -10.0
+        self.engine._effective_at = -10.0
+        self.base = disk
         self._apply_to_ui()
         return True
 
@@ -626,6 +667,17 @@ class Panel:
         self._dpi_scaling = self._apply_dpi_scaling()
         self.root.title("chirp — Hermes sounds")
         self.root.configure(bg=BG)
+        self._app_icon = None
+        self._header_icon = None
+        try:
+            self._app_icon = tk.PhotoImage(file=str(HERE / "assets" / "chirp-32.png"))
+            self.root.iconphoto(True, self._app_icon)
+        except Exception:
+            self._app_icon = None
+        try:
+            self._header_icon = tk.PhotoImage(file=str(HERE / "assets" / "chirp-24.png"))
+        except Exception:
+            self._header_icon = None
         self.root.geometry(self._restore_geometry())
         self.root.minsize(1040, 660)
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
@@ -640,6 +692,8 @@ class Panel:
 
         header = tk.Frame(self.root, bg=BG)
         header.pack(fill="x", padx=14, pady=(10, 2))
+        if self._header_icon is not None:
+            tk.Label(header, image=self._header_icon, bg=BG).pack(side="left", padx=(0, 8))
         tk.Label(header, text="CHIRP", bg=BG, fg=ACCENT, font=("Consolas", 20, "bold")).pack(side="left")
         tk.Label(header, text="  sound layer for Hermes", bg=BG, fg=DIM).pack(side="left", pady=(8, 0))
         self.status = tk.Label(header, text="", bg=BG, fg=DIM, font=("Consolas", 9))
@@ -923,7 +977,7 @@ class Panel:
             self._flush_save()
         except Exception:
             pass
-        for attr in ("_save_timer", "_resize_after", "_pack_pump_id", "_alerts_after", "_undo_timer", "_search_after"):
+        for attr in ("_save_timer", "_resize_after", "_pack_pump_id", "_alerts_after", "_undo_timer", "_search_after", "_tab_after"):
             pending = getattr(self, attr, None)
             if pending is not None:
                 try:
@@ -932,6 +986,63 @@ class Panel:
                     pass
                 setattr(self, attr, None)
         self.root.destroy()
+
+    # ------------------------------------------------------- tab deep links
+
+    def select_tab(self, name: str) -> bool:
+        """Select a tab by its visible title; the tray passes PROFILES, ALERTS, …"""
+        wanted = str(name or "").strip().upper()
+        if not wanted:
+            return False
+        for tab_id in self.tabs.tabs():
+            if str(self.tabs.tab(tab_id, "text") or "").upper() != wanted:
+                continue
+            if self.tabs.tab(tab_id, "state") == "hidden":
+                self.tabs.tab(tab_id, state="normal")
+            self.tabs.select(tab_id)
+            return True
+        return False
+
+    def _listen_for_tab_requests(self, guard: socket.socket) -> None:
+        """A second `chirp_panel.py --tab X` connects here instead of opening a window."""
+        self._tab_guard = guard
+        self._tab_requests: queue.Queue = queue.Queue()
+
+        def accept_loop() -> None:
+            while True:
+                try:
+                    connection, _address = guard.accept()
+                except OSError:
+                    return
+                try:
+                    payload = connection.recv(64).decode("utf-8", "replace").strip()
+                    if payload:
+                        self._tab_requests.put(payload)
+                except OSError:
+                    pass
+                finally:
+                    try:
+                        connection.close()
+                    except Exception:
+                        pass
+
+        threading.Thread(target=accept_loop, name="chirp-panel-tabs", daemon=True).start()
+        self._pump_tab_requests()
+
+    def _pump_tab_requests(self) -> None:
+        try:
+            while True:
+                name = self._tab_requests.get_nowait()
+                if not self.select_tab(name):
+                    self.status.configure(text=f"no tab named {name}", fg=WARN)
+        except queue.Empty:
+            pass
+        except Exception as exc:
+            _log(f"tab request failed: {exc}")
+        try:
+            self._tab_after = self.root.after(350, self._pump_tab_requests)
+        except Exception:
+            self._tab_after = None
 
     def _on_root_configure(self, event=None) -> None:
         if event is not None and getattr(event, "widget", None) is not self.root:
@@ -1612,11 +1723,15 @@ class Panel:
         if not messagebox.askyesno("chirp", f"Delete profile '{name}'?"):
             return
         self._flush_save()
-        removed = copy.deepcopy((self.base.get("profiles") or {}).get(name))
-        self.base.get("profiles", {}).pop(name, None)
-        if str(self.base.get("active_profile") or "default") == name:
-            self.base["active_profile"] = "default"
-        cs.save(self.path, self.base)
+        disk = cs.load(self.path)
+        removed = copy.deepcopy((disk.get("profiles") or {}).get(name))
+        disk.setdefault("profiles", {}).pop(name, None)
+        if str(disk.get("active_profile") or "default") == name:
+            disk["active_profile"] = "default"
+        cs.save(self.path, disk)
+        self.engine._settings_at = -10.0
+        self.engine._effective_at = -10.0
+        self.base = disk
         self._apply_to_ui()
         if removed is not None:
             self._offer_undo({"kind": "profile", "name": name, "profile": removed},
@@ -1696,10 +1811,13 @@ class Panel:
         data = cs.unwrap_export(json.loads(Path(source).read_text(encoding="utf-8")))
         data.pop("_base", None)  # legacy export artifact
         self._flush_save()
-        self.base = cs._merge(self.base, data)  # noqa: SLF001 - same package
+        disk = cs.load(self.path)
+        self.base = cs._merge(disk, data)  # noqa: SLF001 - same package
         self.base["active_profile"] = str(data.get("active_profile")
                                            or self.base.get("active_profile") or "default")
         cs.save(self.path, self.base)
+        self.engine._settings_at = -10.0
+        self.engine._effective_at = -10.0
         self._apply_to_ui()
 
     # -------------------------------------------------------------- tab: library
@@ -2861,13 +2979,30 @@ def _ask(title: str, initial: str) -> str | None:
     return simpledialog.askstring("chirp", title, initialvalue=initial)
 
 
+def _requested_tab(argv: list[str] | None = None) -> str | None:
+    """`--tab NAME` opens the panel straight on that tab (used by the tray)."""
+    args = list(sys.argv[1:] if argv is None else argv)
+    if "--tab" in args:
+        index = args.index("--tab")
+        if index + 1 < len(args):
+            return args[index + 1]
+    return None
+
+
 def main() -> None:
+    wanted_tab = _requested_tab()
     guard = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     try:
         guard.bind(("127.0.0.1", 57323))
         guard.listen(1)
     except OSError:
-        _log("another panel is already running; exiting")
+        # Another panel is up: hand it the tab request instead of starting a second window.
+        try:
+            with socket.create_connection(("127.0.0.1", 57323), timeout=1.0) as client:
+                client.sendall((wanted_tab or "show").encode("utf-8"))
+        except OSError:
+            pass
+        _log("another panel is already running; forwarded tab request")
         try:
             guard.close()
         except Exception:
@@ -2875,7 +3010,10 @@ def main() -> None:
         return
     try:
         root = TkinterDnD.Tk() if DND_AVAILABLE else tk.Tk()
-        Panel(root)
+        panel = Panel(root)
+        panel._listen_for_tab_requests(guard)
+        if wanted_tab:
+            root.after(0, lambda: panel.select_tab(wanted_tab))
         root.mainloop()
     except Exception:
         _log(traceback.format_exc())

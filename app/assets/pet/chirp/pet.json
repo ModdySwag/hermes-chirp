@@ -1,0 +1,7 @@
+{
+  "id": "chirp",
+  "displayName": "Chirp",
+  "description": "The chirp bird: a small teal songbird that sits by the prompt.",
+  "spritesheetPath": "spritesheet.webp",
+  "createdBy": "generator"
+}

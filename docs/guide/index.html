@@ -343,7 +343,7 @@
       </ol>
     </nav>
     <div class="rail-foot">
-      <div><b>CHIRP 0.27.1</b></div>
+      <div><b>CHIRP 0.28.0</b></div>
       <div>16 cues · 30 hooks</div>
       <div>Observer only</div>
     </div>
@@ -359,11 +359,11 @@
         <li class="chip">Windows · Linux · macOS</li>
         <li class="chip">MIT</li>
         <li class="chip">local only</li>
-        <li class="chip chip-version">v0.27.1</li>
+        <li class="chip chip-version">v0.28.0</li>
       </ul>
       <div class="masthead-note">
         <span class="k">What this page is</span>
-        <p>The working reference for chirp 0.27.1: install, the Studio, every command and settings key, how packs are verified, the local API, and the failure modes worth recognising.</p>
+        <p>The working reference for chirp 0.28.0: install, the Studio, every command and settings key, how packs are verified, the local API, and the failure modes worth recognising.</p>
       </div>
     </header>
 
@@ -433,6 +433,17 @@ Copy-Item sounds, app -Destination $plugin -Recurse</code></pre>
         <h3>3. Install the panel and tray</h3>
         <div class="prose">
           <p>The panel and tray have their own venv. The installer uses <code>uv</code>, creates <code>app\.venv</code>, installs <code>pystray</code>, <code>pillow</code> and <code>tkinterdnd2</code>, registers <code>HKCU\...\Run\ChirpTray</code>, and starts the tray hidden. <code>-NoAutostart</code> and <code>-NoStart</code> skip either half.</p>
+
+          <h3>The tray menu</h3>
+          <p>Right-click the bird; it is the everyday surface, and the panel is one click away for deep configuration. Top level: a live status line, Sounds enabled, Profile, Sound set, Volume, Test sound, Silence, Alerts, Sound types, Surfaces, Advanced, Control panel and Quit.</p>
+          <ul>
+            <li><strong>Profile</strong> lists auto, default and every saved profile; <strong>Sound set</strong> lists installed packs, rotation on/off, rotation sets, next set now, open folder and install.</li>
+            <li><strong>Volume</strong> has 0–100% presets plus ±10%; each pick auditions <code>prompt</code>. <strong>Test sound</strong> plays any of the sixteen cues, runs a play-all tour, and mutes individual cues.</li>
+            <li><strong>Silence</strong> sets quiet hours for 15/30/60/120/240 minutes, rest of today, or until 08:00, and clears them again.</li>
+            <li><strong>Alerts</strong> toggles the master and balloons, sets context/stall/repeat thresholds and per-kind switches. <strong>Sound types</strong> toggles the six event groups. <strong>Surfaces</strong> toggles each platform (or all surfaces).</li>
+            <li><strong>Advanced</strong> holds minimum gap, per-cue mutes, per-surface levels, morph presets, Start with Windows, open settings/folders, copy diagnostics, help and about. Items that need more open the panel on the matching tab.</li>
+          </ul>
+          <p>Every tray write re-reads <code>settings.json</code> first and writes only the key it changed, into the profile that is playing, so the tray can never revert a Studio, CLI or panel edit. Changes made elsewhere appear in the menu within five seconds. The bird mark also ships as a Hermes pet (<code>hermes pets</code>), which animates beside the CLI prompt.</p>
         </div>
         <div class="code">
           <div class="code-head"><span class="code-lang">powershell</span><button class="copy" type="button" data-copy>Copy</button></div>
@@ -1099,7 +1110,7 @@ py -3.11 -m ruff check __init__.py chirp.py chirp_dsp.py app tests tools --selec
       </section>
 
       <footer class="foot">
-        <p><b>chirp 0.27.1</b> · MIT · Windows · Linux · macOS · observer-only</p>
+        <p><b>chirp 0.28.0</b> · MIT · Windows · Linux · macOS · observer-only</p>
         <p>One HTML file. The only assets it loads are the four screenshots beside it.</p>
       </footer>
     </div>
