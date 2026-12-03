@@ -253,9 +253,98 @@
   }
   .snd:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
   @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+  /* ---------- application menu bar ---------- */
+  .menubar{height:30px;display:flex;align-items:center;gap:2px;padding:0 8px;background:var(--bg2);
+           border-bottom:1px solid var(--line);font-size:12px;user-select:none;position:relative;z-index:30}
+  .menu{position:relative}
+  .mtitle{height:24px;padding:0 9px;border-radius:6px;color:var(--muted);font-size:12px}
+  .mtitle:hover,.menu.open .mtitle{background:var(--panel2);color:var(--ink)}
+  .mpanel{display:none;position:absolute;top:28px;left:0;min-width:236px;background:var(--panel);
+          border:1px solid var(--line2);border-radius:9px;box-shadow:var(--shadow);padding:5px;z-index:40}
+  .menu.open .mpanel{display:block}
+  .mpanel button{display:flex;align-items:center;justify-content:space-between;gap:18px;width:100%;
+                 padding:7px 10px;border-radius:6px;font-size:12px;color:var(--muted);text-align:left}
+  .mpanel button:hover:not(:disabled){background:var(--panel2);color:var(--ink)}
+  .mpanel button:disabled{opacity:.45;cursor:default}
+  .mpanel .mk{font:10.5px var(--mono);color:var(--dim)}
+  .mpanel .soon{font:9px var(--mono);letter-spacing:.08em;color:var(--dim);border:1px solid var(--line);
+                border-radius:4px;padding:1px 4px}
+  .msep{height:1px;background:var(--line);margin:5px 4px}
+  .app{height:calc(100vh - 30px)}
+  #aboutScrim{z-index:50}
+  .about-card{width:min(520px,92vw);background:var(--panel);border:1px solid var(--line2);border-radius:14px;
+              padding:22px;box-shadow:var(--shadow)}
+  .about-card h2{margin:0 0 4px;font-size:20px;color:var(--ink)}
+  .about-card p{margin:6px 0;color:var(--muted);font-size:12.5px}
+  .about-card .ver{color:var(--accent);font:12px var(--mono)}
+  @media (max-width:640px){.menubar{display:none}.app{height:100vh}}
 </style>
 </head>
 <body>
+<div class="menubar" role="menubar" aria-label="Application">
+  <div class="menu" data-menu="file">
+    <button class="mtitle" role="menuitem" aria-haspopup="true" aria-expanded="false">File</button>
+    <div class="mpanel" role="menu" aria-label="File">
+      <button role="menuitem" data-cmd="reload">Reload from disk<span class="mk">F5</span></button>
+      <button role="menuitem" data-cmd="export">Export settings…</button>
+      <button role="menuitem" disabled>Import settings…<span class="soon">SOON</span></button>
+      <div class="msep"></div>
+      <button role="menuitem" data-cmd="quit">Close window</button>
+    </div>
+  </div>
+  <div class="menu" data-menu="edit">
+    <button class="mtitle" role="menuitem" aria-haspopup="true" aria-expanded="false">Edit</button>
+    <div class="mpanel" role="menu" aria-label="Edit">
+      <button role="menuitem" data-cmd="resetCue">Reset selected cue</button>
+      <button role="menuitem" disabled>Undo<span class="soon">SOON</span></button>
+    </div>
+  </div>
+  <div class="menu" data-menu="view">
+    <button class="mtitle" role="menuitem" aria-haspopup="true" aria-expanded="false">View</button>
+    <div class="mpanel" role="menu" aria-label="View">
+      <button role="menuitem" data-cmd="page:sounds">Sounds</button>
+      <button role="menuitem" data-cmd="page:profiles">Profiles</button>
+      <button role="menuitem" data-cmd="page:settings">Settings</button>
+      <button role="menuitem" data-cmd="page:packs">Sound sets</button>
+      <div class="msep"></div>
+      <button role="menuitem" data-cmd="theme">Toggle theme</button>
+      <button role="menuitem" disabled>Effects<span class="soon">SOON</span></button>
+      <button role="menuitem" disabled>My sounds<span class="soon">SOON</span></button>
+      <button role="menuitem" disabled>Custom events<span class="soon">SOON</span></button>
+    </div>
+  </div>
+  <div class="menu" data-menu="tools">
+    <button class="mtitle" role="menuitem" aria-haspopup="true" aria-expanded="false">Tools</button>
+    <div class="mpanel" role="menu" aria-label="Tools">
+      <button role="menuitem" data-cmd="testAll">Test all cues</button>
+      <button role="menuitem" data-cmd="muteAll">Mute all</button>
+      <div class="msep"></div>
+      <button role="menuitem" data-cmd="page:packs">Browse packs…</button>
+      <button role="menuitem" data-cmd="page:settings">Advanced settings…</button>
+      <button role="menuitem" disabled>Diagnostics…<span class="soon">SOON</span></button>
+      <button role="menuitem" disabled>Open folders…<span class="soon">SOON</span></button>
+    </div>
+  </div>
+  <div class="menu" data-menu="help">
+    <button class="mtitle" role="menuitem" aria-haspopup="true" aria-expanded="false">Help</button>
+    <div class="mpanel" role="menu" aria-label="Help">
+      <button role="menuitem" data-cmd="guide">Guide<span class="mk">↗</span></button>
+      <button role="menuitem" data-cmd="palette">Command palette<span class="mk">Ctrl K</span></button>
+      <div class="msep"></div>
+      <button role="menuitem" data-cmd="about">About chirp</button>
+    </div>
+  </div>
+</div>
+<div class="scrim" id="aboutScrim" role="dialog" aria-modal="true" aria-labelledby="aboutTitle" aria-hidden="true">
+  <div class="about-card">
+    <p class="eyebrow">CHIRP STUDIO</p>
+    <h2 id="aboutTitle">chirp — a sound layer for Hermes</h2>
+    <p class="ver" id="aboutVer">version</p>
+    <p>Observer-only: it listens to lifecycle hooks, plays a WAV, and never blocks a turn. Settings live in <code>settings.json</code> beside the plugin; the Studio, the Tk panel and the tray all write the same file.</p>
+    <p><a href="https://moddys.net/chirp/" target="_blank" rel="noopener">moddys.net/chirp</a> · <a href="https://github.com/ModdySwag/hermes-chirp" target="_blank" rel="noopener">source</a> · MIT</p>
+    <div style="display:flex;justify-content:flex-end;margin-top:14px"><button class="btn" id="aboutClose">Close</button></div>
+  </div>
+</div>
 <div class="app">
   <aside class="side">
     <div class="brand">
@@ -1373,6 +1462,113 @@ document.addEventListener("keydown", e=>{
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==="k"){e.preventDefault();openPalette()}
   if(e.key==="Escape") closePalette();
 });
+
+/* ---------- application menu bar ---------- */
+const MENUS = Array.from(document.querySelectorAll(".menubar .menu"));
+const menuTitles = MENUS.map(m => m.querySelector(".mtitle"));
+let menuOpen = null;
+function menuItems(menu){ return Array.from(menu.querySelectorAll(".mpanel button:not(:disabled)")); }
+function closeMenus(focusTitle=false){
+  if(!menuOpen) return;
+  const m = menuOpen; menuOpen = null;
+  m.classList.remove("open");
+  m.querySelector(".mtitle").setAttribute("aria-expanded","false");
+  if(focusTitle) m.querySelector(".mtitle").focus();
+}
+function openMenu(menu, focusFirst=false){
+  closeMenus();
+  menuOpen = menu;
+  menu.classList.add("open");
+  menu.querySelector(".mtitle").setAttribute("aria-expanded","true");
+  if(focusFirst){
+    const first = menuItems(menu)[0];
+    if(first) first.focus();
+  }
+}
+menuTitles.forEach((title, i) => {
+  const menu = MENUS[i];
+  title.addEventListener("click", e => {
+    e.stopPropagation();
+    if(menuOpen === menu) closeMenus(true); else openMenu(menu, false);
+  });
+  title.addEventListener("mouseenter", () => { if(menuOpen && menuOpen !== menu) openMenu(menu, false); });
+  title.addEventListener("keydown", e => {
+    if(e.key === "ArrowDown"){ e.preventDefault(); openMenu(menu, true); }
+    if(e.key === "ArrowRight" || e.key === "ArrowLeft"){
+      e.preventDefault();
+      const n = (i + (e.key === "ArrowRight" ? 1 : -1) + MENUS.length) % MENUS.length;
+      menuTitles[n].focus();
+      if(menuOpen) openMenu(MENUS[n], false);
+    }
+  });
+});
+MENUS.forEach(menu => {
+  menu.addEventListener("keydown", e => {
+    const items = menuItems(menu);
+    const at = items.indexOf(document.activeElement);
+    if(e.key === "Escape"){ e.preventDefault(); closeMenus(true); }
+    if(e.key === "ArrowDown" || e.key === "ArrowUp"){
+      e.preventDefault();
+      if(!items.length) return;
+      const n = (at + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length;
+      items[n].focus();
+    }
+    if(e.key === "Home"){ e.preventDefault(); items[0] && items[0].focus(); }
+    if(e.key === "End"){ e.preventDefault(); items[items.length - 1] && items[items.length - 1].focus(); }
+  });
+});
+document.addEventListener("click", () => closeMenus());
+function closeAbout(){
+  const s = document.querySelector("#aboutScrim");
+  s.classList.remove("on"); s.setAttribute("aria-hidden", "true");
+}
+document.addEventListener("keydown", e => {
+  if(e.altKey && !e.ctrlKey && !e.metaKey){
+    const idx = {f:0, e:1, v:2, t:3, h:4}[e.key.toLowerCase()];
+    if(idx !== undefined){ e.preventDefault(); menuTitles[idx].focus(); openMenu(MENUS[idx], true); }
+  }
+  if(e.key === "Escape"){ closeMenus(); closeAbout(); }
+  if(e.key === "F5"){ e.preventDefault(); COMMANDS.reload(); }
+});
+const COMMANDS = {
+  reload(){
+    if(!S.live){ location.reload(); return; }
+    call("/api/state").then(st => { absorb(st); toast("settings reloaded from disk"); })
+      .catch(() => toast("engine offline — reload failed"));
+  },
+  export(){
+    const blob = new Blob([JSON.stringify(S, null, 2)], {type: "application/json"});
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob); a.download = "chirp-settings.json"; a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast("settings exported");
+  },
+  quit(){ window.close(); toast("close the window from its title bar if it stays open"); },
+  resetCue(){ document.querySelector("#inspReset") && document.querySelector("#inspReset").click(); },
+  theme(){ document.querySelector("#themeBtn") && document.querySelector("#themeBtn").click(); },
+  testAll(){ document.querySelector("#testAll") && document.querySelector("#testAll").click(); },
+  muteAll(){ document.querySelector("#muteAll") && document.querySelector("#muteAll").click(); },
+  palette(){ document.querySelector("#openPalette") && document.querySelector("#openPalette").click(); },
+  guide(){ window.open("https://moddys.net/chirp/guide/", "_blank", "noopener"); },
+  about(){
+    document.querySelector("#aboutVer").textContent = "version " + (S.version || "—");
+    const scrim = document.querySelector("#aboutScrim");
+    scrim.classList.add("on"); scrim.setAttribute("aria-hidden", "false");
+    document.querySelector("#aboutClose").focus();
+  },
+};
+document.querySelectorAll(".mpanel [data-cmd]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const cmd = btn.dataset.cmd;
+    closeMenus(true);
+    if(cmd.startsWith("page:")){ go(cmd.slice(5)); return; }
+    if(COMMANDS[cmd]) COMMANDS[cmd]();
+  });
+});
+const aboutCloseBtn = document.querySelector("#aboutClose");
+if(aboutCloseBtn) aboutCloseBtn.onclick = closeAbout;
+const aboutScrimEl = document.querySelector("#aboutScrim");
+if(aboutScrimEl) aboutScrimEl.addEventListener("click", e => { if(e.target === aboutScrimEl) closeAbout(); });
 
 /* ---------- boot ---------- */
 renderList(); renderProfiles(); renderRules(); paint(); setTheme("dark");
