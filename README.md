@@ -4,7 +4,7 @@
 
 chirp is an observer-only plugin: it listens to Hermes lifecycle hooks and plays a short WAV from a local pack. It never blocks a turn, never changes a tool result, and fails silent if there is no audio device.
 
-![chirp — the sounds panel](docs/screenshots/panel-sounds.png)
+![chirp Studio — every cue, one console](docs/screenshots/studio-console.png)
 
 ## What it does
 
@@ -31,7 +31,7 @@ Surfaces default to `cli`, `tui` and `desktop`. Bots (Telegram, Discord, …) st
 - Hermes 0.23 or newer.
 - Python 3.11 or newer, with Tk, for the panel and tray. Hermes and Pillow 13 both require at least 3.11.
 - `uv`, used by `app/install_ui.ps1` to build the panel and tray venv.
-- The installer puts `pystray`, `pillow`, `tkinterdnd2` and `numpy` in `app/.venv`. `numpy` is an optional fast path for sample scaling; playback works without it.
+- The installer puts `pystray`, `pillow`, `tkinterdnd2`, `numpy` and `pywebview` (the WebView2 Studio window) in `app/.venv`. `numpy` is an optional fast path for sample scaling; playback works without it.
 - Playback: `winsound` on Windows; `paplay`, `pw-play`, `aplay` or `ffplay` on Linux; `afplay` on macOS.
   Linux and macOS are implemented and exercised in CI, but the maintainer has not played them on physical
   audio hardware; the doctor names the package to install when no player is found.
@@ -116,6 +116,8 @@ Remove-Item (Join-Path ([Environment]::GetFolderPath('Programs')) 'chirp.lnk') -
 ## Control panel and tray
 
 `hermes chirp ui` opens the panel (or the tray, once its venv exists). The panel is a dark Tk window with every knob in one place:
+
+![chirp's native control panel](docs/screenshots/panel-sounds.png)
 
 - master on/off, master volume, minimum gap between sounds, surfaces, pack
 - THINKING TICK (opt-in): a soft tick when a reply starts streaming

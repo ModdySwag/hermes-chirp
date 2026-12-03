@@ -28,7 +28,7 @@ if (-not (Test-Path $venvPy)) {
 }
 
 Write-Host "installing pystray + pillow + tkinterdnd2 + numpy"
-$requirements = @("pystray>=0.19,<1", "pillow>=11,<14", "tkinterdnd2>=0.4,<1", "numpy>=2,<3")
+$requirements = @("pystray>=0.19,<1", "pillow>=11,<14", "tkinterdnd2>=0.4,<1", "numpy>=2,<3", "pywebview>=6,<7")
 $uv = Get-Command uv -ErrorAction SilentlyContinue
 if ($uv) {
     uv pip install --python $venvPy @requirements

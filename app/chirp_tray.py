@@ -241,6 +241,7 @@ class Tray:
             pystray.MenuItem("Bird", self._bird_menu()),
             pystray.MenuItem("Advanced", self._advanced_menu()),
             pystray.Menu.SEPARATOR,
+            pystray.MenuItem("Open Studio…", self._studio),
             pystray.MenuItem("Control panel…", self._panel),
             pystray.MenuItem("Quit tray", self._quit),
         )
@@ -842,6 +843,18 @@ class Tray:
 
     def _panel(self, _icon=None, _item=None) -> None:
         self._launch_panel()
+
+    def _studio(self, _icon=None, _item=None) -> None:
+        """Open the Studio in a WebView2 window — the same page as the site shots."""
+        import subprocess
+        import sys
+        script = Path(__file__).resolve().parent / "chirp_webpanel.py"
+        try:
+            flags = 0x08000000 if os.name == "nt" else 0
+            subprocess.Popen([sys.executable, str(script)], cwd=str(script.parent),
+                             creationflags=flags, close_fds=True)
+        except Exception as exc:
+            _log(f"open studio failed: {exc}")
 
     def _tab_action(self, tab: str):
         def open_tab(_icon=None, _item=None):
