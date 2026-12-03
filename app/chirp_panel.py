@@ -280,8 +280,15 @@ class Panel:
         self._first_run = not self.path.is_file()
         # Two layers: `base` is what the file stores for "default"; `settings` is the
         # working view (base overlaid with the active profile) that the widgets edit.
-        self.base = cs.load(self.path)
-        if self._migrate_base_layer():
+        self._read_error = ""
+        try:
+            self.base = cs.load(self.path)
+        except cs.SettingsReadError as exc:
+            # Never open on defaults AND save them back: keep the panel read-only
+            # until the file is readable again, and say why.
+            self.base = cs.with_defaults({})
+            self._read_error = str(exc)
+        if not self._read_error and self._migrate_base_layer():
             cs.save(self.path, self.base)
         self.settings = copy.deepcopy(self.base)
         self._overlay_active_profile()
@@ -383,6 +390,14 @@ class Panel:
         (CHIRP-06), so only keys that actually changed in the working view are
         written, into the layer that is playing.
         """
+        if getattr(self, "_read_error", ""):
+            # The file could not be read at startup; writing our defaults would wipe it.
+            try:
+                self.status.configure(text=f"settings unreadable — not saving: {self._read_error}",
+                                      fg=WARN)
+            except Exception:
+                pass
+            return
         disk = cs.load(self.path)
         loaded = getattr(self, "_loaded", None)
         if not isinstance(loaded, dict):
@@ -930,7 +945,7 @@ class Panel:
         panel_menu.add_command(label="Reload settings", command=self._apply_to_ui)
         panel_menu.add_command(label="Open plugin folder", command=self._open_folder)
         panel_menu.add_separator()
-        panel_menu.add_command(label="Quit", command=self.root.destroy)
+        panel_menu.add_command(label="Quit", command=self._on_close)
         menubar.add_cascade(label="Panel", menu=panel_menu)
         help_menu = tk.Menu(menubar, tearoff=0)
         help_menu.add_command(label="Play the tour", command=self._play_tour)

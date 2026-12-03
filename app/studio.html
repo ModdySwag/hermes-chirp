@@ -7,7 +7,7 @@
 <style>
   :root{
     --bg:#0a0a0b; --bg2:#0e0f10; --panel:#131416; --panel2:#181a1c; --panel3:#1e2023;
-    --line:#26282b; --line2:#35383c; --ink:#f0efed; --muted:#a3a19d; --dim:#787672;
+    --line:#26282b; --line2:#35383c; --ink:#f0efed; --muted:#a3a19d; --dim:#8a8884;
     --accent:#e7a54f; --accent-ink:#231404; --warm:#ff9d6e; --danger:#ff8181; --ok:#7fe0a6;
     --shadow:0 24px 60px rgba(0,0,0,.45), 0 2px 10px rgba(0,0,0,.35);
     --r:14px; --r-sm:10px; --pad:22px;
@@ -17,7 +17,7 @@
   }
   [data-theme="light"]{
     --bg:#f4f2ee; --bg2:#ece9e4; --panel:#fffdfa; --panel2:#f7f4ef; --panel3:#efeae3;
-    --line:#ded8cf; --line2:#c9c1b5; --ink:#1a1917; --muted:#615d57; --dim:#807a72;
+    --line:#ded8cf; --line2:#c9c1b5; --ink:#1a1917; --muted:#615d57; --dim:#6b665f;
     --accent:#8c5a12; --accent-ink:#ffffff; --warm:#a86413; --danger:#c2413a; --ok:#1f8a5b;
     --shadow:0 18px 44px rgba(16,40,36,.12), 0 2px 8px rgba(16,40,36,.08);
   }
@@ -270,26 +270,22 @@
 
     <nav class="nav" aria-label="Sections">
       <div class="nav-label">WORKSPACE</div>
-      <button data-page="sounds" aria-current="page">
+      <button data-page="sounds" aria-current="page" aria-label="Sounds">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 14v-4M8 18V6M12 16V8M16 19V5M20 14v-4"/></svg>
         <span>Sounds</span><span class="count" id="soundsCount">16</span>
       </button>
-      <button data-page="profiles">
+      <button data-page="profiles" aria-label="Profiles">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="12" cy="8" r="3.2"/><path d="M5.5 20c.8-3.4 3.3-5.2 6.5-5.2s5.7 1.8 6.5 5.2"/></svg>
         <span>Profiles</span><span class="count" id="profilesCount">3</span>
       </button>
-      <button data-page="settings">
+      <button data-page="settings" aria-label="Settings">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>
         <span>Settings</span>
       </button>
       <div class="nav-label" style="margin-top:8px">LIBRARY</div>
-      <button data-page="packs">
+      <button data-page="packs" aria-label="Sound sets">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h10"/></svg>
         <span>Sound sets</span><span class="count" id="packsCount">32</span>
-      </button>
-      <button data-page="settings">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M12 3v3M12 18v3M4.2 7.5l2.6 1.5M17.2 15l2.6 1.5M4.2 16.5l2.6-1.5M17.2 9l2.6-1.5"/><circle cx="12" cy="12" r="3.2"/></svg>
-        <span>Alerts</span><span class="count">5</span>
       </button>
     </nav>
 
@@ -593,7 +589,7 @@ async function call(path, body){
   const url = path + (path.includes("?")?"&":"?") + "token=" + encodeURIComponent(TOKEN);
   const res = await fetch(url, body===undefined
     ? {cache:"no-store"}
-    : {method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify({...body, token:TOKEN})});
+    : {method:"POST", headers:{"Content-Type":"application/json","X-Chirp-Token":TOKEN}, body:JSON.stringify({...body, token:TOKEN})});
   if(!res.ok) throw new Error(path+" "+res.status);
   return res.json();
 }

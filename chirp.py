@@ -57,6 +57,12 @@ SOUNDS_DIR = PLUGIN_DIR / "sounds"
 #: Bounds on engine memory: cached cue frames (pre-volume) and remembered session ids.
 MAX_BUFFER_CACHE = 32
 MAX_SESSION_MEMORY = 512
+#: A cue longer than this is truncated; sounds are clicks, not music tracks.
+MAX_CUE_SECONDS = 10.0
+#: A cache entry older than this is re-read, so a same-size/same-mtime replace heals.
+MAX_FRAME_AGE = 60.0
+#: The event batcher never holds more than this many lines in memory.
+MAX_PENDING_LINES = 400
 
 
 def user_packs_dir() -> Path:
@@ -192,13 +198,14 @@ class _LogBatch:
         with self._lock:
             lines = self._pending.setdefault(key, [])
             lines.append(line)
-            if len(lines) >= self.max_lines:
-                self._flush_locked(key)
-                return
+            if len(lines) > MAX_PENDING_LINES:
+                del lines[: len(lines) - MAX_PENDING_LINES]
             if self._thread is None:
                 self._thread = threading.Thread(target=self._run, name="chirp-log-flush",
                                                 daemon=True)
                 self._thread.start()
+            if len(lines) >= self.max_lines:
+                self._flush_locked(key)
 
     def flush(self) -> None:
         with self._lock:
@@ -392,7 +399,7 @@ class Chirp:
         self._lock = threading.Lock()
         self._last_any = 0.0
         self._last_sound: dict[str, float] = {}
-        self._cache: OrderedDict[tuple, tuple[bytes, int]] = OrderedDict()
+        self._cache: OrderedDict[tuple, tuple[bytes, int, float]] = OrderedDict()
         self._models: dict[str, str] = {}
         self._sessions: dict[str, str] = {}
         self._boot_played = False
@@ -537,6 +544,12 @@ class Chirp:
 
     def _pack_dir(self) -> Path:
         if self._rotation_pack:
+            rotation = self.rotation_cfg(self._settings())
+            chosen = [str(name) for name in (rotation.get("packs") or [])]
+            if not rotation.get("enabled") or self._rotation_pack not in chosen:
+                # Rotation was turned off (or its sets changed): stop pinning the old pick.
+                self._rotation_pack = ""
+        if self._rotation_pack:
             for root in packs_roots():
                 candidate = root / self._rotation_pack
                 if candidate.is_dir():
@@ -634,7 +647,10 @@ class Chirp:
         with self._lock:
             hit = self._cache.get(key)
             if hit is not None:
-                self._cache.move_to_end(key)
+                if time.monotonic() - hit[2] < MAX_FRAME_AGE:
+                    self._cache.move_to_end(key)
+                else:
+                    hit = None  # stale: a same-stamp replace heals within a minute
         if hit is None:
             frames, rate = b"", 0
             if path.is_file():
@@ -650,14 +666,14 @@ class Chirp:
                 except Exception as exc:
                     logger.debug("chirp: could not load %s: %s", path, exc)
                     frames, rate = b"", 0
-            hit = (frames, rate)
+            hit = (frames, rate, time.monotonic())
             with self._lock:
                 if len(self._cache) >= MAX_BUFFER_CACHE:
                     # Least-recently-used first: hits are refreshed with move_to_end, so a
                     # volume sweep reuses the hot cue instead of evicting it in FIFO order.
                     self._cache.popitem(last=False)
                 self._cache[key] = hit
-        frames, rate = hit
+        frames, rate = hit[0], hit[1]
         if not frames or not rate:
             return None
         scaled = _scale_frames(frames, volume)
@@ -758,9 +774,11 @@ class Chirp:
     def alert(self, kind: str, message: str, severity: str = "warning", detail: str = "") -> bool:
         """Record one alert (JSONL next to the plugin) and play its sound. Rate-limited per kind."""
         cfg = self._effective().get("alerts") or {}
-        if not cfg.get("enabled", True):
+        if not isinstance(cfg, dict) or not _coerce_bool(cfg.get("enabled", True), True):
             return False
-        if not (cfg.get("kinds") or {}).get(kind, True):
+        kinds = cfg.get("kinds")
+        kinds = kinds if isinstance(kinds, dict) else {}
+        if not _coerce_bool(kinds.get(kind, True), True):
             return False
         repeat = max(0, int(_coerce_float(cfg.get("repeat_min", 10), 10))) * 60
         now = time.monotonic()
@@ -792,7 +810,10 @@ class Chirp:
             return
 
         def _fire() -> None:
-            self.alert("stall", f"turn running longer than {minutes} min", "warning")
+            try:
+                self.alert("stall", f"turn running longer than {minutes} min", "warning")
+            except Exception:
+                pass  # a timer thread must never raise
 
         timer = threading.Timer(minutes * 60, _fire)
         timer.daemon = True
@@ -1055,32 +1076,57 @@ class Chirp:
 
 
 def _read_trimmed(path: Path, trim_ms: int = 0) -> tuple[bytes, int]:
-    """Read a WAV body as mono 16-bit (stereo is downmixed), optionally trimmed, plus its rate."""
+    """Read a WAV body as mono 16-bit, optionally trimmed, plus its rate.
+
+    8-bit unsigned and 24-bit PCM are converted to 16-bit; other widths are
+    refused. The read is capped at MAX_CUE_SECONDS so a huge file cannot stall
+    a hook or fill the cache.
+    """
     with wave.open(str(path), "rb") as reader:
         rate = reader.getframerate() or 44100
-        channels = reader.getnchannels()
+        channels = max(1, reader.getnchannels())
         width = reader.getsampwidth()
+        if width not in (1, 2, 3):
+            return b"", rate
         # a crafted WAV can declare a 4 GiB data chunk in a 100-byte file; bound by the
-        # real payload so readframes cannot allocate it
+        # real payload so readframes cannot allocate it, and by the cue length cap
         try:
             payload = max(0, path.stat().st_size - 44)
         except OSError:
             payload = 0
-        limit = payload // max(1, int(channels) * int(width))
-        frames = reader.readframes(min(reader.getnframes(), limit))
-    if width != 2:
-        return b"", rate  # 24/32-bit files are not playable through this path
+        limit = min(payload // max(1, channels * width), int(rate * MAX_CUE_SECONDS))
+        raw = reader.readframes(min(reader.getnframes(), limit))
+    if width == 1:
+        converted = array.array("h", bytes(len(raw) * 2))
+        for index, value in enumerate(raw):
+            converted[index] = (value - 128) * 256
+        frames = converted.tobytes()
+    elif width == 3:
+        count = len(raw) // 3
+        converted = array.array("h", bytes(count * 2))
+        for index in range(count):
+            base = index * 3
+            value = raw[base] | (raw[base + 1] << 8) | (raw[base + 2] << 16)
+            if value & 0x800000:
+                value -= 0x1000000
+            converted[index] = value >> 8
+        frames = converted.tobytes()
+    else:
+        frames = raw[: len(raw) - (len(raw) % 2)]
     if channels > 1 and frames:
         samples = array.array("h")
         samples.frombytes(frames[: len(frames) - (len(frames) % (2 * channels))])
         mono = array.array("h", bytes((len(samples) // channels) * 2))
-        for i in range(len(mono)):
-            base = i * channels
-            mono[i] = int(sum(samples[base:base + channels]) / channels)
+        for index in range(len(mono)):
+            base = index * channels
+            mono[index] = int(sum(samples[base:base + channels]) / channels)
         frames = mono.tobytes()
+    keep = int(rate * MAX_CUE_SECONDS) * 2  # 2 bytes per mono 16-bit sample
+    if len(frames) > keep:
+        frames = frames[: keep - (keep % 2)]
     if trim_ms > 0:
-        keep = int(rate * trim_ms / 1000.0) * 2  # 2 bytes per mono 16-bit sample
-        frames = frames[:keep - (keep % 2)]
+        keep_trim = int(rate * trim_ms / 1000.0) * 2
+        frames = frames[: keep_trim - (keep_trim % 2)]
     return frames, rate
 
 

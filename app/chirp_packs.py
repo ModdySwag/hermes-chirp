@@ -13,6 +13,7 @@ import shutil
 import tempfile
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 import zipfile
 from pathlib import Path
@@ -27,6 +28,10 @@ MAX_PACK_BYTES = 64 * 1024 * 1024
 MAX_UNCOMPRESSED_BYTES = 256 * 1024 * 1024
 MAX_MEMBER_BYTES = 32 * 1024 * 1024
 MAX_MEMBERS = 512
+#: The index is a few KB; anything larger is hostile or broken.
+MAX_INDEX_BYTES = 2 * 1024 * 1024
+#: One download may not drip forever (per-socket timeouts do not bound the total).
+MAX_DOWNLOAD_SECONDS = 180.0
 
 #: Pack ids and zip names are plain file/folder names, never paths.
 _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
@@ -34,17 +39,40 @@ _NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 _CHUNK = 64 * 1024
 
 
+def _check_local_url(url: str) -> None:
+    """file:// is for local paths only.
+
+    ``file://host/share`` and ``file:////host/share`` become UNC paths on
+    Windows, so opening one makes the logged-in user's machine authenticate to
+    an attacker-chosen SMB host (NetNTLMv2 leak). Only http(s) and local file
+    paths are allowed.
+    """
+    parts = urllib.parse.urlsplit(str(url))
+    if parts.scheme.lower() != "file":
+        return
+    if parts.netloc not in ("", "localhost") or parts.path.startswith("//"):
+        raise PackError("file:// indexes and packs must be local — network shares are refused")
+
+
 class PackError(Exception):
     """Anything that makes a pack unusable: bad index, hash mismatch, unsafe zip."""
 
 
 def fetch_index(url: str, timeout: float = 15.0) -> dict:
-    """Fetch and validate packs.json. Accepts http(s):// and file:// URLs."""
+    """Fetch and validate packs.json. Accepts http(s):// and local file:// URLs."""
     if not str(url).lower().startswith(("http://", "https://", "file://")):
         raise PackError(f"unsupported library URL: {url}")
+    _check_local_url(str(url))
     try:
         with urllib.request.urlopen(str(url), timeout=timeout) as response:
-            raw = response.read()
+            declared = (response.headers.get("Content-Length") or "").strip()
+            if declared.isdigit() and int(declared) > MAX_INDEX_BYTES:
+                raise PackError("pack library is too large")
+            raw = response.read(MAX_INDEX_BYTES + 1)
+            if len(raw) > MAX_INDEX_BYTES:
+                raise PackError("pack library is too large")
+    except PackError:
+        raise
     except (urllib.error.URLError, OSError, ValueError) as exc:
         raise PackError(f"could not read the pack library: {exc}") from exc
     try:
@@ -65,6 +93,7 @@ def validate_index(data) -> dict:
         raise PackError("pack library has no base_url")
     if not base_url.lower().startswith(("http://", "https://", "file://")):
         raise PackError(f"unsupported library base_url: {base_url}")
+    _check_local_url(base_url)
     packs = data.get("packs")
     if not isinstance(packs, list):
         raise PackError("pack library has no packs list")
@@ -110,15 +139,19 @@ def download(entry: dict, base_url: str, dest: Path, progress=None,
     url = pack_url(base_url, entry)
     if not url.lower().startswith(("http://", "https://", "file://")):
         raise PackError(f"unsupported pack URL: {url}")
+    _check_local_url(url)
     expected_bytes = int(entry.get("bytes") or 0)
     if expected_bytes > MAX_PACK_BYTES:
         raise PackError(f"pack declares an implausible size ({expected_bytes} bytes)")
     digest = hashlib.sha256()
     written = 0
+    deadline = time.monotonic() + MAX_DOWNLOAD_SECONDS
     dest.parent.mkdir(parents=True, exist_ok=True)
     try:
         with urllib.request.urlopen(url, timeout=timeout) as response, open(dest, "wb") as handle:
             while True:
+                if time.monotonic() > deadline:
+                    raise PackError("pack download took too long")
                 chunk = response.read(_CHUNK)
                 if not chunk:
                     break
@@ -167,9 +200,8 @@ def extract(zip_path: Path, staging: Path, entry: dict) -> Path:
     pack_id = str(entry["id"])
     try:
         with zipfile.ZipFile(zip_path) as archive:
-            bad = archive.testzip()
-            if bad:
-                raise PackError(f"zip is corrupt at member {bad}")
+            # Caps first: testzip() decompresses everything, so a 600 MB bomb
+            # tucked into a 0.6 MB zip must be refused before it runs.
             members = [info for info in archive.infolist() if not info.is_dir()]
             if len(members) > MAX_MEMBERS:
                 raise PackError(f"zip has too many members ({len(members)} > {MAX_MEMBERS})")
@@ -179,6 +211,10 @@ def extract(zip_path: Path, staging: Path, entry: dict) -> Path:
             for info in members:
                 if info.file_size > MAX_MEMBER_BYTES:
                     raise PackError(f"zip member is too large: {info.filename}")
+            bad = archive.testzip()
+            if bad:
+                raise PackError(f"zip is corrupt at member {bad}")
+            for info in members:
                 target = _member_target(staging, info.filename, pack_id)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with archive.open(info) as source, open(target, "wb") as sink:
@@ -197,7 +233,7 @@ def install(entry: dict, base_url: str, packs_root: Path, progress=None,
     """Download, verify and install one pack under packs_root/<id>; returns its folder."""
     packs_root = Path(packs_root)
     pack_id = str(entry["id"])
-    if not _NAME_RE.match(pack_id) or pack_id == "default":
+    if not _NAME_RE.match(pack_id) or pack_id.casefold() == "default":
         raise PackError(f"bad pack id: {pack_id!r}")
     target = packs_root / pack_id
     if target.exists() and not replace:

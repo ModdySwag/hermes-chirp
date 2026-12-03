@@ -273,7 +273,7 @@ def _clamp(value, low: float, high: float) -> float:
 
 
 
-class SettingsUnreadable(RuntimeError):
+class SettingsUnreadable(cs.SettingsReadError):
     """settings.json exists but cannot be read; handlers must refuse, never write over it."""
 
 
@@ -548,7 +548,7 @@ def delete_pack(ctx: "StudioContext", body: dict) -> tuple[int, dict]:
     name = str(body.get("name") or "")
     if not name:
         return 400, {"error": "name required"}
-    if name == "default":
+    if name.casefold() == "default":
         return 400, {"error": "the default pack is the base library"}
     raw = _raw_file(ctx)
     if str(raw.get("pack") or "default") == name:
@@ -679,11 +679,22 @@ class _Handler(BaseHTTPRequestHandler):
         return
 
     def _send(self, code: int, payload, content_type="application/json"):
-        data = payload if isinstance(payload, bytes) else json.dumps(payload).encode("utf-8")
+        data = payload if isinstance(payload, bytes) else json.dumps(
+            payload, allow_nan=False).encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(data)))
         self.send_header("Cache-Control", "no-store")
+        # The token travels in the query string, so no referrer may carry it,
+        # and the page may never frame or be framed.
+        self.send_header("Referrer-Policy", "no-referrer")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("X-Frame-Options", "DENY")
+        self.send_header("Content-Security-Policy",
+                         "default-src 'none'; style-src 'self' 'unsafe-inline'; "
+                         "script-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+                         "connect-src 'self'; font-src 'self'; base-uri 'none'; "
+                         "form-action 'none'; frame-ancestors 'none'")
         self.end_headers()
         self.wfile.write(data)
 
@@ -691,8 +702,11 @@ class _Handler(BaseHTTPRequestHandler):
         """Refuse DNS-rebinding and cross-origin requests before any handler runs."""
         host = str(self.headers.get("Host") or "").strip().lower()
         if host:
-            name = host.split(":")[0]
-            if name not in {"127.0.0.1", "localhost"} and not host.startswith("[::1]"):
+            try:
+                name = urllib.parse.urlsplit("//" + host).hostname or ""
+            except ValueError:
+                return False
+            if name not in {"127.0.0.1", "localhost", "::1"}:
                 return False
         origin = str(self.headers.get("Origin") or "").strip().lower()
         if origin:
@@ -711,11 +725,13 @@ class _Handler(BaseHTTPRequestHandler):
         return bool(given) and secrets.compare_digest(given, self.ctx.token.encode("utf-8"))
 
     def _run(self, fn, *args):
-        """Run a settings handler; an unreadable file is a 500, never a silent wipe."""
+        """Run a settings handler; any failure is a JSON 500, never a dropped connection."""
         try:
             return fn(*args)
         except SettingsUnreadable as exc:
             return 500, {"error": str(exc)}
+        except Exception as exc:  # a wrong-shaped key must not kill the page
+            return 500, {"error": f"state could not be built: {type(exc).__name__}"}
 
     def do_GET(self):
         if not self._local_request():
@@ -772,8 +788,13 @@ class _Handler(BaseHTTPRequestHandler):
         if length < 0 or length > MAX_BODY:
             self._send(413, {"error": f"body must be under {MAX_BODY // (1024 * 1024)} MB"})
             return
-        # without a deadline one client pins a handler thread forever, and the read happens
-        # before the token check, so this is reachable without a token
+        # without a deadline one client pins a handler thread forever. A valid
+        # header token is checked before the body is read, so the page never
+        # waits on a body for an unauthenticated caller.
+        header_token = str(self.headers.get("X-Chirp-Token") or "")
+        if header_token and not self._authorized(header_token):
+            self._send(403, {"error": "bad token"})
+            return
         self.connection.settimeout(BODY_TIMEOUT)
         try:
             raw = self.rfile.read(length) if length else b"{}"
@@ -788,7 +809,7 @@ class _Handler(BaseHTTPRequestHandler):
         if not isinstance(body, dict):
             self._send(400, {"error": "body must be a JSON object"})
             return
-        if not self._authorized(body.get("token", "")):
+        if not self._authorized(body.get("token", "") or header_token):
             self._send(403, {"error": "bad token"})
             return
         if parsed.path == "/api/settings":

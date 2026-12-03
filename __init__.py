@@ -89,18 +89,20 @@ def _launch_ui() -> None:
     from .chirp import PLUGIN_DIR
 
     app_dir = PLUGIN_DIR / "app"
-    venv_pythonw = app_dir / ".venv" / "Scripts" / "pythonw.exe"
-    if venv_pythonw.is_file():
-        target = app_dir / "chirp_tray.py"
-        pythonw = venv_pythonw
+    if os.name == "nt":
+        venv_python = app_dir / ".venv" / "Scripts" / "pythonw.exe"
+        python = venv_python if venv_python.is_file() else Path(sys.executable).with_name("pythonw.exe")
+        flags = 0x08000000 | 0x00000008
     else:
-        target = app_dir / "chirp_panel.py"
-        pythonw = Path(sys.executable).with_name("pythonw.exe")
+        venv_python = app_dir / ".venv" / "bin" / "python"
+        python = venv_python if venv_python.is_file() else Path(sys.executable)
+        flags = 0
+    target = app_dir / ("chirp_tray.py" if venv_python.is_file() else "chirp_panel.py")
     if not target.is_file():
         print(f"control panel not installed: {target}")
         return
-    subprocess.Popen([str(pythonw), str(target)], cwd=str(app_dir),
-                     creationflags=0x08000000 | 0x00000008, close_fds=True)
+    subprocess.Popen([str(python), str(target)], cwd=str(app_dir),
+                     creationflags=flags, close_fds=True)
     print(f"opened {target.name}")
 
 
@@ -229,7 +231,7 @@ def _print_pack(engine: Chirp) -> None:
     print("  /stop              stop")
 
 
-def _handle(args) -> None:
+def _dispatch(args) -> None:
     engine = _engine_or_none()
     if engine is None:
         print("chirp is not loaded in this process.")
@@ -319,11 +321,12 @@ def _settings_path() -> Path:
 
 
 def _load_settings() -> dict:
-    try:
-        data = json.loads(_settings_path().read_text(encoding="utf-8"))
-        return data if isinstance(data, dict) else {}
-    except Exception:
-        return {}
+    """The live settings, with the defaults filled and shapes normalised.
+
+    Raises cs.SettingsReadError when the file exists but cannot be read; callers
+    must refuse to write rather than replace the user's profiles with defaults.
+    """
+    return cs.load(_settings_path())
 
 
 def _save_settings(data: dict) -> Path:
@@ -472,7 +475,7 @@ def _volume_cmd(engine: Chirp, value: str | None) -> None:
 
 def _pack_name_problem(name: str) -> str | None:
     """Reject anything that could escape the user packs root or shadow the base set."""
-    if str(name) == "default":
+    if str(name).casefold() == "default":
         return "the default pack is the base library and cannot be created or deleted"
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}", str(name or "")):
         return f"bad pack name: {name!r}"
@@ -950,7 +953,7 @@ def _slash_mute(engine: Chirp, argv: list[str], command: str) -> str:
     return f"chirp {'unmuted' if on else 'muted'}: {topic}"
 
 
-def _slash(raw_args: str, platform: str | None = None, **_kwargs) -> str:
+def _slash_impl(raw_args: str, platform: str | None = None, **_kwargs) -> str:
     engine = _engine_or_none()
     if engine is None:
         return "chirp is not loaded in this process."
@@ -978,6 +981,21 @@ def _slash(raw_args: str, platform: str | None = None, **_kwargs) -> str:
     if command in {"mute", "unmute"}:
         return _slash_mute(engine, argv, command)
     return _SLASH_USAGE
+
+
+def _slash(raw_args: str, platform: str | None = None, **_kwargs) -> str:
+    try:
+        return _slash_impl(raw_args, platform=platform, **_kwargs)
+    except cs.SettingsReadError as exc:
+        return f"chirp: settings file is unreadable — not changing anything ({exc})"
+
+
+def _handle(args) -> None:
+    try:
+        _dispatch(args)
+    except cs.SettingsReadError as exc:
+        print(f"chirp: {exc}")
+        print("Fix or remove the settings file and retry; nothing was written.")
 
 
 def _doctor(engine: Chirp, contrast: bool = False) -> None:

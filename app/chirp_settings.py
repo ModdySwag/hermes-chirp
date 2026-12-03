@@ -5,6 +5,7 @@ from __future__ import annotations
 import copy
 import json
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -53,6 +54,11 @@ DEFAULTS: dict[str, Any] = {
     },
     "events": [],
     "monitor": True,
+    "ui_mode": "simple",
+    "window_geometry": "",
+    "ui_sections": {},
+    "hidden_tabs": [],
+    "sound_sort": "",
 }
 
 EXPORT_VERSION = 1
@@ -187,29 +193,235 @@ def _merge(base: dict, extra: dict) -> dict:
     return out
 
 
+class SettingsReadError(Exception):
+    """settings.json exists but could not be read (locked, permissions, I/O).
+
+    Callers must NOT treat this as "empty settings": writing the defaults back
+    over an unreadable file destroys every profile the user has.
+    """
+
+
+def _as_bool(value, default: bool) -> bool:
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return default
+    return str(value).strip().lower() not in ("", "0", "false", "no", "off")
+
+
+def _as_float(value, default: float, lo: float | None = None,
+               hi: float | None = None) -> float:
+    try:
+        out = float(value)
+    except (TypeError, ValueError):
+        return default
+    if out != out or out in (float("inf"), float("-inf")):  # NaN / inf
+        return default
+    if lo is not None:
+        out = max(lo, out)
+    if hi is not None:
+        out = min(hi, out)
+    return out
+
+
+def _as_int(value, default: int, lo: int | None = None, hi: int | None = None) -> int:
+    return int(_as_float(value, float(default), lo, hi))
+
+
+def _as_dict(value) -> dict:
+    return value if isinstance(value, dict) else {}
+
+
+def _as_surfaces(value, default: list[str]) -> list[str]:
+    if isinstance(value, str):
+        parts = [part for part in re.split(r"[,\s;]+", value) if part]
+    elif isinstance(value, (list, tuple)):
+        parts = [str(part) for part in value if part]
+    else:
+        return list(default)
+    clean: list[str] = []
+    for part in parts:
+        token = re.sub(r"[^a-z0-9_-]", "", str(part).strip().lower())
+        if token and token not in clean:
+            clean.append(token)
+    return clean or list(default)
+
+
+def _clean_sound(value) -> dict:
+    raw = _as_dict(value)
+    out = dict(raw)
+    if "enabled" in out:
+        out["enabled"] = _as_bool(out["enabled"], True)
+    if "volume" in out:
+        out["volume"] = _as_float(out["volume"], 1.0, 0.0, 1.0)
+    for key in ("trim_ms", "gap_ms"):
+        if key in out:
+            out[key] = _as_int(out[key], 0, 0, 600_000)
+    return out
+
+
+def _clean_morph(value) -> dict:
+    raw = _as_dict(value)
+    out = dict(raw)
+    if "pitch" in out:
+        out["pitch"] = _as_float(out["pitch"], 0.0, -24.0, 24.0)
+    if "tape" in out:
+        out["tape"] = _as_float(out["tape"], 1.0, 0.5, 2.0)
+    if "reverse" in out:
+        out["reverse"] = _as_bool(out["reverse"], False)
+    if "crush" in out:
+        out["crush"] = _as_int(out["crush"], 16, 1, 16)
+    for key in ("echo", "wobble"):
+        if key in out:
+            out[key] = _as_float(out[key], 0.0, 0.0, 1.0)
+    if "humanise" in out:  # percent: the panel offers 0/10/25/50
+        out["humanise"] = _as_float(out["humanise"], 0.0, 0.0, 100.0)
+    return out
+
+
+def _clean_alerts(value) -> dict:
+    raw = _as_dict(value)
+    out = dict(raw)
+    for key in ("enabled", "balloon"):
+        if key in out:
+            out[key] = _as_bool(out[key], True)
+    if "context_pct" in out:
+        out["context_pct"] = _as_int(out["context_pct"], 80, 0, 100)
+    for key in ("stall_min", "repeat_min"):
+        if key in out:
+            out[key] = _as_int(out[key], 5 if key == "stall_min" else 10, 0, 1440)
+    if "kinds" in out:
+        out["kinds"] = {str(name): _as_bool(flag, True)
+                        for name, flag in _as_dict(out["kinds"]).items()}
+    return out
+
+
+def _clean_layer(layer: dict) -> dict:
+    """Coerce one settings layer (base or profile) to the shapes every surface expects.
+
+    Only keys that are present are touched, so a partial profile stays partial.
+    """
+    out = dict(layer)
+    if "enabled" in out:
+        out["enabled"] = _as_bool(out["enabled"], True)
+    for key in ("session_sounds", "turn_sounds", "tool_sounds", "model_sounds", "ui_sounds"):
+        if key in out:
+            out[key] = _as_bool(out[key], True)
+    if "think_sounds" in out:
+        out["think_sounds"] = _as_bool(out["think_sounds"], False)
+    if "volume" in out:
+        out["volume"] = _as_float(out["volume"], 0.6, 0.0, 1.0)
+    if "min_gap_ms" in out:
+        out["min_gap_ms"] = _as_int(out["min_gap_ms"], 90, 0, 60_000)
+    if "surfaces" in out:
+        out["surfaces"] = _as_surfaces(out["surfaces"], ["cli", "tui", "desktop"])
+    if "pack" in out:
+        out["pack"] = str(out.get("pack") or "default").strip() or "default"
+    if "pack_index_url" in out:
+        out["pack_index_url"] = str(out.get("pack_index_url") or "")
+    if "per_sound" in out:
+        out["per_sound"] = {str(stem): _clean_sound(cfg)
+                            for stem, cfg in _as_dict(out["per_sound"]).items()}
+    if "per_sound_morph" in out:
+        out["per_sound_morph"] = {str(stem): _clean_morph(cfg)
+                                  for stem, cfg in _as_dict(out["per_sound_morph"]).items()}
+    if "morph" in out:
+        out["morph"] = _clean_morph(out["morph"])
+    if "assign" in out:
+        out["assign"] = {str(stem): str(name) for stem, name in _as_dict(out["assign"]).items()
+                         if name}
+    if "quiet_hours" in out:
+        quiet = _as_dict(out["quiet_hours"])
+        out["quiet_hours"] = {"from": str(quiet.get("from") or ""),
+                              "to": str(quiet.get("to") or "")}
+    if "alerts" in out:
+        out["alerts"] = _clean_alerts(out["alerts"])
+    if "surface_volume" in out:
+        out["surface_volume"] = {str(name): _as_float(level, 1.0, 0.0, 2.0)
+                                 for name, level in _as_dict(out["surface_volume"]).items()}
+    return out
+
+
+def normalize(data) -> dict:
+    """The one shape guard: every reader gets usable types, whatever the file says."""
+    raw = _as_dict(data)
+    out = _clean_layer(raw)
+    out["monitor"] = _as_bool(raw.get("monitor"), True)
+    out["active_profile"] = str(raw.get("active_profile") or "default").strip() or "default"
+    profiles = _as_dict(raw.get("profiles"))
+    out["profiles"] = {str(name): _clean_layer(cfg)
+                       for name, cfg in profiles.items() if isinstance(cfg, dict)}
+    rotation = _as_dict(raw.get("pack_rotation"))
+    out["pack_rotation"] = {
+        "enabled": _as_bool(rotation.get("enabled"), False),
+        "packs": [str(name) for name in (rotation.get("packs") or [])
+                  if str(name).strip()] if isinstance(rotation.get("packs"), list) else [],
+    }
+    rules = raw.get("auto_profiles")
+    out["auto_profiles"] = [
+        {"from": str(rule.get("from") or ""), "to": str(rule.get("to") or ""),
+         "profile": str(rule.get("profile") or "")}
+        for rule in (rules if isinstance(rules, list) else [])
+        if isinstance(rule, dict)
+    ]
+    events = raw.get("events")
+    out["events"] = [dict(item) for item in (events if isinstance(events, list) else [])
+                     if isinstance(item, dict)]
+    out["ui_mode"] = "advanced" if str(raw.get("ui_mode") or "").strip().lower() == "advanced" else "simple"
+    out["window_geometry"] = str(raw.get("window_geometry") or "")
+    out["sound_sort"] = str(raw.get("sound_sort") or "")
+    out["ui_sections"] = _as_dict(raw.get("ui_sections"))
+    hidden = raw.get("hidden_tabs")
+    out["hidden_tabs"] = [str(name) for name in hidden] if isinstance(hidden, list) else []
+    return out
+
+
 def with_defaults(data: dict) -> dict:
     """A read view of sparse settings with the code defaults filled in."""
-    return _merge(DEFAULTS, data if isinstance(data, dict) else {})
+    return normalize(_merge(DEFAULTS, data if isinstance(data, dict) else {}))
+
+
+def _quarantine(path: Path) -> None:
+    """Keep a genuinely broken file aside for recovery; never overwrite it in place."""
+    try:
+        stamp = time.strftime("%Y%m%d-%H%M%S")
+        path.replace(path.with_suffix(path.suffix + f".corrupt-{stamp}"))
+    except OSError:
+        pass
+
+
+_LAST_GOOD: dict[str, dict] = {}
 
 
 def load(path: Path | str | None = None) -> dict:
     path = Path(path) if path else default_settings_path()
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        text = path.read_text(encoding="utf-8-sig")
     except FileNotFoundError:
+        text = "{}"
+    except UnicodeDecodeError:
+        _quarantine(path)
+        text = "{}"
+    except OSError as exc:
+        # A locked/permission-denied file is NOT corruption: callers must retry
+        # or refuse to write, never replace the user's profiles with defaults.
+        # If this process has read the file before, serve that good copy so a
+        # momentary lock cannot crash a menu build or a panel paint.
+        cached = _LAST_GOOD.get(str(path))
+        if cached is not None:
+            return copy.deepcopy(cached)
+        raise SettingsReadError(f"could not read {path}: {exc}") from exc
+    try:
+        data = json.loads(text or "{}")
+        if not isinstance(data, dict):
+            raise ValueError("settings.json is not a JSON object")
+    except (json.JSONDecodeError, ValueError):
+        _quarantine(path)
         data = {}
-    except Exception:
-        # Preserve the broken file for recovery, then start from defaults.
-        try:
-            stamp = time.strftime("%Y%m%d-%H%M%S")
-            path.replace(path.with_suffix(path.suffix + f".corrupt-{stamp}"))
-        except OSError:
-            pass
-        data = {}
-    merged = _merge(DEFAULTS, data if isinstance(data, dict) else {})
-    if not isinstance(merged.get("profiles"), dict):
-        merged["profiles"] = {}
-    return merged
+    result = normalize(_merge(DEFAULTS, data))
+    _LAST_GOOD[str(path)] = copy.deepcopy(result)
+    return result
+
 
 
 def save(path: Path | str | None, settings: dict) -> Path:
@@ -232,6 +444,10 @@ def save(path: Path | str | None, settings: dict) -> Path:
                 os.unlink(tmp)
             except OSError:
                 pass
+    try:
+        _LAST_GOOD[str(path)] = copy.deepcopy(settings)
+    except Exception:
+        pass
     return path
 
 

@@ -65,7 +65,7 @@ config_schema:
     type: str
     default: ""
     label: Pack library URL
-    description: "Where the panel reads packs.json to download more packs. Empty uses the hosted moddys.net library."
+    description: "Where the panel reads packs.json to download more packs. Empty uses the GitHub packs-v1 release."
   session_sounds:
     type: bool
     default: true
@@ -98,7 +98,7 @@ config_schema:
     description: "A soft tick when a reply starts streaming. Off by default."
   pack_rotation:
     type: dict
-    default: {}
+    default: {enabled: false, packs: []}
     label: Pack rotation
     description: "Rotate sound sets per session: {enabled, packs}."
   min_gap_ms:
@@ -109,6 +109,7 @@ config_schema:
   ui_mode:
     type: str
     default: simple
+    choices: [simple, advanced]
     label: Interface
     description: "simple or advanced. Simple shows Sounds, Profiles and Alerts only."
   monitor:
@@ -143,9 +144,19 @@ config_schema:
     description: "Per-surface multipliers, e.g. cli=1.0, tui=0.8."
   morph:
     type: dict
-    default: {}
+    default: {pitch: 0.0, tape: 1.0, reverse: false, crush: 16, echo: 0.0, wobble: 0.0, humanise: 0.0}
     label: Morpher
     description: "Global effects: pitch, tape, crush, echo, wobble, humanise, reverse."
+  per_sound:
+    type: dict
+    default: {}
+    label: Per-cue settings
+    description: "Per-sound overrides (enabled, volume, trim_ms, gap_ms); managed by the panel and Studio."
+  per_sound_morph:
+    type: dict
+    default: {}
+    label: Per-cue morphs
+    description: "Per-sound morphers, merged over the global morph; managed by the panel and Studio."
   assign:
     type: dict
     default: {}
@@ -158,6 +169,6 @@ config_schema:
     description: "User-defined when -> play rules."
   alerts:
     type: dict
-    default: {}
+    default: {enabled: true, balloon: true, context_pct: 80, stall_min: 5, repeat_min: 10, kinds: {model_dropout: true, context: true, stall: true, intervention: true, turn_failed: true}}
     label: Alerts
     description: "Which alerts fire and their thresholds."

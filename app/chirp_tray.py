@@ -91,7 +91,12 @@ class Ctx:
 class Tray:
     def __init__(self) -> None:
         self.path = Path(os.environ.get("CHIRP_SETTINGS") or (PLUGIN_DIR / "settings.json"))
-        self.settings = cs.load(self.path)
+        self._read_error = ""
+        try:
+            self.settings = cs.load(self.path)
+        except cs.SettingsReadError as exc:
+            self.settings = cs.with_defaults({})
+            self._read_error = str(exc)
         self._sig = self._path_signature()
         self.engine = engine_mod.Chirp(Ctx())
         self._title_timer: threading.Timer | None = None
@@ -156,6 +161,12 @@ class Tray:
         The file is re-read first: writing our startup snapshot back would revert
         whatever the Studio, CLI or panel changed while this menu was open.
         """
+        if getattr(self, "_read_error", ""):
+            try:
+                self._notify("settings file unreadable — change not saved", "chirp")
+            except Exception:
+                pass
+            return
         disk = cs.load(self.path)
         name = self._active_name(disk)
         if not global_key and key in cs.PROFILE_KEYS and name != "default":
@@ -809,14 +820,17 @@ class Tray:
 
     def _launch_panel(self, tab: str | None = None) -> None:
         pythonw = Path(sys.executable)
-        if pythonw.name.lower() == "python.exe":
-            pythonw = pythonw.with_name("pythonw.exe")
+        flags = 0
+        if os.name == "nt":
+            if pythonw.name.lower() == "python.exe":
+                pythonw = pythonw.with_name("pythonw.exe")
+            flags = CREATE_NO_WINDOW | DETACHED_PROCESS
         command = [str(pythonw), str(HERE / "chirp_panel.py")]
         if tab:
             command += ["--tab", tab]
         try:
             subprocess.Popen(command, cwd=str(HERE),
-                             creationflags=CREATE_NO_WINDOW | DETACHED_PROCESS, close_fds=True)
+                             creationflags=flags, close_fds=True)
         except Exception as exc:
             _log(f"panel launch failed: {exc}")
 
@@ -864,7 +878,16 @@ class Tray:
 
     def _clipboard(self, text: str) -> None:
         if os.name != "nt":
-            subprocess.run(["pbcopy"], input=text.encode("utf-8"), check=True)
+            import shutil
+            if shutil.which("pbcopy"):
+                command = ["pbcopy"]
+            elif shutil.which("wl-copy"):
+                command = ["wl-copy"]
+            elif shutil.which("xclip"):
+                command = ["xclip", "-selection", "clipboard"]
+            else:
+                raise OSError("no clipboard tool found (pbcopy, wl-copy or xclip)")
+            subprocess.run(command, input=text.encode("utf-8"), check=True)
             return
         import ctypes
         from ctypes import wintypes
