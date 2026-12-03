@@ -139,6 +139,9 @@ Settings live under `plugins.entries.chirp.settings` (edit them with `hermes plu
 | `enabled` | `true` | master switch |
 | `volume` | `0.6` | applied to the samples in memory |
 | `surfaces` | `[cli, tui, desktop]` | platforms that get sound |
+
+Sound plays on the machine running the gateway. A Desktop app pointed at a remote gateway
+plays there, not on the laptop in front of you.
 | `pack` | `default` | folder under `sounds/`, or under `$HERMES_HOME/chirp-packs/` |
 | `pack_index_url` | `""` | pack library index for GET MORE PACKS; empty uses the hosted moddys.net library |
 | `session_sounds` | `true` | boot chime |

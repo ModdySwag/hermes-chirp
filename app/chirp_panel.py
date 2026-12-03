@@ -1030,7 +1030,8 @@ class Panel:
         tk.Entry(master, textvariable=self.v_surfaces, bg=ROW, fg=TEXT, insertbackground=TEXT,
                  relief="flat", width=18).grid(row=1, column=5, sticky="w", pady=(0, 6))
         self.v_surfaces.trace_add("write", lambda *_: self._set(
-            "surfaces", [p.strip() for p in self.v_surfaces.get().split(",") if p.strip()] or ["cli"]))
+            "surfaces", [p for p in (re.sub(r"[^a-z0-9_-]", "", t.strip().lower())
+                                     for t in self.v_surfaces.get().split(",")) if p] or ["cli"]))
 
         _label(master, "SOUND SET").grid(row=1, column=6, padx=(12, 2), sticky="w", pady=(0, 6))
         self.v_pack = tk.StringVar(value=str(self.settings.get("pack", "default")))
