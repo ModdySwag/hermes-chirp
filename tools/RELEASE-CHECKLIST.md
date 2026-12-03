@@ -1,4 +1,4 @@
-# chirp release checklist — 0.28.0
+# chirp release checklist — 0.28.1
 
 The publish order for a public build. Run it top to bottom and keep the outputs; every number it
 asks for goes into the release body.
@@ -7,7 +7,7 @@ asks for goes into the release body.
 
 - [ ] The owner has run the local Studio and the panel and said go.
 - [ ] `git status` is clean except for the release files being added.
-- [ ] The version is final: `plugin.yaml` `version: 0.28.0` (About and diagnostics read it).
+- [ ] The version is final: `plugin.yaml` `version: 0.28.1` (About and diagnostics read it).
 - [ ] `docs/screenshots/` holds current stills (`studio-sounds`, `studio-profiles`, `studio-settings`,
       `studio-packs`). Re-shoot if the UI changed.
 
@@ -19,7 +19,7 @@ app\.venv\Scripts\python.exe tools\gate.py
 py -3.11 -m ruff check __init__.py chirp.py chirp_dsp.py app tests tools --select F
 ```
 
-Pass: `PASS: all gates`; 172 tests run, 0 skips with numpy 2.4.6 (one numpy-conditional test skips
+Pass: `PASS: all gates`; 180 tests run (4 skip without the pack sources) with numpy 2.4.6 (one numpy-conditional test skips
 when numpy is absent); ruff clean.
 
 ## 2 · Secret and PII scrub
@@ -80,12 +80,12 @@ gh release view packs-v1 --json assets --jq '.assets[].name'
 # gh release create packs-v1 packs\*.zip packs\packs.json --title "chirp sound packs v1" --notes-file tools\RELEASE-PACKS.md
 
 # the plugin release itself — tag and notes only; GitHub attaches the source archive
-gh release create v0.28.0 --title "chirp 0.28.0" --notes-file docs\RELEASE-0.28.0.md
+gh release create v0.28.1 --title "chirp 0.28.0" --notes-file docs\RELEASE-0.28.0.md
 ```
 
 Pass: `gh release view packs-v1 --json assets` lists 33 assets (32 zips + `packs.json`), and every
 asset name matches the index; the local zips verified in step 3 carry the declared hashes.
-`gh release view v0.28.0` shows the release and tag `v0.28.0` exists (no assets by design — the tag
+`gh release view v0.28.1` shows the release and tag `v0.28.1` exists (no assets by design — the tag
 archive is the source); both URLs in `packs.json` resolve.
 
 ## 5 · Prove the release
@@ -113,7 +113,7 @@ the guide is in this repo at `docs/guide/index.html`.
 ## 7 · Announce
 
 - [ ] The `packs-v1` release body carries the asset table with `sha256:` values (from
-      `gh api ... --jq '.assets[]'`); the `v0.28.0` body says the tag archive is the source.
+      `gh api ... --jq '.assets[]'`); the `v0.28.1` body says the tag archive is the source.
 - [ ] README's install block points at the release and the guide.
 - [ ] No binary yet: the page says "install from source" and "release pending" — keep that honest
       until a signed build exists.
