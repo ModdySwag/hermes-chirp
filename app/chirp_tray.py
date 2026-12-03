@@ -83,6 +83,7 @@ class Tray:
             )),
             pystray.MenuItem("Test sound", pystray.Menu(*test_items)),
             pystray.Menu.SEPARATOR,
+            pystray.MenuItem("Silence for 1 hour", self._panic_hour),
             pystray.MenuItem("Control panel…", self._panel),
             pystray.MenuItem("Quit tray", self._quit),
         )
@@ -110,6 +111,20 @@ class Tray:
     def _play(self, name: str) -> None:
         self.engine._settings_at = -10.0
         self.engine.play(name, force=True, event="tray")
+
+    def _panic_hour(self, _icon=None, _item=None) -> None:
+        """Silence everything for the next hour (quiet hours from now to now+1h)."""
+        from datetime import datetime, timedelta
+
+        now = datetime.now()
+        end = now + timedelta(hours=1)
+        self.settings["quiet_hours"] = {"from": now.strftime("%H:%M"), "to": end.strftime("%H:%M")}
+        self._persist()
+        try:
+            self.icon.notify("Sounds are off for one hour", "chirp — panic")
+        except Exception:
+            pass
+        self.icon.update_menu()
 
     def _panel(self, _icon=None, _item=None) -> None:
         pythonw = Path(sys.executable)

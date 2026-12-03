@@ -471,6 +471,10 @@ class Chirp:
             buf = self._buffer(sound, volume, sc["trim_ms"], morph, extra_pitch)
             if not buf:
                 return False
+            if not self._player.alive():
+                # Self-heal: a dead player thread would otherwise silence the plugin for good.
+                logger.warning("chirp: player thread was dead; restarting it")
+                self._player = Player()
             self._player.submit(sound, buf)
             self._trace(event, sound, platform, detail)
             return True

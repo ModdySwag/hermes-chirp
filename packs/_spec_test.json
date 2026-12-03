@@ -1,0 +1,4 @@
+{"set": "ui", "format": "wav", "sounds": [
+ {"name": "a", "want": "a bright metallic clang, distorted and aggressive", "dur": 0.6},
+ {"name": "b", "want": "a soft warm chime", "voice": "kalimba", "dur": 0.8}
+]}

@@ -1,0 +1,923 @@
+922 sounds in 384 families
+success/rise                0.73 s  three quick rising notes, a short soft confirmation
+success/fifth               0.69 s  two notes a fifth apart rising, an open clear signal
+success/triad               1.13 s  a quick rising major arpeggio landing on the octave with the fifth under it, a small happy flourish
+success/done                0.71 s  one clear note with its octave above
+purchase/chime              1.24 s  four rising notes ending an octave up and ringing, a celebratory arpeggio
+like/twinkle                0.43 s  three very quick high notes, a tiny rising flourish
+error/fall                  0.44 s  two low notes falling by a minor third, a muted negative tone
+error/double                0.28 s  the same low note struck twice quickly, a dull double knock of a tone
+warning/pulse               0.62 s  the same mid note three times, an even three-pulse signal
+delete/drop                 0.27 s  two quick notes falling by a fourth, a small dark descending blip
+notify/pair                 0.92 s  two notes falling by a major third, a gentle two-note call
+notify/lift                 0.76 s  two notes rising by a fourth, a light upward call
+notify/motif                1.06 s  three notes: up a fifth, then settling on the third, a small melodic call
+notify/single               0.90 s  one clear ringing note
+timer/done                  0.98 s  the same note three times, evenly, a soft alarm
+send/lift                   0.37 s  three very quick notes running up an octave, a light upward blip
+receive/drop                0.37 s  two very quick notes dropping a fifth, a light downward blip
+toggle/up                   0.15 s  a small two-part switch click, click-clack, with a soft rising tone in it
+toggle/down                 0.14 s  a small two-part switch click, clack-click, a soft falling tone in it
+open/lift                   0.50 s  two soft notes rising a fifth, a gentle opening gesture
+close/drop                  0.42 s  two soft notes falling a fifth, a gentle closing gesture
+next/step                   0.20 s  two tiny notes a whole step up, a small forward tick
+back/step                   0.20 s  two tiny notes a whole step down, a small backward tick
+tap/tone                    0.07 s  a soft rounded tactile tap, a key-like thock with a faint note in it
+hover/tone                  0.04 s  a tiny soft tactile tick with a faint high note
+tick/wood                   0.08 s  a small dry wooden tick
+tick/glass                  0.30 s  a light tap on a glass
+tick/metal                  0.30 s  a small metallic tick, a coin clink
+whoosh/heavy                0.71 s  a heavy deep whoosh of something large passing
+whoosh/stick                0.30 s  a stick swung fast through the air
+whoosh/rope                 0.78 s  a long rope whirled through the air
+whoosh/plank                0.34 s  a flat wooden plank swung through the air
+whoosh/pipe                 0.65 s  a metal pipe swung through the air, whistling
+whoosh/spin                 2.62 s  a boomerang spinning past from left to right
+swipe/hand                  0.43 s  a hand swept quickly through the air
+sword/swing                 0.36 s  a sword swung through the air
+knife/swish                 1.10 s  a knife swished fast through the air
+whip/swish                  0.46 s  a whip swung through the air
+golf/swing                  0.28 s  a golf club swung through the air
+racket/hit                  0.58 s  a badminton racket hitting a shuttlecock
+wings/flap                  1.86 s  a bird flapping its wings as it flies off
+cloth/flag                  1.09 s  a nylon flag shaken and flapping
+cloth/rustle                0.66 s  clothing rustling as someone moves
+cloth/tear                  1.07 s  a piece of cloth torn apart
+person/fall                 1.44 s  a person falling down onto a tiled floor
+punch/body                  0.76 s  a punch landing on a body
+arrow/hit                   0.30 s  an arrow flying into a straw target
+bow/shot                    0.24 s  a bow string released as an arrow is shot
+sword/cut                   0.74 s  a sword cutting into something soft
+knife/slice                 0.57 s  a knife slicing through something
+sword/draw                  1.82 s  a sword drawn from its sheath
+whip/crack                  1.21 s  a whip cracked
+explosion/far               2.34 s  a huge explosion far away, a long low rumble that rolls and dies
+explosion/near              1.45 s  a small explosion close by
+cap_gun/shot                0.28 s  a toy cap gun fired
+lighter/flick               0.43 s  a lighter flicked on
+match/light                 1.97 s  a match struck and lit
+land/concrete               0.60 s  someone landing a jump on concrete
+land/dirt                   0.63 s  someone landing a jump on a dirt road
+land/grass                  0.48 s  someone landing a jump on grass
+land/wood                   0.55 s  someone landing a jump on a wooden pontoon
+belt/buckle                 0.38 s  a leather belt with its buckle handled
+leather/grab                0.32 s  a small leather pouch grabbed
+coin/cup                    0.84 s  a coin falling into a cup
+coins/floor                 0.79 s  a handful of coins falling on a floor
+key/table                   0.84 s  a key put down on a wooden table
+step/concrete               0.28 s  a hard shoe stepping on concrete
+step/lawn                   0.67 s  a footstep on a grass lawn
+step/pebbles                1.20 s  footsteps on gravel
+step/heels                  0.47 s  a high-heeled shoe stepping on a hard floor
+step/powder                 0.37 s  a footstep in fresh snow
+step/tile                   0.51 s  hard shoes stepping on a tiled floor
+step/twigs                  0.61 s  a footstep on dry twigs in a forest
+step/floorboard             0.46 s  a footstep on an old wooden floor
+door/shut                   2.04 s  an apartment door closing
+cupboard/shut               0.47 s  a wooden cupboard door closing
+door/opening                1.51 s  a door opening, its handle and latch
+door/creak                  2.25 s  a door creaking on its hinges
+door/knock                  0.34 s  a knuckle knocking on a light door
+gavel/strike                0.32 s  a judge's gavel struck on its block
+knock/hollow                0.22 s  a knuckle knocking on hollow wood
+drawer/wood                 1.06 s  a wooden drawer slid open and shut
+floor/creak                 1.01 s  an oak floor creaking underfoot
+microwave/close             0.70 s  a microwave oven door shut
+microwave/open              0.93 s  a microwave oven door opened
+bin/lid                     1.24 s  the lid of a big plastic bin slammed
+lock/key                    0.74 s  a key turned in a door lock
+lock/latch                  0.26 s  a metal latch snapped shut
+bag/drop                    0.41 s  a bag dropped on the floor
+apple/drop                  0.23 s  an apple falling onto the forest floor
+book/shut                   0.56 s  a book slammed shut
+book/place                  0.32 s  a book put down on a table
+book/open                   0.15 s  a book opened
+page/turn                   1.15 s  a page of a paperback turned
+paper/rip                   0.96 s  a sheet of paper torn off
+paper/ball                  1.91 s  a sheet of paper crumpled into a ball
+plate/ceramic               0.49 s  a ceramic plate knocked lightly
+dice/throw                  0.76 s  two dice thrown on a wooden table
+clock/mechanical            0.41 s  a mechanical clock ticking
+stopwatch/tick              0.25 s  a stopwatch running
+dial/click                  0.40 s  a dial turned one notch
+stapler/desk                0.24 s  an office stapler pressed
+scissors/cut                1.31 s  scissors cutting
+zip_tie/pull                0.85 s  a plastic zip tie pulled tight
+zipper/jacket               1.69 s  a jacket zipper pulled
+pen/ballpoint               0.46 s  a ballpoint pen clicked
+pen/cap                     0.26 s  a pen cap pulled off and snapped on
+bubblewrap/pop              0.32 s  a bubble of bubble wrap popped
+balloon/burst               0.30 s  a balloon bursting
+ball/kick                   0.32 s  a football kicked
+ball/bounce                 0.30 s  a ball bouncing off a wall
+pop/mouth                   0.60 s  a soft pop made with the lips
+cork/bottle                 0.60 s  a cork pulled out of a bottle with a hollow pop
+clapperboard/clap           0.57 s  a film clapperboard snapped shut
+bottle/clink                0.61 s  a beer bottle knocked against a glass
+bulb/burst                  0.99 s  a glass light bulb bursting
+glass/cheers                0.47 s  two wine glasses clinked together
+glass/knock                 1.35 s  a knuckle knocking on a glass door
+glass/tap                   0.31 s  a fingertip tapping a glass
+ice/crack                   1.01 s  a block of ice cracking
+ice/cubes                   0.42 s  ice cubes dropped into a glass
+straw/bubbles               1.74 s  bubbles blown through a straw into water
+water/plop                  1.20 s  something dipped into water, heard from under the surface
+water/sizzle                1.12 s  a hot piece of metal cooled in water
+splash/plunge               0.69 s  something small plunging into water
+anvil/strike                1.74 s  a hammer striking an anvil
+brake_drum/hit              1.60 s  a car brake drum struck
+can/drop                    0.83 s  a tin can falling on the ground
+chain/rattle                1.56 s  a metal chain rattled
+gate/metal                  2.36 s  a large metal gate swung shut
+metal/drop                  0.99 s  a steel bar falling on the ground
+hammer/drop                 0.90 s  a hammer falling on a concrete floor
+dumbbell/grab               0.47 s  a heavy dumbbell picked up
+dumbbell/place              0.69 s  a heavy dumbbell put down on a wooden floor
+saucepan/hit                1.17 s  the bottom of a copper saucepan struck with a stick
+pot/clang                   0.94 s  a metal cooking pot knocked
+nail/drop                   1.12 s  a large nail dropped on a tiled floor
+twigs/snap                  0.97 s  dry twigs snapped by hand
+fingers/drumming            0.52 s  fingers drumming impatiently on a wooden table
+crutch/tap                  0.12 s  the rubber tip of a crutch set on a hard floor
+click/mouse                 0.19 s  a computer mouse button clicked
+click/trackpad              0.13 s  a laptop trackpad clicked
+switch/wall                 0.24 s  a light switch on a wall flipped
+switch/lamp                 0.34 s  a desk lamp switched
+switch/heater               0.51 s  the switch of an electric heater flipped
+switch/electronic           0.38 s  a small electronic switch flipped
+switch/industrial           2.65 s  a huge industrial power switch thrown in a large hall
+switch/panel                0.40 s  a switch on a panel flipped
+switch/small                0.33 s  a small switch flipped
+switch/power_strip          0.26 s  the rocker switch of a power strip flipped
+keyboard/laptop             0.53 s  a key pressed on a laptop keyboard
+keyboard/desktop            0.38 s  a key pressed on a desktop computer keyboard
+keyboard/mechanical         0.19 s  a key pressed on a mechanical keyboard
+keyboard/space              1.26 s  the space bar of a keyboard pressed
+typewriter/key              0.69 s  a typewriter key struck
+camera/shutter              0.36 s  the shutter of a film camera fired
+buzzer/deny                 0.26 s  a machine buzzer refusing
+boom/heavy                  2.00 s  a heavy low boom
+cymbal/reverse              1.55 s  a crash cymbal played backwards, swelling up
+bass_drum/orchestral        4.50 s  an orchestral bass drum struck hard, a deep round boom that rings out
+timpani/hit                 2.50 s  a timpani struck once, a deep tuned drum boom
+gong/hit                    7.00 s  a large tam-tam struck, a deep metallic boom that swells and shimmers out
+cymbal/orchestral           5.00 s  a crash cymbal struck hard, a bright metallic wash that rings out
+heavy_drop/floor            1.05 s  something very heavy dropped on a hard floor
+door/slam                   0.64 s  a heavy door slammed shut
+thunder/crack               7.00 s  a close thunder clap that cracks and rolls away
+thunder/roll                7.00 s  a long low roll of distant thunder
+whoosh/low                  2.01 s  a deep low whoosh, a large heavy swell of air
+whoosh/airy                 0.40 s  a wide breathy whoosh of air
+swish/fast                  0.37 s  a fast swish of something thin cutting the air
+pass/flyby                  3.95 s  something flying past fast, rising and falling as it goes by
+pass/jet                    5.69 s  an aircraft passing low overhead
+pass/car                    5.26 s  a vehicle driving past
+swell/cymbal                6.00 s  a suspended cymbal rolled with soft mallets, swelling up
+swell/gong                  6.00 s  a gong or cymbal scraped, a dark metallic swell
+swell/air                   2.77 s  a rush of air or steam swelling and dying away
+roll/timpani                5.00 s  a timpani roll growing louder
+roll/drum                   6.00 s  a bass drum roll growing from nothing to thunder
+brass/low                   2.88 s  a low brass note held: tuba, trombone or horn
+fire/whoosh                 2.23 s  a burst of flame whooshing up
+keys/bunch                  4.17 s  a bunch of keys jingled in the hand
+car_door/slam               0.65 s  a car door slammed shut, heavy and close
+car_trunk/slam              0.47 s  a car boot slammed shut, a heavy hollow thud
+knock/table                 0.25 s  knuckles knocking on a wooden table
+tap/fingertip               0.39 s  a fingertip tapping on a wooden table
+dog/bark                    0.43 s  a dog barking, a full close bark
+dog/small                   0.60 s  a small dog yapping, a high short bark
+cat/meow                    1.35 s  a cat meowing up close
+crow/caw                    0.35 s  a crow cawing, a harsh rasping call
+rooster/crow                1.78 s  a rooster crowing, cock-a-doodle-doo
+owl/hoot                    1.08 s  an owl hooting at night, a soft round hoo
+horse/neigh                 2.00 s  a horse neighing, a whinny
+horse/trot                  2.42 s  horse hooves trotting on hard ground
+cow/moo                     2.80 s  a cow mooing, a long low moo
+wolf/howl                   4.40 s  a wolf howling, a long rising and falling howl
+applause/audience           2.62 s  a small audience applauding
+crowd/cheer                 4.50 s  a crowd cheering and whooping
+laugh/person                2.60 s  a person laughing
+laugh/crowd                 3.00 s  a small group of people laughing together
+gasp/breath                 0.80 s  a sharp gasp of surprise
+cough/person                1.35 s  a person coughing
+kiss/lips                   0.40 s  a short kiss, a small wet smack of the lips
+heart/beat                  3.40 s  a heart beating up close, lub-dub lub-dub
+baby/cry                    3.50 s  a baby crying
+car_horn/honk               0.50 s  a car horn honking
+siren/pass                  6.00 s  a two-tone emergency siren passing by
+bicycle_bell/ring           4.18 s  a bicycle bell rung with the thumb, a bright metal ring
+train/pass                  5.00 s  a train passing close by, wheels clattering over the rails
+train/horn                  3.50 s  a train horn blowing, a loud deep blare
+helicopter/rotor            4.50 s  a helicopter hovering, the rotor chopping the air
+doorbell/ring               3.67 s  a doorbell ringing, ding dong
+phone/vibrate               1.60 s  a phone vibrating on a table, a buzzing rattle
+phone/ring                  1.60 s  a telephone ringing, a warbling electronic ring
+can/open                    0.70 s  a soda can opened, a sharp crack and a fizz
+drink/pour                  4.75 s  water poured into a mug, a filling gurgle
+pan/sizzle                  4.00 s  food sizzling in a hot frying pan
+toilet/flush                3.88 s  a toilet flushing
+pencil/write                2.75 s  a pencil writing on paper
+marker/whiteboard           4.00 s  a marker writing on a whiteboard, a squeaky felt tip
+tape/roll                   2.50 s  sticky tape pulled off a roll, a ripping screech
+hammer/nail                 2.20 s  a hammer driving a nail into wood, a few hard knocks
+saw/wood                    2.35 s  a hand saw cutting through wood
+drill/electric              3.92 s  an electric drill whirring
+whistle/referee             0.50 s  a referee whistle blown, a short shrill blast
+vacuum/cleaner              4.25 s  a vacuum cleaner switched on and running
+gunshot/rifle               2.46 s  a rifle shot outdoors with its echo
+car_engine/start            3.60 s  a car engine starting, the starter cranking then idling
+chirp/robin                 2.14 s  a robin chirping and twittering
+clash/sword                 0.50 s  two swords clashing, a ringing metal clang
+scream/person               1.73 s  a woman screaming in fear, a long loud scream
+sneeze/person               1.15 s  a person sneezing, a sharp achoo
+yawn/person                 3.00 s  a person yawning, a long tired yawn
+sigh/person                 2.55 s  a person sighing, a long breath out
+snore/person                4.10 s  a man snoring in his sleep
+burp/person                 0.50 s  a person burping
+apple/bite                  0.79 s  a crunchy bite into an apple
+sheep/bleat                 0.77 s  a sheep bleating, a wavering baa
+goat/bleat                  1.20 s  a goat bleating, a shaky high meh
+chicken/cluck               0.72 s  a hen clucking, a few short clucks
+cat/purr                    2.80 s  a cat purring up close, a soft low rumble
+duck/quack                  1.32 s  a duck quacking, a few loud quacks
+pig/oink                    0.43 s  a pig oinking and grunting
+frog/croak                  0.84 s  a frog croaking, two short ribbits
+fly/buzz                    4.20 s  a fly buzzing around, a small insect flying close by
+cutlery/plate               0.49 s  cutlery set down on a plate, a light metal clatter
+broom/sweep                 1.35 s  a broom sweeping a floor
+velcro/rip                  0.79 s  a velcro strap ripped open
+tyres/screech               2.05 s  car tyres screeching on the road
+motorcycle/pass             5.50 s  a motorcycle passing by fast
+gun/reload                  0.71 s  a gun reloaded, a magazine clicked in and the slide racked
+faucet/run                  4.00 s  a kitchen tap running into a sink
+spray_can/spray             0.88 s  a spray can sprayed in short bursts
+glass/break                 0.80 s  a glass breaking, a sharp crash and tinkling shards
+plate/break                 1.45 s  a ceramic plate breaking on the floor
+cash_register/open          2.37 s  an old cash register ringing up a sale, the drawer sliding open
+knife/chop                  0.56 s  a knife chopping once on a wooden cutting board
+pot/boil                    3.50 s  water boiling in a pot, bubbling hard
+pot_lid/set                 1.07 s  a metal pot lid set down, a ringing clank
+gas_stove/ignite            2.40 s  a gas stove lit, the igniter clicking and the flame catching
+spoon/stir                  2.00 s  a spoon stirring in a mug of coffee, small clinks
+plate/set                   0.68 s  a plate set down on a table
+crowd/boo                   4.00 s  a crowd booing, a long disapproving boo
+cat/hiss                    1.03 s  a cat hissing, an angry spitting hiss
+lion/roar                   4.17 s  a lion roaring, a deep loud roar
+rocket/launch               7.30 s  a rocket launch, a long low roar of the engines
+record/scratch              0.67 s  a record scratch, a needle dragged across vinyl
+toy/squeak                  0.45 s  a squeaky rubber toy squeezed
+elevator/ding               1.96 s  an elevator arriving with a ding
+bee/buzz                    3.17 s  a bee buzzing close by
+elephant/trumpet            1.70 s  an elephant trumpeting
+toaster/pop                 0.85 s  a toaster popping up the toast
+blender/run                 4.00 s  a kitchen blender running
+egg/crack                   1.15 s  an egg cracked on the rim of a bowl
+whisk/beat                  2.70 s  a whisk beating eggs in a bowl
+step/mud                    0.66 s  a footstep in thick wet mud
+step/puddle                 0.78 s  a footstep splashing in shallow water
+step/leaves                 0.76 s  a footstep in dry fallen leaves
+chainsaw/cut                6.50 s  a petrol chainsaw pulled into life, revving and cutting a log
+lawn_mower/run              6.50 s  a petrol lawn mower started and mowing
+truck/reverse               8.00 s  a truck reversing with its beeper, a steady beep over the engine
+tractor/idle                8.50 s  a diesel tractor chugging and driving past
+skateboard/roll             6.75 s  a skateboard rolling on concrete, the wheels ticking over joints
+shredder/paper              6.50 s  a paper shredder starting, shredding a sheet and stopping
+monkey/screech              6.00 s  a chimpanzee hooting and screeching
+knuckles/crack              1.15 s  knuckles cracking, a few dry pops of finger joints
+whistle/person              1.00 s  a person whistling with two fingers, a loud hey-look-here call
+coffee_machine/brew         6.50 s  a coffee machine brewing, the pump and the gurgle
+screwdriver/screw           3.08 s  a screwdriver turning a screw into wood, squeaks and turns
+kettle/boil                 6.65 s  an electric kettle coming to the boil and clicking off
+snake/rattle                1.29 s  a rattlesnake rattling its tail, a dry fast buzz
+ping_pong/rally             2.75 s  a ping pong rally, the ball on the paddles and the table
+pinball/play                5.85 s  a pinball machine in play, flippers snapping and bumpers knocking
+dart/hit                    3.43 s  darts thrown into a dartboard, one thud after another
+ratchet/wrench              2.60 s  a socket wrench ratcheting a bolt tight
+grinder/angle               6.75 s  an angle grinder cutting metal, spin-up to spin-down
+teeth/chatter               4.00 s  teeth chattering from the cold
+hiccup/person               1.28 s  a person hiccuping, a short hic
+mosquito/buzz               5.00 s  a mosquito whining close to the ear
+parrot/squawk               2.50 s  a parrot squawking, a macaw screaming close
+ship_horn/blast             5.00 s  a ship horn blasting in the fog, a deep long blare with its tail
+curtain/draw                3.40 s  a curtain drawn along its rail, the rings sliding
+fax/machine                 7.00 s  a fax machine sending, its tones and chirps
+hard_drive/spin             7.00 s  a hard drive spinning up and down with its whine and head clicks
+office_chair/roll           7.00 s  an office chair rolling on its castors
+ice_skate/glide             6.30 s  ice skates gliding and scraping on ice
+microwave/run               6.15 s  a microwave oven running and beeping when it is done
+sofa/sit                    3.50 s  someone sitting down on a leather sofa
+party_popper/pop            0.60 s  a party popper pulled, a sharp pop with a puff
+clip/snap                   1.20 s  a binder clip snapped open and shut
+trap/snap                   1.20 s  a trap springing shut, a hard snap of its door
+donkey/bray                 7.15 s  a donkey braying, hee-haw
+drain/gurgle                6.35 s  a sink draining with the gurgle at the end
+subway/arrive               8.00 s  a metro train arriving and braking into a station
+bicycle/freewheel           2.50 s  a bicycle wheel freewheeling, the hub ticking
+jackhammer/burst            6.00 s  a jackhammer pounding concrete
+steam_engine/chuff          5.90 s  a steam locomotive chuffing
+wipers/sweep                6.00 s  windscreen wipers sweeping back and forth
+turn_signal/tick            3.50 s  a car indicator ticking, the relay of the blinker
+crisp_packet/rustle         4.00 s  a crisp packet opened and crinkled
+breath/pant                 6.00 s  someone panting out of breath after running
+hands/rub                   3.00 s  hands rubbed together, a dry swish
+blow/puff                   0.68 s  a short hard blow of breath, blowing out a candle
+swing/creak                 6.00 s  a wooden swing creaking back and forth
+mouse/squeak                1.30 s  a mouse squeaking
+crossbow/shot               2.00 s  a crossbow shot, the string thwack and the bolt hitting its mark
+bear/growl                  5.80 s  a bear growling, a deep angry rumble
+tree/fall                   9.00 s  a tree falling in the forest, the crack and the crash through the branches
+geese/honk                  2.50 s  geese honking by a lake
+puppy/whimper               2.20 s  a puppy whimpering and whining
+hose/spray                  6.00 s  a garden hose spraying onto a path
+sprinkler/tick              6.00 s  an impact lawn sprinkler ticking round
+motorboat/run               6.00 s  an outboard motor running
+garage_door/open            9.00 s  a motorised roller garage door opening
+bed/creak                   4.00 s  a metal bed creaking under someone turning over
+window/open                 3.75 s  a window opened, the latch and the sash sliding
+envelope/tear               2.60 s  an envelope torn open
+kettle/whistle              6.00 s  a kettle whistling on the stove, from the first breath to the full whistle
+hover/fingertip             0.15 s  a single soft fingertip tap on a wooden table
+toggle/rocker_on            0.20 s  a small rocker switch flipped on, a crisp bright click
+toggle/rocker_off           0.22 s  a rocker switch flipped off, a lower duller click
+next/page                   0.48 s  a page of a book flicked forward, a short paper rustle and snap
+open/drawer                 0.55 s  a wooden drawer slid open, its runners and a soft knock
+send/swoosh                 0.32 s  a thin stick swung fast through the air, a short swoosh
+receive/cork                0.31 s  a small cork popped out of a bottle, a short hollow plop
+notify/knock                0.55 s  two light knuckle knocks on hollow wood
+notify/pop                  0.55 s  two soft pops of the lips, the second a little higher
+warning/knock               0.60 s  two firm dull knocks on a door, close
+success/click               0.40 s  a small click and a brighter click right after it, a pen clicked
+success/shutter             0.30 s  a camera shutter fired, a quick two-part mechanical click
+like/pop                    0.24 s  a small bright pop of the lips with a soft tap under it
+type/mechanical             0.25 s  a key of a mechanical keyboard pressed softly, a full plastic clack
+type/light                  0.25 s  a key of a mechanical keyboard touched lightly, a small bright clack
+toggle/key_down             0.20 s  a mechanical key going down and hitting its bed, a full low clack
+toggle/key_up               0.20 s  a mechanical key let go and coming back up, a lighter brighter click
+toggle/shutter_open         0.20 s  the shutter of a film camera opening, the first of two clicks
+toggle/shutter_shut         0.20 s  the shutter of a film camera closing, a bigger darker clack
+back/turn                   0.45 s  a page turned back, the turn played the other way and darker
+back/leaf                   0.47 s  a heavier page of a book falling back, darker
+close/drawer                0.50 s  a wooden drawer pushed shut, the end of its slide and a knock
+close/door                  0.53 s  an apartment door closing, short, the door in its frame and the latch
+complete/shutter            0.54 s  a big camera shutter fired, a full slow mechanical clack
+complete/chop               0.44 s  one firm chop of a knife on a wooden board
+error/knock                 0.53 s  two heavy low knocks on a door, the second lower than the first
+error/chop                  0.59 s  two firm chops of a knife on a board, the second lower
+delete/sweep                0.39 s  one short stroke of a straw broom on a floor
+delete/snip                 0.50 s  one cut of a pair of scissors, the blades sliding shut and a snip
+coin/bright                 0.52 s  two quick high bell notes, the second a fourth higher and ringing
+coin/soft                   0.36 s  one small high note with a faint octave above
+pickup/blip                 0.29 s  three very fast rising plucked notes
+gem/sparkle                 0.83 s  a fast sparkling run of four high bell notes
+heal/chime                  1.36 s  a soft slow rising arpeggio of a major ninth chord
+power_up/rise               0.86 s  a quick rising arpeggio over two octaves
+power_down/fall             0.61 s  a falling arpeggio of a minor chord
+level_up/fanfare            1.29 s  four rising notes ending on a held high note, a short bright fanfare
+win/fanfare                 2.04 s  a rising six-note major fanfare ending on a long high chord
+lose/descend                1.96 s  three falling notes of a minor chord landing on a low minor chord that rings out
+checkpoint/chime            1.05 s  three rising notes: root, fifth and octave, the last ringing
+secret/reveal               1.05 s  a quick rising whole-tone run, a mysterious flourish
+menu/move                   0.06 s  one very short soft note, a small tonal blip
+menu/select                 0.35 s  two very quick notes leaping up a fifth
+menu/back                   0.27 s  two very quick notes dropping a fifth
+jump/soft                   0.30 s  a short rising breathy whistle with a soft thump
+jump/spring                 0.60 s  a springy boing with a wobbling twang
+jump/heavy                  0.45 s  a heavy whoosh with a low thump underneath
+land/soft                   0.25 s  a soft low thump of feet landing on the ground
+land/heavy                  0.70 s  a heavy body thudding onto the ground with a deep boom
+step/grass                  0.25 s  a soft crunchy footstep in dry grass
+step/wood                   0.25 s  a footstep on a wooden floor, heel then toe
+step/stone                  0.25 s  a hard footstep on stone, a sharp heel click
+step/gravel                 0.25 s  a crunchy footstep on gravel
+step/snow                   0.25 s  a crunchy squeaky footstep in snow
+step/metal                  0.25 s  a heavy boot step on a metal floor
+dash/air                    0.40 s  a fast short whoosh of air that drops in pitch as it passes
+swing/blade                 0.30 s  a thin sharp swish of a sword cutting the air
+swing/heavy                 0.50 s  a low heavy whoosh of a club swung through the air
+whoosh/pass                 1.40 s  an object flying past with a falling pitch
+hit/punch                   0.30 s  a punch landing on a body, a fast heavy thwack
+hit/slap                    0.20 s  a sharp slap of a hand on skin
+hit/metal                   0.80 s  a sword striking metal armour, a sharp clang
+hit/wood                    0.35 s  a hard knock on a wooden crate
+hit/crit                    0.50 s  a heavy powerful punch with a sharp crack and a deep boom
+hurt/thud                   0.35 s  a dull muffled thud
+shield/block                0.60 s  a dull metallic thunk with a short shimmer
+explosion/small             0.80 s  a small sharp explosion, a pop and a short burst
+explosion/big               2.20 s  a big explosion with a deep boom and a rumbling tail
+explosion/distant           2.00 s  a distant explosion, a muffled low rumble
+shot/pistol                 0.90 s  a punchy pistol gunshot with a sharp crack
+shot/heavy                  1.40 s  a heavy powerful gunshot with a deep boom
+laser/pulse                 0.45 s  a sci-fi laser blaster shot
+laser/beam                  1.00 s  a sustained sci-fi laser beam humming and crackling (loop)
+door/open                   1.10 s  a wooden door creaking open with a latch click
+door/close                  0.70 s  a wooden door closing with a solid thud and a click
+door/slide                  0.90 s  a sci-fi sliding door opening with a hiss
+chest/open                  1.30 s  a wooden chest lid creaking open with a soft magical sparkle
+break/crate                 0.90 s  a wooden crate smashing and splintering
+break/glass                 1.60 s  a glass pane shattering
+break/rock                  1.00 s  a rock cracking and crumbling
+splash/small                0.60 s  a small splash in water
+splash/big                  1.30 s  a big splash of a body falling into water
+bubble/rise                 0.80 s  a few bubbles rising in water
+teleport/out                0.50 s  a quick whoosh sucked inward ending in a soft pop
+teleport/in                 0.70 s  a magical sparkle appearing with a soft pop
+heal/glow                   1.00 s  a soft rising magical shimmer
+magic/cast                  1.10 s  an airy magical swell with sparkles ending in a soft burst
+rumble/quake                2.00 s  a low rumbling earthquake (loop)
+countdown/beep              0.22 s  a short soft electronic beep
+countdown/go                0.65 s  a longer higher soft electronic tone
+ui/error_buzz               0.26 s  a short low double buzz
+coin/drop                   0.95 s  a coin dropped on a wooden table, bouncing and spinning to rest
+coin/flip                   0.95 s  a coin flicked into the air with a thumb, a bright ring wobbling as it spins
+coins/handful               1.00 s  a handful of coins poured onto a table, jingling and clattering
+glass/clink                 0.90 s  two wine glasses clinking together in a toast
+glass/set                   0.45 s  a glass set down on a wooden table, a short glassy knock
+cup/set                     0.35 s  a ceramic cup set down on a saucer with a clink
+paper/page                  0.60 s  a page of a book being turned, a papery swish and flap
+paper/card                  0.35 s  a playing card dealt onto a table, a quick flick and a flat slap
+paper/crumple               1.00 s  a sheet of paper being crumpled into a ball
+paper/tear                  0.60 s  a sheet of paper being torn in two
+book/close                  0.50 s  a book closing with a soft thump of pages and cover
+cards/shuffle               1.40 s  a deck of playing cards riffle shuffled
+dice/roll                   0.55 s  two dice rolled on a wooden table, clattering and tumbling to a stop
+chips/stack                 0.80 s  poker chips clacking as they are stacked
+water/drop                  0.30 s  a single drop of water falling into still water, a liquid plink
+water/pour                  2.00 s  water poured into a glass, the pitch rising as it fills
+bottle/open                 0.90 s  a bottle cap prised off with a hiss of gas
+cork/pop                    0.60 s  a cork popping out of a bottle with a hollow pop
+clock/tick                  0.20 s  one tick of a mechanical clock
+clock/ticktock              2.00 s  a mechanical clock ticking, tick tock (loop)
+heartbeat/pulse             1.00 s  a heartbeat, a low lub-dub thumping (loop)
+switch/light                0.20 s  a light switch flicked on, a sprung plastic snap
+switch/push                 0.30 s  a mechanical push button pressed and released, click-clack
+pen/click                   0.22 s  a ballpoint pen clicked, a small plastic click
+zipper/pull                 0.60 s  a zipper being pulled closed
+keys/jingle                 0.90 s  a small bunch of keys jingling
+scissors/snip               0.35 s  a pair of scissors snipping through paper
+match/strike                1.00 s  a match struck and flaring into flame
+drawer/slide                0.70 s  a wooden drawer sliding shut with a soft thump
+knock/door                  0.80 s  knuckles knocking three times on a wooden door
+bell/desk                   2.40 s  a reception desk bell rung once, a bright ding
+bell/shop                   1.60 s  a small shop door bell jingling as the door opens
+bell/bike                   1.50 s  a bicycle bell ringing twice, ring ring
+stamp/press                 0.50 s  a rubber stamp pressed onto paper on a desk
+tape/peel                   0.80 s  sticky tape being pulled off a roll
+stapler/press               0.50 s  a desk stapler punching a staple through paper
+whoosh/fast                 0.35 s  a fast crisp whoosh of a stick cutting the air
+whoosh/soft                 0.45 s  a soft short whoosh
+whoosh/deep                 1.40 s  a deep low whoosh, a large heavy swell of air
+whoosh/long                 2.20 s  a long deep whoosh that builds and passes
+swoosh/in                   0.50 s  a whoosh that rises and stops, something arriving
+swoosh/out                  0.50 s  a whoosh that starts full and fades away, something leaving
+flick/thin                  0.22 s  a tiny thin swish
+flick/paper                 0.80 s  a quick flick of paper
+pass/air                    1.40 s  something flying past fast, a whoosh that sweeps from one side to the other
+slide/panel                 0.45 s  a panel sliding with a soft stop
+boom/deep                   0.45 s  a deep heavy thud with a short swell into it
+boom/short                  0.30 s  a short heavy thud with a quick end
+boom/door                   0.30 s  a car door slammed shut, a short heavy thud
+hit/drop                    0.25 s  a short heavy thud landing hard
+thump/appear                0.07 s  a short soft low thump
+tick/soft                   0.06 s  a tiny dry click
+boom/wide                   4.50 s  a wide low impact, a struck tam-tam over a bass drum
+slam/title                  0.45 s  a low punchy hit inside a short burst of air
+slam/door                   0.45 s  a car door slammed shut after a short swell of air
+impact/suck                 1.20 s  air sucked in backwards, then a heavy hit
+thump/soft                  0.09 s  a soft low thump
+knock/soft                  0.30 s  a small rounded knock
+rise/reverse                1.50 s  a reversed whoosh swelling up to an abrupt stop
+rise/air                    2.50 s  a rush of air growing louder and brighter to a sharp cut
+rise/tension                4.00 s  a drum roll growing to a peak with a cymbal swelling over it
+suck/in                     0.60 s  a short inward suck of air
+fall/air                    1.40 s  a rush of air falling away and fading out
+fall/sub                    2.00 s  a deep low boom sinking away over two seconds
+pop/soft                    0.30 s  a soft rounded pop
+pop/bubble                  0.25 s  a bubble popping
+pop/pluck                   0.35 s  a soft pop with a short plucked note
+tock/wood                   0.20 s  a tiny wooden tick
+tock/glass                  0.25 s  a tiny glass tick
+blip/soft                   0.20 s  a soft short high blip
+shine/air                   0.45 s  a quick bright breath of air with a fine rattle at its top
+shine/glint                 0.70 s  a short bright glint
+shine/sweep                 1.30 s  a shimmer sweeping across from one side to the other
+sparkle/burst               0.60 s  a small burst of bright sparkles
+glitch/short                0.32 s  a short digital stutter
+type/soft                   0.18 s  one soft key press
+type/run                    1.50 s  soft typing on a keyboard
+sting/reveal                1.00 s  a swell of air rising into a short low hit
+braam/brass                 3.00 s  a huge low brass blast in octaves and a fifth over a bass drum hit
+stop/tape                   1.40 s  a drum roll and low brass slowing down to a halt
+explosion/huge              4.00 s  a huge close explosion with a deep boom and a long rolling tail
+sting/soft                  2.20 s  a soft thump with a warm piano chord ringing out
+thump/door                  0.20 s  a door falling shut, deep and short, with a breath of air before
+thump/book                  0.16 s  a heavy book closed, short and low
+tick/key                    0.07 s  the bright top of a mechanical key pressed
+tick/switch                 0.08 s  the bright top of a lamp switch clicked
+click/cursor                0.12 s  a mouse button clicked, close and dry
+slide/paper                 0.32 s  a sheet of paper sliding across a desk, short and soft
+slide/sweep                 0.32 s  one short stroke of a broom, dark and dry: a soft slide
+whoosh/blade                0.38 s  a sword swung fast through the air
+whoosh/sweep                0.42 s  a straw broom swept once, soft and dark: a gentle swish of air
+whoosh/cloth                0.42 s  a flag of cloth flapping once in the wind
+title/bag                   0.46 s  a stick swung into a heavy bag dropped on the floor, a breath of air before it
+title/door                  0.46 s  a stick swung into a door falling shut, a breath of air before it
+impact/car                  0.45 s  a car door slammed with a heavy bag dropped under it
+impact/slam                 0.45 s  a wooden door slammed hard, dark and heavy
+logo/bag                    0.47 s  a heavy bag dropped, low and short, a dark swish before it
+logo/door                   0.35 s  a door falling shut, deep and short, with a breath of air before it
+drop/sack                   0.30 s  a heavy bag dropped on a floor with a deep thud under it
+rise/breath                 1.50 s  a breath of air growing to an abrupt stop
+rise/hit                    1.20 s  a door slammed in a hall played backwards, swelling into a cut
+shine/blade                 0.38 s  a sword drawn from its sheath, only its bright edge
+shine/match                 0.31 s  a match struck, only its bright flare
+stop/zip                    1.20 s  a zip pulled and running down to a stop
+stop/roll                   1.20 s  a snare roll running down to a stop
+kick/soft                   0.12 s  a soft round kick drum, a bass drum played gently
+kick/punch                  0.12 s  a tight punchy kick drum with a clear beater attack
+kick/deep                   0.87 s  a big open bass drum booming
+snare/tight                 0.13 s  a tight snare drum hit
+snare/fat                   0.24 s  a fat low snare drum with a ringing body
+rim/shot                    0.14 s  a snare drum rimshot, a loud ringing crack
+rim/click                   0.19 s  a cross-stick click on a snare drum
+tom/high                    0.44 s  a high tom drum hit
+tom/mid                     0.51 s  a medium tom drum hit
+tom/floor                   0.79 s  a deep floor tom hit
+hat/closed                  0.21 s  a closed hi-hat, a short tight chick
+hat/open                    2.12 s  an open hi-hat, a sizzling cymbal wash
+hat/pedal                   0.19 s  a hi-hat closed with the foot pedal, a soft chick
+crash/bright                1.35 s  a bright crash of cymbals
+crash/dark                  2.47 s  a dark crash cymbal
+ride/ping                   2.17 s  a ride cymbal ping
+clap/hands                  0.09 s  a single hand clap
+clap/group                  0.15 s  a group of people clapping together once
+shaker/tick                 0.36 s  a single shake of a shaker
+tambourine/hit              0.34 s  a tambourine struck once
+tambourine/shake            0.35 s  a tambourine being shaken
+conga/open                  0.42 s  an open conga tone
+conga/muted                 0.32 s  a muted conga stroke, a short dull thump
+bongo/high                  0.24 s  a high bongo hit
+bongo/low                   0.31 s  a low bongo hit
+cajon/bass                  0.16 s  a cajon bass tone, a deep thump on a wooden box drum
+darbuka/hit                 0.34 s  a darbuka struck by hand, a deep doum or a bright tek
+frame_drum/deep             0.48 s  a frame drum struck by hand, a deep soft boom with a skin ring
+clave/click                 0.21 s  a clave click, two hard wooden sticks struck together
+cabasa/hit                  0.11 s  a cabasa twisted once, a dry rasp of metal beads
+slapstick/crack             0.15 s  a slapstick snapped shut, a loud wooden crack
+drum/roll                   2.00 s  a snare drum roll swelling into a hit
+shaker/roll                 2.00 s  a shaker being shaken steadily
+kick/electro                1.00 s  an electronic kick drum with a long booming sub tail
+snare/electro               0.35 s  an electronic snare drum from a drum machine
+hat/electro                 0.12 s  an electronic hi-hat tick from a drum machine
+clap/electro                0.30 s  an electronic hand clap from a drum machine
+snare/brush                 0.35 s  a soft brush tap on a snare drum
+snap/finger                 0.15 s  a finger snap
+sticks/count                0.15 s  two drumsticks clicked together
+logo/bloom                  3.42 s  a slowly rolled open major chord ringing out in a hall
+logo/duo                    2.64 s  two notes a fifth apart, the second ringing long
+logo/motif                  2.54 s  a four-note melodic signature that ends high and rings
+startup/rise                2.48 s  four slow rising notes of a major chord, a calm opening
+shutdown/fall               2.08 s  four slow falling notes of a major chord, a calm ending
+pad/warm                    2.50 s  a warm analog synthesizer pad chord
+pad/air                     2.50 s  a breathy airy synthesizer pad
+pad/glass                   2.50 s  a glassy shimmering synthesizer pad
+pad/strings                 2.50 s  a string ensemble synthesizer chord
+drone/dark                  5.00 s  a dark low synthesizer drone
+sub/swell                   2.00 s  a low sub bass swell rising in volume
+braam/hit                   1.60 s  a huge low brass-like blast, a cinematic braam
+braam/swell                 2.20 s  a low brass-like swell growing into a blast
+riser/tone                  2.50 s  a tonal synthesizer riser, swelling and opening
+sweep/noise                 1.50 s  a filtered noise sweep rising
+stab/chord                  0.18 s  a short punchy synthesizer chord stab
+zap/laser                   0.25 s  a science fiction laser shot, a descending synth zap with a body
+power_up/synth              0.60 s  a rising sparkling synthesizer arpeggio
+power_down/synth            0.70 s  a descending synthesizer arpeggio winding down
+rain/window                12.00 s  steady rain on a window pane (loop)
+rain/leaves                12.00 s  soft rain falling on leaves (loop)
+rain/roof                  12.00 s  rain drumming on a roof (loop)
+rain/tent                  12.00 s  rain on a tent (loop)
+rain/water                 12.00 s  rain falling on a lake (loop)
+wind/open                  12.00 s  wind blowing over open land (loop)
+wind/window                12.00 s  wind howling through a gap in a window (loop)
+wind/mountain              12.00 s  high wind on a mountain (loop)
+fire/small                 12.00 s  a small fire crackling quietly (loop)
+fire/large                 12.00 s  a large roaring fire (loop)
+stream/trickle             12.00 s  a thin trickle of water (loop)
+stream/river               12.00 s  a river flowing fast (loop)
+forest/morning             20.00 s  birds singing in a forest (loop)
+space_hum/ship             12.00 s  the low hum of a spaceship engine room (loop)
+crackle/vinyl              12.00 s  vinyl record crackle (loop)
+sparkle/magic              12.00 s  a magical shimmering sparkle (loop)
+fire/camp                  20.00 s  a crackling campfire of branches (loop)
+waves/sand                 20.00 s  small waves breaking on a sandy beach (loop)
+wind/trees                 20.00 s  wind in the trees (loop)
+waves/pebbles              20.00 s  waves breaking on a pebble beach (loop)
+waves/rocks                20.00 s  waves washing over rocks and a small beach (loop)
+night/crickets             20.00 s  crickets chirping at night in the countryside (loop)
+stream/brook               20.00 s  a small stream running over stones (loop)
+room_tone/quiet            20.00 s  the quiet sound of an apartment with the windows closed (loop)
+city/street                20.00 s  a city street with passing cars and footsteps (loop)
+city/distant               20.00 s  distant city traffic (loop)
+cafe/busy                  20.00 s  a busy restaurant with murmuring voices and clinking dishes (loop)
+underwater/deep            20.00 s  the rush of water heard under water (loop)
+rain/street                20.00 s  summer rain falling on a terrace (loop)
+rain/wood                  20.00 s  rain falling on a wooden deck (loop)
+rain/tin_roof              20.00 s  rain on a tin roof (loop)
+rain/umbrella              20.00 s  rain on an umbrella overhead (loop)
+hail/roof                  20.00 s  hail on a roof (loop)
+hail/car                   20.00 s  hail on a car roof heard from inside (loop)
+dishwasher/run             20.00 s  a dishwasher running, water spraying inside (loop)
+washing_machine/spin       20.00 s  a washing machine drum turning (loop)
+fridge/hum                 20.00 s  a fridge humming (loop)
+shower/run                 20.00 s  a shower running in a bathtub (loop)
+jungle/night               20.00 s  the jungle at night, insects and frogs (loop)
+factory/workshop           20.00 s  a factory workshop with machines running (loop)
+wind/gale                  20.00 s  a gale blowing through a village, gusts and rattles (loop)
+thunder/clap                7.00 s  a clap of thunder and a rolling rumble
+thunder/distant             8.00 s  distant thunder rumbling
+bed/warm                   22.90 s  slow warm electric piano chords over a soft kick, a brushed snare and a shaker, with vinyl crackle (loop)
+bed/playful                16.00 s  a bouncy tune of pizzicato strings and a muted guitar with hand claps and a shaker (loop)
+bed/8bit                   15.20 s  a chiptune loop: a square wave melody over a fast arpeggio, a triangle bass and noise drums (loop)
+note/glockenspiel           4.60 s  a glockenspiel note
+note/celesta                3.00 s  a celesta note
+note/vibraphone             6.00 s  a vibraphone note
+note/marimba                3.00 s  a marimba note
+note/xylophone              0.40 s  a xylophone note
+note/crotales               5.00 s  a crotale note
+note/kalimba                1.40 s  a kalimba note
+note/music_box              2.00 s  a music box note
+note/tubular_bell           6.00 s  a tubular bell
+note/wind_chime             4.40 s  a wind chime
+note/triangle               5.90 s  a triangle
+note/hand_bell              6.00 s  a handbell
+note/church_bell            6.00 s  a church bell
+note/singing_bowl           6.00 s  a singing bowl
+note/wine_glass             3.60 s  a wine glass ringing
+note/handpan                2.30 s  a handpan note
+note/steel_drum             0.70 s  a steel drum note
+note/wood_block             0.10 s  a wood block
+note/cowbell                0.50 s  a cowbell
+note/coin                   0.40 s  a coin ringing
+note/glass_clink            0.70 s  two glasses clinking
+note/metal_ping             3.00 s  a metal ping
+note/felt_piano             4.00 s  a soft felt piano note
+note/grand_piano            6.00 s  a grand piano note
+note/electric_piano         6.00 s  an electric piano note
+note/reed_piano             3.00 s  a reed electric piano note
+note/harp                   4.00 s  a harp note
+note/nylon_guitar           3.00 s  a classical guitar note
+note/steel_guitar           4.50 s  an acoustic guitar note
+note/muted_guitar           0.35 s  a palm-muted guitar note
+note/pizzicato              1.80 s  a pizzicato string note
+note/koto                   2.00 s  a koto note
+note/upright_bass           2.00 s  an upright bass note
+note/harpsichord            5.50 s  a harpsichord note
+note/dulcimer               5.00 s  a hammered dulcimer note
+note/banjo                  1.30 s  a banjo note
+note/soft_pluck             1.00 s  a soft rounded synthesizer pluck
+note/glass_pluck            1.00 s  a bright glassy FM synthesizer pluck
+note/muted_pluck            1.00 s  a muted synthesizer pluck
+note/bubble                 1.00 s  a soft bubble pop
+note/warm_keys              1.00 s  warm analog synthesizer keys
+note/fm_keys                1.00 s  a glassy FM electric piano note
+note/fm_bell                1.00 s  an FM synthesizer bell
+note/mallet_synth           1.00 s  a synthesizer mallet note
+note/square_lead            1.00 s  a soft square wave synthesizer lead with vibrato
+note/saw_lead               1.00 s  a sawtooth synthesizer lead
+note/sub_bass               1.00 s  a deep clean sub bass note
+note/round_bass             1.00 s  a round warm synthesizer bass note
+note/reese_bass             1.00 s  a reese bass
+note/pluck_bass             1.00 s  a plucked synthesizer bass note
+note/kick_808               1.00 s  an 808 kick drum
+coin/chip                   0.55 s  an 8-bit coin pickup sound
+pickup/chip                 0.34 s  an 8-bit item pickup sound
+jump/chip                   0.33 s  an 8-bit jump sound
+jump/chip_double            0.45 s  an 8-bit double jump sound
+laser/chip                  0.30 s  an 8-bit laser shot
+explosion/chip              0.95 s  an 8-bit explosion
+power_up/chip               0.68 s  an 8-bit power-up sound
+power_down/chip             0.74 s  an 8-bit power-down sound
+hurt/chip                   0.32 s  an 8-bit hurt sound
+menu/chip                   0.19 s  an 8-bit menu blip
+select/chip                 0.30 s  an 8-bit menu select sound
+back/chip                   0.25 s  an 8-bit menu back sound
+one_up/chip                 0.90 s  an 8-bit extra life jingle
+level_up/chip               1.10 s  an 8-bit level up jingle
+win/chip                    1.65 s  an 8-bit victory fanfare
+lose/chip                   1.90 s  an 8-bit game over jingle
+text/chip                   0.17 s  an 8-bit dialogue text blip
+door/chip                   0.53 s  an 8-bit door opening sound
+footstep/chip               0.20 s  an 8-bit footstep
+splash/chip                 0.54 s  an 8-bit water splash
+alarm/chip                  1.40 s  an 8-bit alarm
+engine/chip                 1.50 s  an 8-bit engine loop (loop)
+teleport/chip               0.90 s  an 8-bit teleport sound
+charge/chip                 1.35 s  an 8-bit charging sound
+click/double                0.09 s  a clean bright user interface click
+click/snap                  0.06 s  a clean bright user interface click
+click/soft                  0.09 s  a clean bright user interface click
+click/thock                 0.09 s  a clean bright user interface click
+click/tink                  0.07 s  a clean bright user interface click
+cut_hit/air                 0.50 s  a short deep sub bass hit with a kick drum
+cut_hit/kick                0.24 s  a short deep sub bass hit with a kick drum
+cut_hit/punch               0.28 s  a short deep sub bass hit with a kick drum
+cut_hit/rumble              1.40 s  a short deep sub bass hit with a kick drum
+cut_hit/sub                 0.26 s  a short deep sub bass hit with a kick drum
+downlifter/air_fall         1.83 s  a downlifter sound effect: a sinking filtered sweep
+downlifter/flange_air       2.65 s  a downlifter sound effect: a sinking filtered sweep
+downlifter/shepard_fall     3.48 s  a downlifter sound effect: a sinking filtered sweep
+downlifter/sub_sink         1.67 s  a downlifter sound effect: a sinking filtered sweep
+downlifter/synth_fall       3.11 s  a downlifter sound effect: a sinking filtered sweep
+downlifter/tape             1.37 s  a downlifter sound effect: a sinking filtered sweep
+drip/bloop                  0.32 s  a water drop falling into water, a drip
+drip/bubble                 0.24 s  a water drop falling into water, a drip
+drip/drop                   0.27 s  a water drop falling into water, a drip
+drip/plink                  0.21 s  a water drop falling into water, a drip
+drip/tiny                   0.11 s  a water drop falling into water, a drip
+glitch/burst                0.73 s  a short digital glitch stutter with bit-crushed noise bursts that speed up and cut off
+glitch/chirp                0.28 s  a short digital glitch stutter with bit-crushed noise bursts that speed up and cut off
+glitch/crush                0.52 s  a short digital glitch stutter with bit-crushed noise bursts that speed up and cut off
+glitch/data                 0.47 s  a short digital glitch stutter with bit-crushed noise bursts that speed up and cut off
+glitch/dropout              0.72 s  a short digital glitch stutter with bit-crushed noise bursts that speed up and cut off
+glitch/hit                  0.33 s  a short digital glitch stutter with bit-crushed noise bursts that speed up and cut off
+glitch/mid                  0.22 s  a short digital glitch stutter with bit-crushed noise bursts that speed up and cut off
+glitch/scramble             0.58 s  a short digital glitch stutter with bit-crushed noise bursts that speed up and cut off
+glitch/stutter              0.62 s  a short digital glitch stutter with bit-crushed noise bursts that speed up and cut off
+hover_tick/air              0.07 s  a tiny high soft tick when the cursor hovers over a button
+hover_tick/detent           0.08 s  a tiny high soft tick when the cursor hovers over a button
+hover_tick/high             0.04 s  a tiny high soft tick when the cursor hovers over a button
+hover_tick/mid              0.08 s  a tiny high soft tick when the cursor hovers over a button
+hover_tick/ping             0.05 s  a tiny high soft tick when the cursor hovers over a button
+impact/blast                4.28 s  a deep cinematic boom impact
+impact/classic              3.54 s  a deep cinematic boom impact
+impact/deep                 4.62 s  a deep cinematic boom impact
+impact/metal                3.61 s  a deep cinematic boom impact
+impact/punch                2.19 s  a deep cinematic boom impact
+impact/swell                4.81 s  a deep cinematic boom impact
+knock/desk                  0.20 s  a knock on a wooden block
+knock/double                0.11 s  a knock on a wooden block
+knock/plastic               0.12 s  a knock on a wooden block
+knock/snap                  0.10 s  a knock on a wooden block
+knock/wood                  0.13 s  a knock on a wooden block
+logo_sting/reverse_bloom    1.70 s  a short bright logo reveal sting: a whoosh into a hit with a shimmering chime
+logo_sting/soft_bloom       1.42 s  a short bright logo reveal sting: a whoosh into a hit with a shimmering chime
+logo_sting/spark            1.46 s  a short bright logo reveal sting: a whoosh into a hit with a shimmering chime
+logo_sting/whoosh_glass     1.47 s  a short bright logo reveal sting: a whoosh into a hit with a shimmering chime
+logo_sting/zip_ping         1.27 s  a short bright logo reveal sting: a whoosh into a hit with a shimmering chime
+mallet/celesta              0.34 s  a short glockenspiel note
+mallet/flourish             0.43 s  a short glockenspiel note
+mallet/glock                0.37 s  a short glockenspiel note
+mallet/marimba              0.39 s  a short glockenspiel note
+mallet/pluck                0.41 s  a short glockenspiel note
+mallet/up4                  0.72 s  a short glockenspiel note
+notify/mid_tine             0.32 s  a struck bell notification chime
+notify/mid_wood             0.29 s  a struck bell notification chime
+pluck/kalimba               1.91 s  a kalimba note, a thumb piano pluck
+pluck/kalimba_ring          2.75 s  a kalimba note, a thumb piano pluck
+pluck/kalimba_soft          2.06 s  a kalimba note, a thumb piano pluck
+pro_click/glass             0.04 s  a crisp high digital interface tick for a product video
+pro_click/mouse             0.03 s  a crisp high digital interface tick for a product video
+pro_click/snap              0.04 s  a crisp high digital interface tick for a product video
+pro_click/soft              0.02 s  a crisp high digital interface tick for a product video
+pro_click/tink              0.04 s  a crisp high digital interface tick for a product video
+pro_glitch/crunchy          0.70 s  a short digital glitch stutter with bit-crushed noise bursts that speed up and cut off
+pro_glitch/data             0.67 s  a short digital glitch stutter with bit-crushed noise bursts that speed up and cut off
+pro_glitch/fastroll         0.55 s  a short digital glitch stutter with bit-crushed noise bursts that speed up and cut off
+pro_glitch/framelock        0.73 s  a short digital glitch stutter with bit-crushed noise bursts that speed up and cut off
+pro_glitch/sparse           0.75 s  a short digital glitch stutter with bit-crushed noise bursts that speed up and cut off
+pro_glitch/standard         0.70 s  a short digital glitch stutter with bit-crushed noise bursts that speed up and cut off
+pro_hover_tick/air          0.05 s  a tiny airy digital tick for an interface animation
+pro_hover_tick/detent       0.04 s  a tiny airy digital tick for an interface animation
+pro_hover_tick/glass        0.04 s  a tiny airy digital tick for an interface animation
+pro_hover_tick/ping         0.04 s  a tiny airy digital tick for an interface animation
+pro_hover_tick/soft         0.03 s  a tiny airy digital tick for an interface animation
+pro_impact/air              0.82 s  a deep designed sub impact with a granular rumble tail, gated
+pro_impact/deep             1.28 s  a deep designed sub impact with a granular rumble tail, gated
+pro_impact/rumble           0.96 s  a deep designed sub impact with a granular rumble tail, gated
+pro_impact/short            0.64 s  a deep designed sub impact with a granular rumble tail, gated
+pro_impact/swell            1.09 s  a deep designed sub impact with a granular rumble tail, gated
+pro_logo_sting/chirp_hum    0.84 s  a designed logo sting: a falling chirp landing on a low hum
+pro_logo_sting/sweep_hit    0.95 s  a designed logo sting: a falling chirp landing on a low hum
+pro_logo_sting/swell_sting  1.22 s  a designed logo sting: a falling chirp landing on a low hum
+pro_logo_sting/taps_tone    0.88 s  a designed logo sting: a falling chirp landing on a low hum
+pro_logo_sting/zap_bloom    0.89 s  a designed logo sting: a falling chirp landing on a low hum
+pro_pop/bloop               0.10 s  a short tonal pop
+pro_pop/boop                0.10 s  a short tonal pop
+pro_pop/chirp               0.15 s  a short tonal pop
+pro_pop/double              0.13 s  a short tonal pop
+pro_pop/thup                0.08 s  a short tonal pop
+pro_pop/tink                0.08 s  a short tonal pop
+pro_pop_in/airy             0.13 s  a soft round low pop as an icon appears on screen
+pro_pop_in/deep             0.14 s  a soft round low pop as an icon appears on screen
+pro_pop_in/double           0.13 s  a soft round low pop as an icon appears on screen
+pro_pop_in/knock            0.06 s  a soft round low pop as an icon appears on screen
+pro_pop_in/round            0.17 s  a soft round low pop as an icon appears on screen
+pro_riser/air_gate          1.20 s  a short stuttering digital riser into a cut
+pro_riser/chop              1.00 s  a short stuttering digital riser into a cut
+pro_riser/nblips            1.00 s  a short stuttering digital riser into a cut
+pro_riser/nblips_hi         0.85 s  a short stuttering digital riser into a cut
+pro_riser/roll              1.30 s  a short stuttering digital riser into a cut
+pro_sub_drop/bright         1.18 s  a designed sub drop: a low sine falling under a bright click
+pro_sub_drop/low            1.11 s  a designed sub drop: a low sine falling under a bright click
+pro_sub_drop/quick          0.95 s  a designed sub drop: a low sine falling under a bright click
+pro_sub_drop/ref            1.37 s  a designed sub drop: a low sine falling under a bright click
+pro_sub_drop/soft           1.43 s  a designed sub drop: a low sine falling under a bright click
+pro_tap/double              0.10 s  a soft low thump of a finger touching a screen
+pro_tap/finger              0.04 s  a soft low thump of a finger touching a screen
+pro_tap/glass               0.06 s  a soft low thump of a finger touching a screen
+pro_tap/knock               0.05 s  a soft low thump of a finger touching a screen
+pro_tap/soft                0.06 s  a soft low thump of a finger touching a screen
+pro_typing_key/blip         0.07 s  a short crisp high-passed digital typing tick for a motion graphics title
+pro_typing_key/crackle      0.07 s  a short crisp high-passed digital typing tick for a motion graphics title
+pro_typing_key/double       0.08 s  a short crisp high-passed digital typing tick for a motion graphics title
+pro_typing_key/glass        0.06 s  a short crisp high-passed digital typing tick for a motion graphics title
+pro_typing_key/soft         0.07 s  a short crisp high-passed digital typing tick for a motion graphics title
+pro_typing_key/tick         0.06 s  a short crisp high-passed digital typing tick for a motion graphics title
+pro_typing_run/blip         1.49 s  a quick run of crisp high-passed digital typing ticks for an animated title
+pro_typing_run/double       1.58 s  a quick run of crisp high-passed digital typing ticks for an animated title
+pro_typing_run/glass        1.47 s  a quick run of crisp high-passed digital typing ticks for an animated title
+pro_typing_run/soft         1.75 s  a quick run of crisp high-passed digital typing ticks for an animated title
+pro_typing_run/standard     1.43 s  a quick run of crisp high-passed digital typing ticks for an animated title
+pro_typing_run/tick         1.24 s  a quick run of crisp high-passed digital typing ticks for an animated title
+pro_whoosh_big/gritty       0.72 s  a deep low designed whoosh swell
+pro_whoosh_big/long         0.99 s  a deep low designed whoosh swell
+pro_whoosh_big/reverse      0.94 s  a deep low designed whoosh swell
+pro_whoosh_big/swell        0.75 s  a deep low designed whoosh swell
+pro_whoosh_big/tonal        0.72 s  a deep low designed whoosh swell
+pro_whoosh_big/windy        0.64 s  a deep low designed whoosh swell
+pro_zip/arc                 0.38 s  a quick tonal zip, a fast synth pitch sweep
+pro_zip/down                0.26 s  a quick tonal zip, a fast synth pitch sweep
+pro_zip/down_warm           0.34 s  a quick tonal zip, a fast synth pitch sweep
+pro_zip/up                  0.28 s  a quick tonal zip, a fast synth pitch sweep
+pro_zip/up_hi               0.30 s  a quick tonal zip, a fast synth pitch sweep
+reverse_swell/breath        1.17 s  a reverse cymbal swell
+reverse_swell/cymbal        0.86 s  a reverse cymbal swell
+reverse_swell/dark          0.87 s  a reverse cymbal swell
+reverse_swell/ring          1.57 s  a reverse cymbal swell
+reverse_swell/short         0.55 s  a reverse cymbal swell
+riser/air                   2.40 s  a cinematic riser building tension into a hit
+riser/build                 1.66 s  a cinematic riser building tension into a hit
+riser/dark                  0.94 s  a cinematic riser building tension into a hit
+riser/rush                  1.76 s  a cinematic riser building tension into a hit
+riser/shepard               3.71 s  a cinematic riser building tension into a hit
+riser/snatch                0.63 s  a cinematic riser building tension into a hit
+riser/swell                 2.20 s  a cinematic riser building tension into a hit
+riser/tension               2.80 s  a cinematic riser building tension into a hit
+shutter/dslr                0.19 s  a camera shutter click
+shutter/film                0.26 s  a camera shutter click
+shutter/mirror              0.28 s  a camera shutter click
+shutter/quick               0.12 s  a camera shutter click
+shutter/snap                0.10 s  a camera shutter click
+sub_drop/gritty             1.67 s  a deep sub bass drop
+sub_drop/long               1.99 s  a deep sub bass drop
+sub_drop/pro                1.62 s  a deep sub bass drop
+sub_drop/punch              0.70 s  a deep sub bass drop
+swipe/cloth                 0.53 s  a soft cloth swipe
+swipe/flick                 0.38 s  a soft cloth swipe
+swipe/glide                 0.57 s  a soft cloth swipe
+swipe/paper                 0.52 s  a soft cloth swipe
+swipe/velvet                0.90 s  a soft cloth swipe
+swish/blade                 0.29 s  a thin quick swish of a cane through the air
+swish/bright                0.30 s  a thin quick swish of a cane through the air
+swish/cane                  0.60 s  a thin quick swish of a cane through the air
+swish/flick                 0.26 s  a thin quick swish of a cane through the air
+swish/soft                  0.65 s  a thin quick swish of a cane through the air
+swish/stick                 0.46 s  a thin quick swish of a cane through the air
+swish/zing                  0.44 s  a thin quick swish of a cane through the air
+tap/finger                  0.12 s  a soft low thump of a finger touching a screen
+tap/glass                   0.09 s  a soft low thump of a finger touching a screen
+tap/knuckle                 0.13 s  a soft low thump of a finger touching a screen
+tap/soft                    0.10 s  a soft low thump of a finger touching a screen
+tap/table                   0.10 s  a soft low thump of a finger touching a screen
+toggle/latch                0.18 s  a small switch flipped on with two quick clicks
+toggle/micro                0.07 s  a small switch flipped on with two quick clicks
+toggle/off                  0.12 s  a small switch flipped on with two quick clicks
+toggle/on                   0.10 s  a small switch flipped on with two quick clicks
+toggle/rocker               0.16 s  a small switch flipped on with two quick clicks
+typing_key/clicky           0.18 s  a single mechanical keyboard key press with a crisp click and a short thock
+typing_key/crisp            0.20 s  a single mechanical keyboard key press with a crisp click and a short thock
+typing_key/deep             0.28 s  a single mechanical keyboard key press with a crisp click and a short thock
+typing_key/laptop           0.18 s  a single mechanical keyboard key press with a crisp click and a short thock
+typing_key/light            0.14 s  a single mechanical keyboard key press with a crisp click and a short thock
+typing_key/thock            0.29 s  a single mechanical keyboard key press with a crisp click and a short thock
+ui_pop/blip                 0.05 s  a soft rounded pop, a small bubble popping in a user interface
+ui_pop/boop                 0.17 s  a soft rounded pop, a small bubble popping in a user interface
+ui_pop/fall                 0.16 s  a soft rounded pop, a small bubble popping in a user interface
+ui_pop/soft                 0.16 s  a soft rounded pop, a small bubble popping in a user interface
+ui_pop/step                 0.16 s  a soft rounded pop, a small bubble popping in a user interface
+ui_pop/wide                 0.14 s  a soft rounded pop, a small bubble popping in a user interface
+whoosh_big/cape             1.04 s  a big deep whoosh transition
+whoosh_big/deep             1.68 s  a big deep whoosh transition
+whoosh_big/gust             1.60 s  a big deep whoosh transition
+whoosh_big/jet              1.36 s  a big deep whoosh transition
+whoosh_big/reverse          1.31 s  a big deep whoosh transition
+whoosh_big/swell            1.14 s  a big deep whoosh transition
+whoosh_big/thump            0.88 s  a big deep whoosh transition
+whoosh_big/thump_airy       0.80 s  a big deep whoosh transition
+whoosh_big/thump_deep       1.25 s  a big deep whoosh transition
+whoosh_fast/crisp           0.68 s  a fast crisp air whoosh
+whoosh_fast/heavy           0.57 s  a fast crisp air whoosh
+whoosh_fast/reverse         0.61 s  a fast crisp air whoosh
+whoosh_fast/sleeve          0.72 s  a fast crisp air whoosh
+whoosh_fast/tight           0.36 s  a fast crisp air whoosh
+whoosh_fast/whip            0.86 s  a fast crisp air whoosh
+whoosh_fast/whistle         0.71 s  a fast crisp air whoosh

@@ -1,0 +1,5 @@
+{"set": "ui", "theme": "metal", "format": "wav", "sounds": [
+ {"name": "x1", "want": "a hard aggressive impact", "sound": "hit/metal", "dur": 0.6, "axes": {"hard": 0.8, "bright": 0.3, "energy": 0.8}},
+ {"name": "x2", "want": "a bright short success chime", "dur": 0.5, "voice": "glockenspiel", "axes": {"size": -0.6, "space": -0.4}},
+ {"name": "x3", "want": "a low dark thud", "dur": 0.4, "pitch": "C2", "axes": {"size": 0.9}}
+]}
