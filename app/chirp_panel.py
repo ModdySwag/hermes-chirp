@@ -124,6 +124,7 @@ TIPS_MAP = {
     "DUPLICATE SOUND SET": "Duplicate the pack you are using so you can edit it without touching the original.",
     "GET MORE PACKS": "Browse and download extra genre packs. They install into your Hermes folder, not the plugin, so updates keep them.",
     "PACK LIBRARY": "Where the pack index (packs.json) is read from. The hosted library is on moddys.net; a local folder or server works too.",
+    "COPY DIAGNOSTICS": "Copy a support summary (versions, pack, doctor checks, recent logs) to the clipboard.",
     "OPEN FOLDER": "Open the plugin folder in Explorer.",
     "RELOAD": "Re-read settings.json from disk.",
     "WHEN": "Pick the moment: a tool finishes, a skill is used, a subagent finishes, etc.",
@@ -1462,6 +1463,8 @@ class Panel:
                   relief="flat", padx=10).grid(row=2, column=2, sticky="w", padx=4)
         tk.Button(box, text="RELOAD", command=self._apply_to_ui, bg=ROW, fg=TEXT,
                   relief="flat", padx=10).grid(row=2, column=3, sticky="w", padx=4)
+        tk.Button(box, text="COPY DIAGNOSTICS", command=self._copy_diagnostics, bg=ROW, fg=TEXT,
+                  relief="flat", padx=10).grid(row=2, column=4, sticky="w", padx=4)
 
         tk.Label(box, text="PACKS", bg=PANEL, fg=ACCENT,
                  font=("Consolas", 11, "bold")).grid(row=3, column=0, sticky="w", padx=10, pady=6)
@@ -1492,6 +1495,39 @@ class Panel:
 
     def _open_folder(self) -> None:
         subprocess.Popen(["explorer", str(self.path.parent)])
+
+    def _copy_diagnostics(self) -> None:
+        """Put a compact support bundle on the clipboard (no raw settings dump)."""
+        lines = [
+            f"chirp {_plugin_version()}  python {sys.version.split()[0]}",
+            f"plugin:   {PLUGIN_DIR}",
+            f"settings: {self.path}",
+            f"pack:     {self.pack_dir}",
+            f"profile:  {self._effective_profile()} (manual {self.settings.get('active_profile')})",
+            f"enabled={self.settings.get('enabled')} volume={self.settings.get('volume')} "
+            f"surfaces={self.settings.get('surfaces')}",
+        ]
+        try:
+            import winsound  # noqa: F401
+            lines.append("winsound: available")
+        except Exception as exc:
+            lines.append(f"winsound: UNAVAILABLE ({exc})")
+        missing = [stem for stem, _label in cs.SOUNDS if not (self.pack_dir / f"{stem}.wav").is_file()]
+        lines.append("pack files: " + ("all present" if not missing else "missing " + ", ".join(missing)))
+        for label, path, count in (("alerts", PLUGIN_DIR / "alerts.jsonl", 5),
+                                   ("events", PLUGIN_DIR / "events.jsonl", 5),
+                                   ("panel.log", PLUGIN_DIR / "panel.log", 20),
+                                   ("tray.log", PLUGIN_DIR / "tray.log", 20)):
+            try:
+                tail = path.read_text(encoding="utf-8", errors="replace").splitlines()[-count:]
+                lines.append(f"== {label} (last {len(tail)}) ==\n" + "\n".join(tail))
+            except Exception:
+                lines.append(f"== {label} == (none)")
+        text = "\n".join(lines)
+        self.root.clipboard_clear()
+        self.root.clipboard_append(text)
+        self.root.update_idletasks()
+        self.status.configure(text=f"diagnostics copied ({len(text)} chars)", fg=ACCENT)
 
     def _new_pack(self) -> None:
         name = _ask("New pack name", "pack")
