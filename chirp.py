@@ -42,6 +42,10 @@ logger = logging.getLogger("chirp")
 PLUGIN_DIR = Path(__file__).resolve().parent
 SOUNDS_DIR = PLUGIN_DIR / "sounds"
 
+#: Bounds on engine memory: cached WAV buffers and remembered session ids.
+MAX_BUFFER_CACHE = 128
+MAX_SESSION_MEMORY = 512
+
 
 def user_packs_dir() -> Path:
     """A user-writable packs root that survives plugin updates (the shipped sounds/ dir does not)."""
@@ -506,6 +510,10 @@ class Chirp:
             except Exception as exc:
                 logger.debug("chirp: could not load %s: %s", path, exc)
         with self._lock:
+            if len(self._cache) >= MAX_BUFFER_CACHE:
+                # Insertion order is the LRU order here: settings changes clear the
+                # cache, and volume sweeps must not grow it without bound.
+                self._cache.pop(next(iter(self._cache)), None)
             self._cache[key] = buf
         return buf
 
@@ -742,11 +750,21 @@ class Chirp:
 
     # ------------------------------------------------------------------- hooks
 
+    @staticmethod
+    def _remember(mapping: dict, key, value) -> None:
+        """Bound per-session maps — a long-lived gateway sees thousands of session ids."""
+        key = str(key or "")
+        if not key:
+            return
+        mapping[key] = value
+        if len(mapping) > MAX_SESSION_MEMORY:
+            mapping.pop(next(iter(mapping)), None)
+
     def hook_session_start(self, session_id=None, model=None, platform=None, **_kwargs) -> None:
         if model and session_id:
-            self._models[str(session_id)] = str(model)
+            self._remember(self._models, session_id, str(model))
         if session_id and platform:
-            self._sessions[str(session_id)] = str(platform)
+            self._remember(self._sessions, session_id, str(platform))
         # Rotate before the boot chime so the new session starts on its own set.
         try:
             if self._enabled() and self._allow(platform):
@@ -760,14 +778,14 @@ class Chirp:
                      is_first_turn=False, **_kwargs) -> None:
         sid = str(session_id or "")
         if sid and platform:
-            self._sessions[sid] = str(platform)
+            self._remember(self._sessions, sid, str(platform))
         previous = ""
         changed = False
         if model and sid:
             previous = self._models.get(sid, "")
             if previous and previous != str(model):
                 changed = True
-            self._models[sid] = str(model)
+            self._remember(self._models, sid, str(model))
         if changed and self.group_enabled("model"):
             self.play("model", platform=platform, event="model_changed",
                       detail=f"{previous} -> {model}")
@@ -779,14 +797,14 @@ class Chirp:
     def hook_post_llm(self, model=None, platform=None, session_id=None, **_kwargs) -> None:
         self._cancel_stall_timer()
         if session_id and platform:
-            self._sessions[str(session_id)] = str(platform)
+            self._remember(self._sessions, session_id, str(platform))
         if self.group_enabled("turn"):
             self.play("done", platform=platform, event="turn_done")
 
     def hook_session_end(self, failed=False, interrupted=False, platform=None, session_id=None, **_kwargs) -> None:
         self._cancel_stall_timer()
         if session_id and platform:
-            self._sessions[str(session_id)] = str(platform)
+            self._remember(self._sessions, session_id, str(platform))
         if failed:
             self.alert("turn_failed", "turn ended with an error", "error")
         if not self.group_enabled("turn"):

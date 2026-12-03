@@ -1132,6 +1132,7 @@ class Panel:
         self.durations = {sound: self._duration(sound) for sound, _ in cs.SOUNDS}
         self._render_rows()
         self._refresh_volume_labels()
+        self._refresh_rotation_label()
         self.status.configure(text=f"sound set: {name}", fg=ACCENT)
 
     def _refresh_pack_choices(self) -> None:
@@ -1852,10 +1853,10 @@ class Panel:
                                    ("events", PLUGIN_DIR / "events.jsonl", 5),
                                    ("panel.log", PLUGIN_DIR / "panel.log", 20),
                                    ("tray.log", PLUGIN_DIR / "tray.log", 20)):
-            try:
-                tail = path.read_text(encoding="utf-8", errors="replace").splitlines()[-count:]
+            tail = cs.tail_lines(path, count, max_bytes=256 * 1024)
+            if tail:
                 lines.append(f"== {label} (last {len(tail)}) ==\n" + "\n".join(tail))
-            except Exception:
+            else:
                 lines.append(f"== {label} == (none)")
         text = "\n".join(lines)
         self.root.clipboard_clear()
@@ -1867,6 +1868,10 @@ class Panel:
         """Write the same support bundle the CLI produces, next to the plugin."""
         try:
             target = chirp_diag.default_zip_name(PLUGIN_DIR)
+            counter = 1
+            while target.exists():
+                target = target.with_name(f"{target.stem}-{counter}{target.suffix}")
+                counter += 1
             chirp_diag.write_zip(target, self.engine, PLUGIN_DIR, self.path,
                                  _plugin_version(), settings=self.base)
             self.status.configure(text=f"diagnostics zip: {target.name}", fg=ACCENT)
@@ -2584,10 +2589,7 @@ class Panel:
         return PLUGIN_DIR / "alerts.jsonl"
 
     def _refresh_alerts(self) -> None:
-        try:
-            lines = self._alerts_path().read_text(encoding="utf-8").splitlines()[-200:]
-        except Exception:
-            lines = []
+        lines = cs.tail_lines(self._alerts_path(), 200, max_bytes=128 * 1024)
         self.lst_alerts.delete(0, "end")
         for line in reversed(lines):
             try:

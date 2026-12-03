@@ -8,8 +8,10 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import shutil
 import tempfile
+import time
 import urllib.error
 import urllib.request
 import zipfile
@@ -18,8 +20,15 @@ from pathlib import Path
 #: Where the published index lives once the owner uploads packs to moddys.net.
 DEFAULT_INDEX_URL = "https://moddys.net/chirp/packs/packs.json"
 
-#: Sanity ceiling for a single pack zip (the biggest shipped pack is ~1.5 MB).
+#: Sanity ceiling for a single pack zip (the biggest shipped pack is ~1.8 MB).
 MAX_PACK_BYTES = 64 * 1024 * 1024
+#: Caps on what a zip may expand to, so a hostile archive cannot fill the disk.
+MAX_UNCOMPRESSED_BYTES = 256 * 1024 * 1024
+MAX_MEMBER_BYTES = 32 * 1024 * 1024
+MAX_MEMBERS = 512
+
+#: Pack ids and zip names are plain file/folder names, never paths.
+_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 
 _CHUNK = 64 * 1024
 
@@ -53,6 +62,8 @@ def validate_index(data) -> dict:
     base_url = str(data.get("base_url") or "").strip()
     if not base_url:
         raise PackError("pack library has no base_url")
+    if not base_url.lower().startswith(("http://", "https://", "file://")):
+        raise PackError(f"unsupported library base_url: {base_url}")
     packs = data.get("packs")
     if not isinstance(packs, list):
         raise PackError("pack library has no packs list")
@@ -62,7 +73,7 @@ def validate_index(data) -> dict:
         if not isinstance(raw, dict):
             continue
         pack_id = str(raw.get("id") or "").strip()
-        if not pack_id or pack_id in seen:
+        if not _NAME_RE.match(pack_id) or pack_id in seen:
             continue
         seen.add(pack_id)
         try:
@@ -71,6 +82,8 @@ def validate_index(data) -> dict:
             size = 0
         sha = str(raw.get("sha256") or "").strip().lower()
         zip_name = str(raw.get("zip") or f"{pack_id}.zip").strip()
+        if not _NAME_RE.match(zip_name) or not zip_name.lower().endswith(".zip"):
+            continue
         tags = raw.get("tags") if isinstance(raw.get("tags"), list) else []
         entries.append({
             "id": pack_id,
@@ -149,16 +162,22 @@ def _member_target(root: Path, member: str, pack_id: str) -> Path:
 
 
 def extract(zip_path: Path, staging: Path, entry: dict) -> Path:
-    """Extract a pack zip into staging/<id>, refusing traversal and junk archives."""
+    """Extract a pack zip into staging/<id>, refusing traversal, bombs and junk archives."""
     pack_id = str(entry["id"])
     try:
         with zipfile.ZipFile(zip_path) as archive:
             bad = archive.testzip()
             if bad:
                 raise PackError(f"zip is corrupt at member {bad}")
-            for info in archive.infolist():
-                if info.is_dir():
-                    continue
+            members = [info for info in archive.infolist() if not info.is_dir()]
+            if len(members) > MAX_MEMBERS:
+                raise PackError(f"zip has too many members ({len(members)} > {MAX_MEMBERS})")
+            total = sum(max(0, info.file_size) for info in members)
+            if total > MAX_UNCOMPRESSED_BYTES:
+                raise PackError(f"zip expands to too much data ({total} bytes)")
+            for info in members:
+                if info.file_size > MAX_MEMBER_BYTES:
+                    raise PackError(f"zip member is too large: {info.filename}")
                 target = _member_target(staging, info.filename, pack_id)
                 target.parent.mkdir(parents=True, exist_ok=True)
                 with archive.open(info) as source, open(target, "wb") as sink:
@@ -177,7 +196,7 @@ def install(entry: dict, base_url: str, packs_root: Path, progress=None,
     """Download, verify and install one pack under packs_root/<id>; returns its folder."""
     packs_root = Path(packs_root)
     pack_id = str(entry["id"])
-    if not pack_id or "/" in pack_id or "\\" in pack_id or ".." in pack_id:
+    if not _NAME_RE.match(pack_id):
         raise PackError(f"bad pack id: {pack_id!r}")
     target = packs_root / pack_id
     if target.exists() and not replace:
@@ -187,9 +206,21 @@ def install(entry: dict, base_url: str, packs_root: Path, progress=None,
         tmp_path = Path(tmp)
         zip_path = download(entry, base_url, tmp_path / f"{pack_id}.zip", progress=progress)
         extracted = extract(zip_path, tmp_path / "unpacked", entry)
+        backup = None
         if target.exists():
-            shutil.rmtree(target)
-        shutil.move(str(extracted), str(target))
+            backup = packs_root / f".{pack_id}.old-{os.getpid()}-{int(time.time() * 1000)}"
+            try:
+                os.replace(target, backup)
+            except OSError:
+                backup = None
+        try:
+            shutil.move(str(extracted), str(target))
+        except Exception:
+            if backup is not None and backup.exists() and not target.exists():
+                os.replace(backup, target)
+            raise
+        if backup is not None and backup.exists():
+            shutil.rmtree(backup, ignore_errors=True)
     return target
 
 

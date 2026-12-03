@@ -150,5 +150,25 @@ class DiagnosticsBundleTests(unittest.TestCase):
         self.assertIn("(no chirp-no-such-log.log", text)
 
 
+class TailAndUnsetTests(unittest.TestCase):
+    def test_tail_lines_returns_only_the_tail(self) -> None:
+        tmp = tempfile.TemporaryDirectory(prefix="chirp-tail-test-")
+        self.addCleanup(tmp.cleanup)
+        path = Path(tmp.name) / "lines.log"
+        path.write_text("\n".join(f"line {i}" for i in range(1000)) + "\n", encoding="utf-8")
+        self.assertEqual(chirp_settings.tail_lines(path, 5),
+                         [f"line {i}" for i in range(995, 1000)])
+
+    def test_tail_lines_missing_file_is_empty(self) -> None:
+        self.assertEqual(chirp_settings.tail_lines(Path(tempfile.gettempdir()) / "chirp-no.log", 5), [])
+
+    def test_unset_path_removes_only_the_named_key(self) -> None:
+        data = {"alerts": {"context_pct": 55, "kinds": {"stall": False}}}
+        self.assertTrue(chirp_settings.unset_path(data, "alerts.kinds.stall"))
+        self.assertEqual(data["alerts"]["kinds"], {})
+        self.assertFalse(chirp_settings.unset_path(data, "alerts.kinds.stall"))
+        self.assertFalse(chirp_settings.unset_path(data, "missing.path"))
+
+
 if __name__ == "__main__":
     unittest.main()

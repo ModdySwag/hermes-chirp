@@ -314,6 +314,40 @@ def set_path(mapping: dict, key: str, value) -> None:
     node[parts[-1]] = value
 
 
+def unset_path(mapping: dict, key: str) -> bool:
+    """Remove a dotted key; returns True when it existed."""
+    parts = [part for part in str(key).split(".") if part]
+    if not parts:
+        raise ValueError("empty config key")
+    node = mapping
+    for part in parts[:-1]:
+        child = node.get(part)
+        if not isinstance(child, dict):
+            return False
+        node = child
+    if parts[-1] in node:
+        del node[parts[-1]]
+        return True
+    return False
+
+
+def tail_lines(path: Path | str, count: int = 200, max_bytes: int = 128 * 1024) -> list[str]:
+    """Read only the tail of a growing log instead of loading the whole file."""
+    path = Path(path)
+    try:
+        size = path.stat().st_size
+        start = max(0, size - max(1, int(max_bytes)))
+        with open(path, "rb") as handle:
+            handle.seek(start)
+            raw = handle.read()
+    except OSError:
+        return []
+    lines = raw.decode("utf-8", errors="replace").splitlines()
+    if start > 0 and lines:
+        lines = lines[1:]  # drop the partial first line
+    return lines[-max(1, int(count)):]
+
+
 
 def unwrap_export(data) -> dict:
     """Return the settings object from a tagged or legacy flat export."""

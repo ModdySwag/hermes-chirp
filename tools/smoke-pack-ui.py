@@ -90,7 +90,7 @@ def main() -> int:
     import tkinter as tk
     import chirp_panel
 
-    index = build_site(site)
+    build_site(site)
     root = tk.Tk()
     root.withdraw()
     panel = chirp_panel.Panel(root)

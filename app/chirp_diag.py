@@ -15,6 +15,8 @@ import wave
 import zipfile
 from pathlib import Path
 
+import chirp_settings as cs
+
 SECRET = re.compile(r"key|token|secret|password", re.IGNORECASE)
 
 #: Stems a complete pack should carry (the doctor reports the absent ones).
@@ -42,10 +44,10 @@ def load_settings(path) -> dict:
 
 
 def tail(path, lines: int) -> str:
-    try:
-        return "\n".join(Path(path).read_text(encoding="utf-8", errors="replace").splitlines()[-lines:])
-    except Exception as exc:
-        return f"(no {Path(path).name}: {exc})"
+    tail_lines = cs.tail_lines(path, lines, max_bytes=256 * 1024)
+    if tail_lines:
+        return "\n".join(tail_lines)
+    return f"(no {Path(path).name}: empty or missing)"
 
 
 def duration(path) -> float:
@@ -135,14 +137,15 @@ def build_text(engine, plugin_dir: Path, settings_path: Path, version: str,
 
 
 def write_zip(target, engine, plugin_dir: Path, settings_path: Path, version: str,
-              settings: dict | None = None) -> Path:
+              settings: dict | None = None, text: str | None = None) -> Path:
     """Write the support bundle and return its path."""
     plugin_dir = Path(plugin_dir)
     settings_path = Path(settings_path)
     target = Path(target)
     if settings is None:
         settings = load_settings(settings_path)
-    text = build_text(engine, plugin_dir, settings_path, version, settings=settings)
+    if text is None:
+        text = build_text(engine, plugin_dir, settings_path, version, settings=settings)
     target.parent.mkdir(parents=True, exist_ok=True)
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED) as archive:
         archive.writestr("diagnostics.txt", text + "\n")

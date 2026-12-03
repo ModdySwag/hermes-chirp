@@ -58,19 +58,21 @@ In a session:
 Everything the panel can manage is also on the CLI:
 
 ```bash
-hermes chirp profile list | use <name> | save <name> | delete <name>
+hermes chirp profile list | use <name> | save <name> | delete <name> | duplicate <src> <dst> | rename <old> <new>
 hermes chirp preset  list | install <name>
 hermes chirp pack    list | use <name> | new <name> | delete <name>
 hermes chirp pack    rotate [on|off|show|set <pack> ...]   # a new set each session
 hermes chirp event   list | add <hook> <sound> [--field F] [--regex R] [--cooldown-ms N] | remove <n>
 hermes chirp alert test
 hermes chirp diagnostics [--zip PATH]     # redacted settings, doctor, logs, tails
-hermes chirp config get [key] | set <key> <value>   # dotted keys work: alerts.context_pct
+hermes chirp config get [key] | set <key> <value> | unset <key>   # dotted keys work: alerts.context_pct
 hermes chirp trace on | off               # hook tracing to logs/chirp-trace.log
 hermes chirp stats                        # play counts from events.jsonl
 ```
 
 Profile and pack commands edit the same `settings.json` the panel writes, so the two stay in sync.
+
+Run every local gate in one command: `python tools/gate.py` (unit tests, both panel smokes, plugin validation and the doctor when `hermes` is on PATH).
 
 ## Control panel and tray
 

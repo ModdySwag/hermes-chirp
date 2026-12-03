@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import json
 import logging
 import os
@@ -128,6 +129,7 @@ def _setup(sub) -> None:
     config_set = config_subs.add_parser("set")
     config_set.add_argument("key")
     config_set.add_argument("value")
+    config_unset = config_subs.add_parser("unset"); config_unset.add_argument("key")
 
     pack = subs.add_parser("pack", help="List, switch, create or delete sound packs.")
     pack_subs = pack.add_subparsers(dest="pack_command")
@@ -146,6 +148,10 @@ def _setup(sub) -> None:
     profile_use = profile_subs.add_parser("use"); profile_use.add_argument("name")
     profile_save = profile_subs.add_parser("save"); profile_save.add_argument("name")
     profile_del = profile_subs.add_parser("delete"); profile_del.add_argument("name")
+    profile_dup = profile_subs.add_parser("duplicate")
+    profile_dup.add_argument("source"); profile_dup.add_argument("target")
+    profile_rename = profile_subs.add_parser("rename")
+    profile_rename.add_argument("old"); profile_rename.add_argument("new")
 
     preset = subs.add_parser("preset", help="List or install ready-made profiles.")
     preset_subs = preset.add_subparsers(dest="preset_command")
@@ -343,6 +349,17 @@ def _put_path(settings: dict, key: str, value) -> str:
     return "default"
 
 
+def _unset_path(settings: dict, key: str) -> str:
+    """Remove a dotted key from the right layer; returns the layer name or ''."""
+    root = str(key).split(".", 1)[0]
+    if root in cs.PROFILE_KEYS:
+        name = _active_name(settings)
+        profiles = settings.setdefault("profiles", {})
+        if name != "default" and isinstance(profiles.get(name), dict):
+            return name if cs.unset_path(profiles[name], key) else ""
+    return "default" if cs.unset_path(settings, key) else ""
+
+
 def _config_cmd(args) -> None:
     sub = getattr(args, "config_command", None)
     settings = _load_settings()
@@ -350,7 +367,10 @@ def _config_cmd(args) -> None:
     if sub in (None, "get"):
         key = getattr(args, "key", None)
         if not key:
-            print(json.dumps(effective, indent=2, sort_keys=True))
+            print(json.dumps(chirp_diag.redact(effective), indent=2, sort_keys=True))
+            return
+        if chirp_diag.SECRET.search(str(key)):
+            print("***")
             return
         value = cs.get_path(effective, key, None)
         if value is None:
@@ -365,7 +385,16 @@ def _config_cmd(args) -> None:
         where = "active profile" if layer != "default" else "base"
         print(f"{args.key} = {json.dumps(value)} ({where})")
         return
-    print("usage: hermes chirp config get [key] | set <key> <value>")
+    if sub == "unset":
+        layer = _unset_path(settings, args.key)
+        if not layer:
+            print(f"(not set) {args.key}")
+            return
+        _save_settings(settings)
+        where = "active profile" if layer != "default" else "base"
+        print(f"{args.key} unset ({where})")
+        return
+    print("usage: hermes chirp config get [key] | set <key> <value> | unset <key>")
 
 
 def _version() -> str:
@@ -485,7 +514,36 @@ def _profile_cmd(args) -> None:
         if not profiles:
             print("  (no saved profiles; preset list shows ready-made ones)")
         return
-    name = args.name
+    name = getattr(args, "name", None)
+    if sub == "duplicate":
+        source, target = args.source, args.target
+        if source not in profiles:
+            print(f"no such profile: {source}")
+            return
+        if target == "default" or target in profiles:
+            print(f"profile already exists: {target}")
+            return
+        profiles[target] = copy.deepcopy(profiles[source])
+        _save_settings(settings)
+        print(f"duplicated profile: {source} -> {target}")
+        return
+    if sub == "rename":
+        old, new = args.old, args.new
+        if old == "default" or old not in profiles:
+            print(f"no such profile: {old}")
+            return
+        if new == "default" or new in profiles:
+            print(f"profile already exists: {new}")
+            return
+        profiles[new] = profiles.pop(old)
+        if settings.get("active_profile") == old:
+            settings["active_profile"] = new
+        for rule in settings.get("auto_profiles") or []:
+            if isinstance(rule, dict) and rule.get("profile") == old:
+                rule["profile"] = new
+        _save_settings(settings)
+        print(f"renamed profile: {old} -> {new}")
+        return
     if sub == "use":
         if name != "default" and name not in profiles:
             print(f"no such profile: {name}. Try: hermes chirp profile list")

@@ -271,7 +271,6 @@ class EngineTests(unittest.TestCase):
         self.assertEqual(first["fields"]["tool_name"], "terminal")
 
     # ------------------------------------------------- (8) pack rotation
-
     def _make_rotating_engine(self, installed: list[str], chosen: list[str]) -> tuple[Path, Path, chirp.Chirp]:
         settings = _default_settings()
         settings["pack_rotation"] = {"enabled": True, "packs": chosen}
@@ -357,6 +356,25 @@ class EngineTests(unittest.TestCase):
         engine.play = lambda *args, **kwargs: calls.append((args, kwargs)) or True
         engine.custom_hook("on_stream_start")(surface="cli")
         self.assertEqual(calls, [])
+
+    # ------------------------------------------------ (10) bounded memory
+
+    def test_buffer_cache_is_bounded(self) -> None:
+        _plugin_dir, _home, engine = self._make_engine(_default_settings())
+        with mock.patch.object(chirp, "MAX_BUFFER_CACHE", 3):
+            for volume in (0.1, 0.2, 0.3, 0.4, 0.5):
+                engine._buffer("boot", volume)
+        self.assertLessEqual(len(engine._cache), 3)
+
+    def test_session_maps_are_bounded(self) -> None:
+        _plugin_dir, _home, engine = self._make_engine(_default_settings())
+        engine._player.submit = lambda *_args: None
+        with mock.patch.object(chirp, "MAX_SESSION_MEMORY", 3):
+            for index in range(6):
+                engine.hook_session_start(session_id=f"s{index}", model="m", platform="cli")
+        self.assertLessEqual(len(engine._sessions), 3)
+        self.assertLessEqual(len(engine._models), 3)
+        self.assertIn("s5", engine._sessions)
 
     # ------------------------------------------------- (7) corrupt settings file
 

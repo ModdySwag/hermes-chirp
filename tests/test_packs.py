@@ -164,6 +164,26 @@ class PackLibraryTests(unittest.TestCase):
         with self.assertRaises(chirp_packs.PackError):
             chirp_packs.install(index["packs"][0], index["base_url"], site / "installed")
 
+    def test_zip_expansion_bomb_is_rejected(self) -> None:
+        site, index = self._site(extra_members={"demo-pack/big.wav": b"x" * 4096})
+        with mock.patch.object(chirp_packs, "MAX_UNCOMPRESSED_BYTES", 1024):
+            with self.assertRaises(chirp_packs.PackError):
+                chirp_packs.install(index["packs"][0], index["base_url"], site / "installed")
+
+    def test_index_drops_path_like_ids_and_zip_names(self) -> None:
+        data = {"schema": 1, "base_url": "file:///tmp/", "packs": [
+            {"id": "../evil", "zip": "evil.zip", "sha256": "0" * 64},
+            {"id": "ok", "zip": "../../evil.zip", "sha256": "0" * 64},
+        ]}
+        with self.assertRaises(chirp_packs.PackError):
+            chirp_packs.validate_index(data)
+
+    def test_index_rejects_a_non_http_base_url(self) -> None:
+        data = {"schema": 1, "base_url": "ftp://example.invalid/packs/",
+                "packs": [{"id": "ok", "zip": "ok.zip", "bytes": 1, "sha256": "0" * 64}]}
+        with self.assertRaises(chirp_packs.PackError):
+            chirp_packs.validate_index(data)
+
     # -------------------------------------------------------------- engine side
 
     def test_list_packs_merges_user_packs_and_the_shipped_default(self) -> None:
