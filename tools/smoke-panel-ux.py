@@ -27,6 +27,12 @@ for entry in (str(REPO_ROOT), str(APP_DIR)):
 
 import chirp_panel  # noqa: E402
 
+# GitHub's Windows runner gives the script a cp1252 stdout; labels carry ▾ and ….
+try:
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+except Exception:
+    pass
+
 FAILS: list[str] = []
 
 
