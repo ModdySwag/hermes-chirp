@@ -72,7 +72,7 @@ EVENT_PRESETS = [
 HOOK_LABELS = {hook: label for label, hook, *_rest in EVENT_PRESETS}
 
 #: Friendly tab names (order must match the build order).
-TAB_TITLES = ("Sounds", "Effects", "Profiles", "My sounds", "Settings", "Custom events", "Alerts")
+TAB_TITLES = ("Sounds", "Effects", "Profiles", "My sounds", "Settings", "Custom events", "Alerts", "Help")
 
 #: Hover explainers for every labelled control in the panel.
 TIPS_MAP = {
@@ -136,6 +136,9 @@ TIPS_MAP = {
     "LIVE — WHAT HERMES IS DOING": "Every event Hermes emits, as it happens. Double-click a line to prefill the form.",
     "RECORD EVENTS": "Record events to events.jsonl for the monitor.",
     "SETTINGS": "Where settings.json lives.",
+    "PLAY THE TOUR": "Play every sound once, labelled with the event it belongs to.",
+    "WHERE SETTINGS LIVE": "The file Hermes and the panel both read; changes apply within a second.",
+    "HELP": "The one-screen explanation: what plays, how to change it, where it is stored.",
 }
 
 #: One-click morpher characters.
@@ -234,10 +237,21 @@ def _label(parent, text, fg=DIM, bg=PANEL, font=None):
     return tk.Label(parent, text=text, bg=bg, fg=fg, font=font or ("Consolas", 9))
 
 
+def _plugin_version() -> str:
+    """Read the real version from plugin.yaml so About never drifts behind it."""
+    try:
+        text = (PLUGIN_DIR / "plugin.yaml").read_text(encoding="utf-8")
+        match = re.search(r"^version:\s*([^\s#]+)", text, re.MULTILINE)
+        return match.group(1) if match else "?"
+    except Exception:
+        return "?"
+
+
 class Panel:
     def __init__(self, root: tk.Tk) -> None:
         self.root = root
         self.path = Path(os.environ.get("CHIRP_SETTINGS") or (PLUGIN_DIR / "settings.json"))
+        self._first_run = not self.path.is_file()
         # Two layers: `base` is what the file stores for "default"; `settings` is the
         # working view (base overlaid with the active profile) that the widgets edit.
         self.base = cs.load(self.path)
@@ -640,6 +654,7 @@ class Panel:
         self._build_options()
         self._build_events()
         self._build_alerts()
+        self._build_help()
         self._refresh_profiles()
         self._attach_tips(self.tabs, TIPS_MAP)
         self._build_menubar()
@@ -651,6 +666,12 @@ class Panel:
         self._tab_meta = [(self.tabs.nametowidget(tab), self.tabs.tab(tab, "text"))
                           for tab in self.tabs.tabs()]
         self._apply_ui_mode()
+        if self._first_run:
+            try:
+                self.tabs.select(len(TAB_TITLES) - 1)  # Help: the first thing a new user sees
+            except tk.TclError:
+                pass
+            self.status.configure(text="first run — press PLAY THE TOUR to hear everything", fg=ACCENT)
 
     def _toggle_mode(self) -> None:
         self.settings["ui_mode"] = "advanced" if str(self.settings.get("ui_mode", "simple")) != "advanced" else "simple"
@@ -680,7 +701,7 @@ class Panel:
     def _build_menubar(self) -> None:
         menubar = tk.Menu(self.root)
         view = tk.Menu(menubar, tearoff=0)
-        for index, name in enumerate(("SOUNDS", "MORPH", "PROFILES", "LIBRARY", "OPTIONS", "EVENTS", "ALERTS")):
+        for index, name in enumerate(("SOUNDS", "MORPH", "PROFILES", "LIBRARY", "OPTIONS", "EVENTS", "ALERTS", "HELP")):
             view.add_command(label=name.title(), command=lambda i=index: self.tabs.select(i))
         menubar.add_cascade(label="View", menu=view)
         panel_menu = tk.Menu(menubar, tearoff=0)
@@ -690,8 +711,12 @@ class Panel:
         panel_menu.add_command(label="Quit", command=self.root.destroy)
         menubar.add_cascade(label="Panel", menu=panel_menu)
         help_menu = tk.Menu(menubar, tearoff=0)
+        help_menu.add_command(label="Play the tour", command=self._play_tour)
+        help_menu.add_command(label="Get more packs…", command=self._open_pack_browser)
+        help_menu.add_separator()
         help_menu.add_command(label="About chirp", command=lambda: messagebox.showinfo(
-            "chirp", "chirp 0.5.0 — sound layer for Hermes\n\nProfiles, morpher, library, alerts, events.\n"
+            "chirp", f"chirp {_plugin_version()} — sound layer for Hermes\n\n"
+                     "Profiles, morpher, library, alerts, events.\n"
                      "Hover any control for an explanation; right-click a sound row for quick actions."))
         menubar.add_cascade(label="Help", menu=help_menu)
         self.root.configure(menu=menubar)
@@ -2088,6 +2113,73 @@ class Panel:
                  bg=PANEL, fg=DIM, font=("Consolas", 8)).pack(anchor="w", padx=10)
 
         self._refresh_alerts()
+
+    # --------------------------------------------------------------- tab: help
+
+    def _build_help(self) -> None:
+        tab = tk.Frame(self.tabs, bg=BG)
+        self.tabs.add(tab, text="HELP")
+        box = tk.Frame(tab, bg=PANEL, highlightbackground="#1d333a", highlightthickness=1)
+        box.pack(fill="both", expand=True, padx=0, pady=8)
+
+        tk.Label(box, text="HOW CHIRP WORKS", bg=PANEL, fg=ACCENT,
+                 font=("Consolas", 13, "bold")).pack(anchor="w", padx=14, pady=(12, 6))
+        bullets = (
+            "chirp plays a short sound for things Hermes does: a chime when a session starts, "
+            "a tick when a prompt is sent, a click for each tool, a sting when a reply finishes.",
+            "To hear everything once, press PLAY THE TOUR — each sound is labelled with its event.",
+            "Sounds come in sets. Pick one under SOUND SET on the Sounds tab; GET MORE PACKS "
+            "downloads genre sets from the library.",
+            "To replace one sound, drag a .wav onto its row on the Sounds tab, or use "
+            "My sounds → ADD WAV….",
+            "Profiles are saved setups: SAVE AS… in the header, then switch from the dropdown. "
+            "Auto profiles switch by the clock.",
+            "Everything is stored in one settings file (below). Hermes re-reads it within a "
+            "second, so changes apply while you listen.",
+        )
+        for line in bullets:
+            row = tk.Frame(box, bg=PANEL)
+            row.pack(fill="x", padx=14, pady=2)
+            tk.Label(row, text="•", bg=PANEL, fg=ACCENT,
+                     font=("Consolas", 10, "bold")).pack(side="left", anchor="n")
+            tk.Label(row, text=line, bg=PANEL, fg=TEXT, wraplength=1000, justify="left",
+                     font=("Consolas", 10)).pack(side="left", padx=(6, 0), anchor="w")
+
+        controls = tk.Frame(box, bg=PANEL)
+        controls.pack(fill="x", padx=14, pady=(14, 4))
+        tk.Button(controls, text="PLAY THE TOUR", command=self._play_tour, bg=ROW, fg=ACCENT,
+                  relief="flat", padx=12).pack(side="left")
+        tk.Button(controls, text="GET MORE PACKS", command=self._open_pack_browser, bg=ROW,
+                  fg=TEXT, relief="flat", padx=12).pack(side="left", padx=8)
+        tk.Button(controls, text="OPEN FOLDER", command=self._open_folder, bg=ROW, fg=TEXT,
+                  relief="flat", padx=12).pack(side="left")
+        self.lbl_tour = tk.Label(controls, text="", bg=PANEL, fg=ACCENT,
+                                 font=("Consolas", 9))
+        self.lbl_tour.pack(side="left", padx=12)
+
+        path_row = tk.Frame(box, bg=PANEL)
+        path_row.pack(fill="x", padx=14, pady=(8, 12))
+        tk.Label(path_row, text="WHERE SETTINGS LIVE", bg=PANEL, fg=DIM).pack(side="left")
+        tk.Label(path_row, text=str(self.path), bg=PANEL, fg=TEXT,
+                 font=("Consolas", 8)).pack(side="left", padx=8)
+
+    def _play_tour(self) -> None:
+        """Narrate every sound once: name + event label, played in order."""
+        names = [(stem, label) for stem, label in cs.SOUNDS]
+        if not names:
+            return
+
+        def step(index: int) -> None:
+            if index >= len(names):
+                self.lbl_tour.configure(text="tour finished")
+                return
+            stem, label = names[index]
+            self.lbl_tour.configure(text=f"{index + 1}/{len(names)}  {stem} — {label}")
+            self._preview(stem)
+            self.root.after(self.durations.get(stem, 300) + 900, lambda: step(index + 1))
+
+        self._flush_save()
+        step(0)
 
     def _save_alerts(self) -> None:
         alerts = self.settings.setdefault("alerts", {})
