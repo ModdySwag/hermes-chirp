@@ -250,3 +250,7 @@ MIT — see [`LICENSE`](LICENSE). Third-party packages, fonts and the sound pack
 [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).
 
 Cheers Moddy !
+
+---
+
+**More from Moddy:** [the whole portfolio — every project and page in one place →](https://moddys.net/portfolio/)
